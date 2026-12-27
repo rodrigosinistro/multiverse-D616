@@ -239,6 +239,11 @@ export function validateGroupMove({kind,selection,source,target,point,scene,comb
 // Used by the movement tracker; only GM-approved document changes are exempt.
 const forced=new Set();
 export function groupMoveIsForced(token){return forced.has(`${token?.parent?.id}:${token?.id}`);}
+// Share the existing movement-tracker exemption with GM-approved Lot 18 moves.
+export async function withForcedGroupMovement(token,operation){
+ const key=`${token?.parent?.id}:${token?.id}`;forced.add(key);
+ try{return await operation();}finally{globalThis.setTimeout?.(()=>forced.delete(key),800);}
+}
 export async function applyGroupMovement(message,{tokenId,point}, {move=null}={}){
  if(!activeGM())throw Error('Somente o Mestre pode mover participantes do grupo.');
  const {scene,source,actor,item}=gmSource(message);

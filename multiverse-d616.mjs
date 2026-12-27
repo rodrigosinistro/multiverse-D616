@@ -1,4 +1,42 @@
-import {isPowerControl,isCopyPower,isDampenPower,copiedPowerUsable,dampenedPower,dampenedAttackMultiplier,suppressFantastic,dampenedTransferData} from './scripts/power-control-rules.mjs';
+import {isSlowMotionShootDodge, shootDodgeContext, applyShootDodge, registerShootDodgeHooks} from './scripts/slow-motion-shoot-dodge.mjs';
+import {lot43Rule, lot43OriginalContext, lot43Invocation, claimLot43Bonus, validateLot43BonusRoll, markLot43BonusPublished, lot43Visibility, installLot43Hooks} from './scripts/fantastic-bonus-attacks.mjs';
+import {stampFantasticAttackPosition} from './scripts/fantastic-turn-misses.mjs';
+import {isLot40,requestLot40,registerLot40Hooks} from './scripts/native-priority-lot40.mjs';
+import {isLot39,requestLot39,registerLot39Hooks} from './scripts/native-priority-lot39.mjs';
+import {isLot37,requestLot37,registerLot37Hooks} from './scripts/native-priority-lot37.mjs';
+import {isLot36,requestLot36,registerLot36Hooks} from './scripts/native-priority-lot36.mjs';
+import {isLot35,requestLot35,registerLot35Hooks} from './scripts/native-priority-lot35.mjs';
+import {isLot33,requestLot33,registerLot33Hooks} from './scripts/native-priority-lot33.mjs';
+import {isElementalDispersed} from './scripts/elemental-form.mjs';
+import {isLot32,requestLot32,registerLot32Hooks} from './scripts/native-priority-lot32.mjs';
+import {prepareSwapStatus,loanOriginal} from './scripts/lot32-state.mjs';
+import {isLot31,requestLot31,registerLot31Hooks} from './scripts/native-priority-lot31.mjs';
+import {isLot30,requestLot30,registerLot30Hooks} from './scripts/native-priority-lot30.mjs';
+import {vehiclePossessedActor} from './scripts/lot30-vehicle-rules.mjs';
+import {registerPossessionOverlay} from './scripts/lot30-vehicle-overlay.mjs';
+import {registerWeatherOverlay} from './scripts/lot29-weather-overlay.mjs';
+import {isLot29,requestLot29,registerLot29Hooks} from './scripts/native-priority-lot29.mjs';
+import {weatherReaction} from './scripts/lot29-weather-rules.mjs';
+import {isLot26,applyCopiedAbilities} from './scripts/lot26-rules.mjs';
+import {registerMirrorTurnMarkers} from './scripts/mirror-turn-markers.mjs';
+import {registerNativeRequestChatRules} from './scripts/native-request-chat-rules.mjs';
+import {isLot25,isLot27,isLot28,requestLot25,registerLot25Hooks} from './scripts/native-priority-lot25.mjs';
+import {isLot24,requestLot24,registerLot24Hooks} from './scripts/native-priority-lot24.mjs';
+import {mirrorImageToken} from './scripts/lot24-state.mjs';
+import {isLot23,requestLot23,registerLot23Hooks} from './scripts/native-priority-lot23.mjs';
+import {isLot22,requestLot22,registerLot22Hooks} from './scripts/native-priority-lot22.mjs';
+import {isLot21,requestLot21,registerLot21Hooks} from './scripts/native-priority-lot21.mjs';
+import {isLot19,requestLot19,registerLot19Hooks} from './scripts/native-priority-lot19.mjs';
+import {isLot18,requestLot18,registerLot18Hooks} from './scripts/native-priority-lot18.mjs';
+import {isLot17,requestLot17,registerLot17Hooks} from './scripts/native-priority-lot17.mjs';
+import {powerDisrupted} from './scripts/power-control-rules.mjs';
+import {isBlinkBarrage} from './scripts/native-power-blur.mjs';
+import {isInitiativeCard} from './scripts/initiative-message.mjs';
+import {validSnapShootingTargets} from './scripts/power-target-rules.mjs';
+import {isLot14Counter,isLot14Brace,selectLot14Source,requestRetroactiveBrace,registerNativePriorityLot14Hooks} from './scripts/native-priority-lot14.mjs';
+import {isReverseThrow,isBlinkDefense,isMolecular,isTelespot,isLot13,selectLot13,lot13Position,registerNativePriorityLot13Hooks} from './scripts/native-priority-lot13.mjs';
+import {registerKarmaHooks} from "./scripts/karma-hud.mjs";
+import {isPowerControl,isCopyPower,isDampenPower,isAmplificationPower,boostedPower,boostSuccessfulOutcome,copiedPowerUsable,dampenedPower,dampenedAttackMultiplier,suppressFantastic,dampenedTransferData} from './scripts/power-control-rules.mjs';
 import {selectPowerControl,postCopyRequest,registerPowerControlHooks} from './scripts/native-power-control.mjs';
 /**
  * Extend the base Roll document by defining a pool for evaluating rolls with the Marvel DiceTerms.
@@ -41,7 +79,7 @@ import {nativeGuardReactionRule,declareNativeGuardReaction} from './scripts/nati
 import {tacticalOnceModifier,consumeTacticalOnce,tacticalMarvelLock} from './scripts/native-power-tactical-once.mjs';
 import {isCharmedLife,armCharmedLife,consumeCharmedLifeRoll} from './scripts/native-power-charmed-life.mjs';
 import { prepareCombatantInitiativeRoll } from "./scripts/combat/initiative-passive-roll.mjs";
-import { combatChangeAffectsActorSheets, makeCombatSheetRefreshScheduler } from './scripts/combat/sheet-refresh-core.mjs';
+import { combatChangeAffectsActorSheets, combatantChangeAffectsActorSheets, makeCombatSheetRefreshScheduler } from './scripts/combat/sheet-refresh-core.mjs';
 import { openTeamManeuverDialog } from './scripts/team-maneuvers.mjs';
 import { registerTeamManeuverRoundHooks, teamAttackSnapshot, teamOffensive3ForcesRoll, teamFantasticForTarget, effectiveTeamDamageReduction } from './scripts/team-maneuvers-effects.mjs';
 import { registerTeamManeuverRollHooks } from './scripts/team-maneuvers-rolls.mjs';
@@ -58,6 +96,7 @@ import { registerAutomationCenterMenu } from "./scripts/automation-center.mjs";
 import { registerDiagnosticCenterMenu } from "./scripts/diagnostic-center.mjs";
 import { registerCustomAutomationSettings, registerCustomAutomationHooks, customDamageBonusForTarget, applyCustomDamageMultiplier, passivePowerBenefits } from "./scripts/custom-automations.mjs";
 import { prepareD616Movement } from "./scripts/movement-calculator.mjs";
+import { registerD616MovementActions } from "./scripts/combat/native-movement-actions.mjs";
 import { chooseD616Dialog, promptD616FocusExtra } from "./scripts/dialog-v14.mjs";
 import { growPowerLevel, promptGrowChoice, applyGrowChoice } from "./scripts/grow-size.mjs";
 import { shrinkPowerLevel, promptShrinkChoice, applyShrinkChoice } from "./scripts/shrink-size.mjs";
@@ -73,27 +112,31 @@ import { registerPowerEscapeHooks } from "./scripts/power-escapes.mjs";
 import { registerConditionRecoveryHooks } from "./scripts/condition-actions.mjs";
 import { registerPoisonTurnHooks } from "./scripts/poisoned-turn.mjs";
 import { registerOngoingPowerHooks } from "./scripts/ongoing-power-effects.mjs";
-import { registerSmartTargetSettings, migrateSmartTargetSettings, chooseSmartTargets, shouldPromptForTargets } from "./scripts/smart-targets.mjs";
-import { confirmAttackPreflight, registerCombatIntelligenceSettings } from "./scripts/combat-preflight.mjs";
+import { registerSmartTargetSettings, migrateSmartTargetSettings, chooseSmartTargets, shouldPromptForTargets, setSmartTargetIds } from "./scripts/smart-targets.mjs";
+import { confirmAttackPreflight, registerCombatIntelligenceSettings, registerCombatRangeApproval } from "./scripts/combat-preflight.mjs";
 import { findCrossingElementalBarrier, guardTargetDefense } from "./scripts/elemental-shields.mjs";
 import { resolveConditionEdges, localTargetActors, resolveConditionReroll, registerConditionEdgeHooks } from "./scripts/condition-edge.mjs";
 import { isAdvancedElementalPower, areaPowerProtection, resolvedAdvancedFocusItem, validateAdvancedElementalTargets, registerElementalAdvancedHooks, advancedNeedsDamage } from "./scripts/elemental-advanced.mjs";
 import { hasActiveBodySheet, isAttackItem } from "./scripts/activated-movement-powers.mjs";
 import { calculateD616Damage } from "./scripts/damage-calculation.js";
+import {plasmaHealthDr,registerGodzillaPowerHooks} from "./scripts/godzilla-powers.mjs";
 import { hasAdamantiumEffect, weaponAdamantiumValue, adamantiumEffectData, applyAdamantiumToHealthDr } from "./scripts/adamantium.mjs";
 import { normalizeItemEffectDurations } from "./scripts/active-effect-v14-compat.mjs";
 import { getAttachedPowers, supportsAttachedPowers, attachPower, detachPower, editAttachedPower, attachedPowerUsable, activateAttachedPower } from "./scripts/item-attached-powers.mjs";
 import {resolveEquipmentPermanentEffects,hasEquipmentPermanentPower} from "./scripts/equipment-permanent-effects.mjs";
 import { calculatePowerDamage } from "./scripts/power-fantastic-damage.mjs";
 import { buildItemRollFormula } from "./scripts/roll-formula.mjs";
-import { resolvePowerRoll, checkPowerOutcome, hasNaturalUltimateFantastic, powerDamageReductionCategory } from "./scripts/power-rolls.mjs";
+import { resolvePowerRoll, checkPowerOutcome, hasNaturalUltimateFantastic, powerDamageReductionCategory, disruptPersonHealthDr } from "./scripts/power-rolls.mjs";
 import { mayCreateBangingHeadsDamage } from "./scripts/power-target-rules.mjs";
 import {naturalSixM6, combatAttackLabel, combatChatVisibleOutcome, combatChatDamageBreakdown} from "./scripts/combat-chat-v164.mjs";
 import {
   canUseShieldBearerPower,
   markShieldThrown,
+  shieldSuppressedEffectData,
   maybeRequestUltimateFantastic,
 } from "./scripts/secret-wars-rules.mjs";
+import {prepareTelepathicLinkText} from './scripts/telepathic-link-text.mjs';
+import {prepareShieldThrowText} from "./scripts/shield-throw-text.mjs";
 import {
   getElementalFantasticMetadata,
   hasElementalHalfMovement,
@@ -387,7 +430,7 @@ class MarvelMultiverseRoll extends Roll {
         messageData,
         "flags.multiverse-d616.targets"
       );
-      if (!existingTargets?.length) {
+      if (!isInitiativeCard(messageData) && !this.options?.nativeInitiativeRoll && !existingTargets?.length && !messageData.flags?.[M616_SYSTEM_ID]?.nativeKarmaRecovery && !messageData.flags?.[M616_SYSTEM_ID]?.nativeLot21Check && !messageData.flags?.[M616_SYSTEM_ID]?.nativeLot22Check && !messageData.flags?.[M616_SYSTEM_ID]?.nativeLot27Check && !messageData.flags?.[M616_SYSTEM_ID]?.nativeLot23Check && messageData.flags?.[M616_SYSTEM_ID]?.nativeLot13?.kind!=='blink' && !messageData.flags?.[M616_SYSTEM_ID]?.nativeLot13?.point) {
         const localTargets = mmD616CollectLocalTargets();
         if (localTargets?.length) {
           foundry.utils.setProperty(
@@ -404,6 +447,16 @@ class MarvelMultiverseRoll extends Roll {
       );
     }
 
+    // Snapshot generic Melee attacks for the new reaction engine (not non-combat checks).
+    if(messageData.flags?.[M616_SYSTEM_ID]?.nativeLot13BasicAttack){
+      const f=messageData.flags[M616_SYSTEM_ID],sp=messageData.speaker;
+      const actor=game.scenes?.get?.(sp?.scene)?.tokens?.get?.(sp?.token)?.actor??game.actors?.get?.(sp?.actor);
+      if(actor){const dm=mmGetDamageMultiplierContext(actor,'mle');
+        f.nativeLot13Position=lot13Position();f.nativeLot13AbilityDamage=Number(actor.system?.abilities?.mle?.value??0);
+        f.nativeLot13BasicDM=Number(dm.base??0)+Number(dm.otherBonus??0)+Number(dm.otherPenalty??0);
+        f.ability='mle';f.attackTarget='mle';f.damageType='health';
+      }
+    }
     // Keep Edge/Trouble flavor idempotent. Retro rerolls re-render the same
     // ChatMessage; without cleaning first the marker was appended repeatedly.
     messageData.flavor = mmApplyEdgeModeFlavor(
@@ -413,6 +466,8 @@ class MarvelMultiverseRoll extends Roll {
     // Foundry v14 uses messageMode instead of the deprecated rollMode option.
     options.messageMode =
       options.messageMode ?? this.options.messageMode ?? mmGetMessageMode();
+    try { stampFantasticAttackPosition(messageData, this, game.combat); }
+    catch (error) { console.warn("[D616] Registro visual de turno:", error); }
     return super.toMessage(messageData, options);
   }
 
@@ -528,8 +583,9 @@ class MarvelMultiverseActor extends Actor {
     const effects=resolveEquipmentPermanentEffects(this,super.allApplicableEffects(),
       data=>new CONFIG.ActiveEffect.documentClass(data,{parent:this}));
     for(const effect of effects){
-      if(effect.parent?.type==='power'&&!copiedPowerUsable(effect.parent))continue;
-      const data=dampenedTransferData(effect);
+      if(loanOriginal(effect.parent))continue;
+      if(effect.parent?.type==='power'&&(!copiedPowerUsable(effect.parent)||powerDisrupted(effect.parent)))continue;
+      const data=shieldSuppressedEffectData(this,effect)??dampenedTransferData(effect);
       yield data?new CONFIG.ActiveEffect.documentClass(data,{parent:effect.parent}):effect;
     }
   }
@@ -562,6 +618,7 @@ class MarvelMultiverseActor extends Actor {
 
   /** @inheritdoc */
   async rollInitiative(options = {}, rollOptions = {}) {
+    if(mirrorImageToken(this.token))return false;
     if(this.type==='vehicle') return rollVehicleCrewInitiative(this);
     const combat = await super.rollInitiative(options);
     return combat;
@@ -646,6 +703,13 @@ async function mmD616RollJinxTouchCheck(item,sourceToken,targetToken){
 }
 
 let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
+  prepareBaseData() {
+    super.prepareBaseData();
+    prepareSwapStatus(this);
+    prepareShieldThrowText(this);
+    prepareTelepathicLinkText(this);
+  }
+
   /**
    * Prepare a data object which defines the data schema used by dice roll commands against this Item
    * @override
@@ -677,8 +741,39 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
    * @private
    */
   async roll() {
+    const options=arguments[0]??{};
+    const lot43Bonus=options?.lot43Bonus?lot43Invocation(this,options.lot43Bonus):null;
+    if(options?.lot43Bonus&&!lot43Bonus){ui.notifications?.warn?.('Ataque adicional não autorizado ou expirado.');return false;}
+    if(game.multiverseD616?.turnTracker?.canActDuringTimeOut?.(this.actor)===false){ui.notifications?.warn?.('Time-Out: personagem congelado.');return false;}
+    if(this.actor?.token?.getFlag?.('multiverse-d616','astralAvatar')){ui.notifications?.warn?.('Use a ficha do corpo original para as interações astrais autorizadas pelo Mestre.');return false;}
     if(!copiedPowerUsable(this)){ui.notifications?.warn?.('Copy Power: Concentração encerrada.');return;}
+    if(powerDisrupted(this)){ui.notifications?.warn?.('Poder temporariamente bloqueado (Power Control / Disrupt Electronics).');return;}
+    if(mirrorImageToken(this.actor?.token)){ui.notifications?.warn?.('Mirror Images: duplicatas não realizam ataques reais.');return false;}
+    if(this.actor?.type==='vehicle'&&!game.user?.isGM&&vehiclePossessedActor(this.actor)){ui.notifications?.warn?.('Veículo sob Possess Vehicle; operação pelo Mestre.');return false;}
+    if(loanOriginal(this)){ui.notifications?.warn?.('Este equipamento está com outra pessoa por Swap Items.');return false;}
+    if(isElementalDispersed(this.actor)){ui.notifications?.warn?.('Forma Elemental dispersa: recupere ao menos 1 Health para usar poderes.');return false;}
+    // Check before specialized support/guard dispatchers, not just generic rolls.
+    if (!canUseShieldBearerPower(this.actor, this)) return false;
+    if(isLot40(this)){try{return await requestLot40(this);}catch(e){ui.notifications?.warn?.(e.message);return false;}}
+    if(isLot39(this)){try{return await requestLot39(this);}catch(e){ui.notifications?.warn?.(e.message);return false;}}
+    if(isLot37(this)){try{return await requestLot37(this);}catch(e){ui.notifications?.warn?.(e.message);return false;}}
+    if(isLot36(this)){try{return await requestLot36(this);}catch(e){ui.notifications?.warn?.(e.message);return false;}}
+    if(isLot35(this)){try{return await requestLot35(this);}catch(e){ui.notifications?.warn?.(e.message);return false;}}
+    if(isLot33(this)){try{return await requestLot33(this);}catch(e){ui.notifications?.warn?.(e.message);return false;}}
+    if(isLot32(this)){try{return await requestLot32(this);}catch(e){ui.notifications?.warn?.(e.message);return false;}}
+    if(isLot31(this)){try{return await requestLot31(this);}catch(e){ui.notifications?.warn?.(e.message);return false;}}
+    if(isLot30(this)){try{return await requestLot30(this);}catch(e){ui.notifications?.warn?.(e.message);return false;}}
+    if(isLot29(this)){try{return await requestLot29(this);}catch(e){ui.notifications?.warn?.(e.message);return false;}}
+    if(isLot25(this)||isLot26(this)||isLot27(this)||isLot28(this)){try{return await requestLot25(this);}catch(e){ui.notifications?.warn?.(e.message);return false;}}
+    if(isLot24(this)){try{return await requestLot24(this);}catch(e){ui.notifications?.warn?.(e.message);return false;}}
+    if(isLot23(this)){try{return await requestLot23(this);}catch(e){ui.notifications?.warn?.(e.message);return false;}}
+    if(isLot22(this)){try{return await requestLot22(this);}catch(e){ui.notifications?.warn?.(e.message);return false;}}
+    if(isLot21(this)){try{return await requestLot21(this);}catch(e){ui.notifications?.warn?.(e.message);return false;}}
+    if(isLot19(this)){try{return await requestLot19(this);}catch(e){ui.notifications?.warn?.(e.message);return false;}}
+    if(isLot18(this)){try{return await requestLot18(this);}catch(e){ui.notifications?.warn?.(e.message);return false;}}
+    if(isLot17(this)){try{return await requestLot17(this);}catch(e){ui.notifications?.warn?.(e.message);return false;}}
     const isDampened=dampenedPower(this);
+    const isBoosted=boostedPower(this);
     if(isDampened)ui.notifications?.info?.(`${this.name}: Dampen Power ativo. Sem Fantásticos; confira os limites especiais com o Mestre.`);
     let powerControlSelection=null;
     if(isPowerControl(this)){
@@ -713,9 +808,12 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
     // ally-targeting support transaction rather than the text-only guard.
     // v206: other bounded defensive Reactions are declared after their
     // triggering attack/damage/knockback. Never arm an effect before attack.
-    if(nativeGuardReactionRule(this)){
+    if(nativeGuardReactionRule(this)&&!isLot14Counter(this)){
       try{
-        const posted=await declareNativeGuardReaction(this,{applyMode:data=>mmApplyMessageMode(data)});
+        if(isLot14Brace(this)){const retro=await requestRetroactiveBrace(this);if(retro!==undefined)return retro?this:false;}
+        const brace=isLot14Brace(this)?await selectLot14Source(this):null;
+        if(isLot14Brace(this)&&!brace)return false;
+        const posted=await declareNativeGuardReaction(this,{applyMode:data=>mmApplyMessageMode(data),decorateCard:(data,amount)=>brace?{...data,speaker:{...data.speaker,scene:brace.sceneId,token:brace.casterId},content:data.content.replace(/Mestre: após o golpe físico[^<]+/,`Mestre: confirme o efeito vinculado ao ataque antes de aplicar DANO. Até ${amount} Health serão ignorados.`),flags:{'multiverse-d616':{nativeLot14BraceRequest:{...brace,amount}}}}:data});
         return posted ? this : false;
       }catch(error){
         console.warn('[D616] Reação defensiva:',error);
@@ -745,16 +843,29 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
       ui.notifications?.warn?.('Venom Sword: ative a Concentração antes de atacar com a espada.');
       return;
     }
+    let lot14Counter=null;
+    if(isLot14Counter(this)){
+      try{lot14Counter=await selectLot14Source(this);if(!lot14Counter)return;
+        await setSmartTargetIds([lot14Counter.attackerId]);
+        if(mmD616CollectLocalTargets().length!==1||mmD616CollectLocalTargets()[0].uuid!==`Scene.${lot14Counter.sceneId}.Token.${lot14Counter.attackerId}`)throw Error('Não foi possível marcar o atacante original.');
+      }catch(error){ui.notifications?.warn?.(String(error?.message??error));return;}
+    }
     // Smart targeting is shared by weapons and targeted powers. Cancel before
     // Focus, Concentration, effects or chat; self-use powers are never prompted.
-    if (!powerControlSelection && (isDispelSpell(this)||shouldPromptForTargets(this,resolvePowerRoll(this)))) {
-      if(!isBodySphere(this))try {
-        const confirmed=await chooseSmartTargets(this,isDispelSpell(this)?{force:true,requireTargets:true}:{});
+    if (!lot14Counter && !isMolecular(this) && !powerControlSelection && (isDispelSpell(this)||shouldPromptForTargets(this,resolvePowerRoll(this)))) {
+      if(!isBodySphere(this)&&!isTelespot(this))try {
+        const confirmed=await chooseSmartTargets(this,lot43Bonus?{force:true,requireTargets:true,maxTargets:1}:isSlowMotionShootDodge(this)?{force:true,requireTargets:true,maxTargets:2}:isDispelSpell(this)?{force:true,requireTargets:true}:{});
         if(!confirmed)return;
       } catch(error) {
         console.error('[D616] Falha na seleção inteligente de alvos',error);
         ui.notifications?.warn?.('Não foi possível confirmar os alvos. A ação foi cancelada.');
         return;
+      }
+    }
+    if(isSlowMotionShootDodge(this)&&canvas?.scene){
+      const selected=mmD616CollectLocalTargets();
+      if(selected.length<1||selected.length>(lot43Bonus?1:2)){
+        ui.notifications?.warn?.('Slow-Motion Shoot-Dodge: selecione '+(lot43Bonus?'um alvo.':'um ou dois alvos distintos.'));return false;
       }
     }
     // Dispel Spell must target a currently concentrating Magic caster before
@@ -860,6 +971,10 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
       ui.notifications?.warn?.('Banging Heads: marque exatamente dois alvos antes do ataque.');
       return;
     }
+    if(this.type==='power'&&this.name==='Snap Shooting'&&this.system?.powerSet==='Ranged Weapons'){
+      const refs=mmD616CollectLocalTargets();
+      if(!validSnapShootingTargets(refs)){ui.notifications?.warn?.('Snap Shooting: selecione um ou dois alvos diferentes.');return;}
+    }
     // Rico-Shield makes one attack per ricochet, never a multi-target roll.
     // Check before paying Focus and recording a Standard Action.
     if (isRicochetPower(this) &&
@@ -869,6 +984,15 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
     }
     // Priority batch 2: all special role/source selection happens before Focus,
     // Action/Reaction or the GM damage workflow. Cancel without payment.
+    let lot13Context=null;
+    if(isLot13(this)){
+      try{lot13Context=await selectLot13(this,mmD616CollectLocalTargets());if(!lot13Context)return;
+        if(isTelespot(this)&&lot13Context.mode==='redirect'){
+          await setSmartTargetIds([lot13Context.redirectId]);
+          const refs=mmD616CollectLocalTargets();if(refs.length!==1||refs[0].uuid!==`Scene.${lot13Context.sceneId}.Token.${lot13Context.redirectId}`)throw Error('Não foi possível marcar o novo alvo.');
+        }}
+      catch(error){ui.notifications?.warn?.(String(error?.message??error));return;}
+    }
     let quickTossContext=null,catchContext=null,replayContext=null;
     if(isQuickToss(this)){
       try{
@@ -921,7 +1045,7 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
     // walls before any Focus, Concentration, turn use or chat is committed.
     // Override is deliberate and recorded on the originating roll card.
     let preflight = { ok: true, results: [], overridden: [] };
-    try { preflight = await confirmAttackPreflight(this, resolvePowerRoll(this)); }
+    try { if(!isMolecular(this)&&!isTelespot(this))preflight = await confirmAttackPreflight(this, resolvePowerRoll(this)); }
     catch(error) {
       console.error('[D616] Verificação de alcance/visão falhou:',error);
       // A broken validator must never silently consume an action/Focus.
@@ -994,8 +1118,8 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
     // Some powers only require a check against unwilling targets or under a
     // particular circumstance. Ask before spending Focus/Concentration so an
     // unused optional check never causes an unintended resource change.
-    let requestPowerRoll = true;
-    if (powerRoll.optional && powerRoll.canRoll) {
+    let requestPowerRoll = !isTelespot(this)||lot13Context?.mode==='redirect';
+    if (powerRoll.optional && powerRoll.canRoll && !isTelespot(this)) {
       requestPowerRoll = await chooseD616Dialog({
         title: `${this.name} — Teste situacional`,
         content: '<p>Este poder só exige um teste em situações específicas. Deseja rolar ou usar o poder sem teste?</p>',
@@ -1039,16 +1163,32 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
       ui.notifications?.warn?.(nativePreflight.reason);
       return;
     }
+    let weatherResource=null;
+    if(weatherReaction(this)&&game.combat?.started&&automationEnabled('turnActions')){
+      weatherResource=await chooseD616Dialog({title:'Control Weather 3 — Elemental Blast (Electricity)',content:'<p>Reação permitida somente quando o personagem for atacado. Mestre: confirme o gatilho antes da resolução.</p>',buttons:[{action:'action',label:'Ação Padrão',value:'action'},{action:'reaction',label:'Reação',value:'reaction'},{action:'cancel',label:'Cancelar',value:null}]});
+      if(!weatherResource)return;
+    }
+    let blinkResource=null;
+    if(isBlinkBarrage(this)&&game.combat?.started&&automationEnabled('turnActions')){
+      blinkResource=await chooseD616Dialog({title:'Blink Barrage — recurso',content:'<p>Escolha o recurso a gastar. Se escolher Reação, o Mestre confirma que o personagem está sendo atacado. Depois do uso, mova o token até o limite de Rank, para espaço livre conhecido ou visível.</p>',buttons:[{action:'action',label:'Ação Padrão',value:'action'},{action:'movement',label:'Movimento',value:'movement'},{action:'reaction',label:'Reação',value:'reaction'},{action:'cancel',label:'Cancelar',value:null}]});
+      if(!blinkResource)return;
+    }
     // v0.2.9: resolve Focus selection and availability BEFORE making any
     // Concentration changes. Cancelling an expenditure never replaces an
     // existing Concentration. The deduction commits only after acceptance.
-    const preFocus = await mmPreSpendFocusForPowerUse(this.actor, advancedSelection ? resolvedAdvancedFocusItem(this,this.actor) : this);
+    if(lot43Bonus){
+      const claim=await claimLot43Bonus(lot43Bonus,mmD616CollectLocalTargets());
+      if(!claim.ok){ui.notifications?.warn?.(claim.reason);return false;}
+    }
+    const preFocus = isAmplificationPower(this)?{spent:0,bonus:0,summary:""}:lot43Bonus?{spent:0,bonus:0,summary:""}:await mmPreSpendFocusForPowerUse(this.actor, advancedSelection ? resolvedAdvancedFocusItem(this,this.actor) : this);
     if (preFocus === null) return;
     // v209: when this Actor owns an additional class-restricted Reaction,
     // reserve an eligible Reaction BEFORE paying Focus. Otherwise the GM could
     // reject an ineligible item *after* its Focus was already deducted.
     // This does not touch established Support/Guard/Reactive Dodge dispatches.
-    const scopedReaction = this.type==='power' && (killZoneContext?.applicable || nativeReactionScopes(this.actor).length>0) &&
+    const explicitTelespot= isTelespot(this)&&game.combat?.started&&automationEnabled('turnActions');
+    const explicitBoost=isAmplificationPower(this)&&game.combat?.started&&automationEnabled('turnActions');
+    const scopedReaction = this.type==='power' && (killZoneContext?.applicable || lot14Counter || isReverseThrow(this) || isBlinkDefense(this) || nativeReactionScopes(this.actor).length>0) &&
       automationEnabled('turnActions') &&
       classifyItemAction(this).kind==='single' &&
       classifyItemAction(this).resources[0]==='reaction';
@@ -1058,11 +1198,12 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
       scopedReserved=false;
       try{
         const combatant=reactionCombatant(this.actor,game.combat);
-        if(combatant)await game.multiverseD616?.turnTracker?.refundReaction?.(combatant);
+        if(combatant){if(weatherResource==='action'||explicitBoost||(explicitTelespot&&lot13Context.resource==='action'))await game.multiverseD616?.turnTracker?.refundAction?.(combatant);else await game.multiverseD616?.turnTracker?.refundReaction?.(combatant);}
       }catch(error){console.warn('[D616] Estorno de Reação reservada:',error);}
     };
-    if(scopedReaction){
-      try{scopedReserved=!!(await game.multiverseD616?.turnTracker?.trackItemUse?.(this));}
+    if(scopedReaction||explicitTelespot||explicitBoost||weatherResource){
+      if(weatherResource==='reaction'&&!weatherReaction(this)){ui.notifications?.warn?.('Control Weather 3 não está mais ativo.');return;}
+      try{scopedReserved=!!(await game.multiverseD616?.turnTracker?.trackItemUse?.(this,weatherResource??(explicitBoost?'action':explicitTelespot?lot13Context.resource:null)));}
       catch(error){console.warn('[D616] Reserva de Reação:',error);}
       if(!scopedReserved){
         // The GM still decides authoritatively. Explain a likely local reason
@@ -1074,17 +1215,22 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
         const reason=decision&&!decision.ok?decision.reason:
           (combatant?'Não foi possível confirmar a Reação com o Mestre. Confira o estado do turno.':
             'Não foi encontrado um Combatant para este personagem na iniciativa.');
-        ui.notifications?.warn?.(`${reason} Nenhum Focus gasto.`);
+        ui.notifications?.warn?.(`${explicitBoost?'Ação Padrão indisponível ou não confirmada.':reason} Nenhum Focus gasto.`);
         return;
       }
     }
-    const __okConc = await handleConcentrationOnUse(this.actor, this);
+    const __okConc = lot43Bonus ? true : await handleConcentrationOnUse(this.actor, this);
     if (!__okConc){await refundScoped();return;}
     const focusCommitted = await mmCommitFocusForPowerUse(this.actor, preFocus);
     if (!focusCommitted){await refundScoped();return;}
+    if(blinkResource){
+      let accepted=false;
+      try{accepted=await game.multiverseD616?.turnTracker?.trackItemUse?.(this,blinkResource);}catch(error){console.warn('[D616] Blink Barrage',error);}
+      if(!accepted){if(Number(preFocus?.spent)>0)await this.actor.update({'system.focus.value':focusAvailable(this.actor)+Number(preFocus.spent)});ui.notifications?.warn?.('Blink Barrage: recurso indisponível. Focus estornado.');return;}
+    }
     // The registry dispatches only compiled native handlers. Anger attaches its
     // bonus and Logic penalty to the existing transient Concentration effect.
-    let nativeActivationFeedback = '';
+    let nativeActivationFeedback = weatherResource==='reaction'?'<p><strong>Control Weather 3:</strong> Elemental Blast (Electricity) como Reação; Mestre confirma o ataque que motivou a Reação.</p>':'';
     try {
       const nativeEffect = await commitNativePowerAfterFocus(this.actor,this,Number(preFocus?.spent??0));
       if (nativeEffect?.meleeDamageBonus) nativeActivationFeedback =
@@ -1098,7 +1244,7 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
         nativeActivationFeedback='<p><strong>Venom Sword ativa:</strong> use a arma <strong>Venom Sword — Bioeletricidade</strong> na ficha/HUD para atacar. DM +2 sem acumular com outros bônus equivalentes; Atordoado no Fantástico após dano real.</p>';
       }
       else if (nativeEffect?.kind==='native-blur') {
-        nativeActivationFeedback='<p><strong>Blur:</strong> ataques contra o personagem recebem 1 Trouble até o início do próximo turno. Rerolls manuais.</p>';
+        nativeActivationFeedback=isBlinkBarrage(this)?'<p><strong>Blink Barrage:</strong> mova até Rank espaços (Mestre confirma destino). Ataques contra o personagem recebem 1 Trouble durante uma rodada. Rerolls manuais.</p>':'<p><strong>Blur:</strong> ataques contra o personagem recebem 1 Trouble até o início do próximo turno. Rerolls manuais.</p>';
       }
       else if (nativeEffect?.kind==='native-recovery') {
         const label=nativeEffect.resource==='focus'?'Focus':'Health';
@@ -1151,7 +1297,7 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
     // An Active Effect holds ongoing upkeep across Foundry reloads. For
     // Concentration powers, reuse the already-created power-specific effect.
     try {
-      await beginFocusMaintenance(this.actor, this);
+      if(!lot43Bonus)await beginFocusMaintenance(this.actor, this);
     } catch (error) {
       console.error('[multiverse-d616] Falha ao iniciar manutenção de Focus:', error);
       await refundScoped();
@@ -1183,14 +1329,15 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
     }
 
     // Assisted turn tracking must never prevent an Item from being used.
-    if(!scopedReserved){
-      try { await game.multiverseD616?.turnTracker?.trackItemUse?.(this); }
+    if(!scopedReserved&&!blinkResource){
+      if(!lot43Bonus)try { await game.multiverseD616?.turnTracker?.trackItemUse?.(this,isTelespot(this)?lot13Context.resource:null); }
       catch(error){console.warn('[multiverse-d616] Turn Tracker could not record Item use',error);}
     }
 
     // Initialize chat data.
-    const speaker = ChatMessage.getSpeaker({ actor: this.actor });
-    const messageMode = mmGetMessageMode();
+    const speaker = lot43Bonus ? lot43Bonus.source.speaker : ChatMessage.getSpeaker({ actor: this.actor });
+    const bonusVisibility = lot43Bonus ? lot43Visibility(lot43Bonus.source) : null;
+    const messageMode = bonusVisibility?.mode ?? mmGetMessageMode();
     const abilityLabel =
       CONFIG.MULTIVERSE_D616.damageAbility[powerRoll.ability] ??
       powerRoll.ability ??
@@ -1201,12 +1348,14 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
     label = this.system.damageType
       ? `${label}<br/>damagetype: ${this.system.damageType}`
       : label;
+    if(lot43Bonus)label+='<br/><strong>Ataque adicional gratuito — sem nova Ação Padrão ou Focus</strong>';
     const preflightNotes = preflight.overridden.length
       ? `<div class="m616-combat-preflight-chat"><strong>Verificação de combate (aviso aceito):</strong> ${
           preflight.overridden.map(r=>`${foundry.utils.escapeHTML(r.name)}: ${r.warning.map(w=>foundry.utils.escapeHTML(w)).join('; ')}`).join(' | ')
         }</div>` : '';
 
     ChatMessage.create(mmApplyMessageMode({
+      ...(bonusVisibility?.data??{}),
       speaker: speaker,
       flavor: label,
       ...(advancedSelection && ['Elemental Sphere','Elemental Prison','Telekinetic Sphere','Elemental Barrier','Telekinetic Barrier'].includes(this.name)
@@ -1217,7 +1366,15 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
       }</div>${growFeedback}${resizeOtherFeedback}${nativeActivationFeedback}${infusionFeedback}${preflightNotes}${mmAttackEdgeModeCardHtml(this)}`,
     }, messageMode));
 
-    if(powerControlSelection&&isCopyPower(this)){await postCopyRequest(this,powerControlSelection);return this;}
+    if(isTelespot(this)&&lot13Context?.kind==='telespotStandard')return this;
+    if(isTelespot(this)&&lot13Context?.mode==='deflect'){
+      await ChatMessage.create(mmApplyMessageMode({speaker:{...speaker,scene:lot13Context.sceneId,token:lot13Context.casterId},content:'<p><b>Telespot</b> — Mestre: confirme o desvio do ataque físico original.</p>',flags:{'multiverse-d616':{nativeLot13:lot13Context,itemId:this.id}}},messageMode));return this;
+    }
+    if(isReverseThrow(this)&&lot13Context){
+      await ChatMessage.create(mmApplyMessageMode({speaker:{...speaker,scene:lot13Context.sceneId,token:lot13Context.casterId},content:'<p><b>Reverse-Momentum Throw</b> — Mestre: confirme o ataque original que errou.</p>',flags:{'multiverse-d616':{nativeLot13:lot13Context,itemId:this.id}}},messageMode));
+      return this;
+    }
+    if(powerControlSelection&&(isCopyPower(this)||isAmplificationPower(this))){await postCopyRequest(this,powerControlSelection);return this;}
     // Create the separate GM-authorized Advance/Webtrapping action card only
     // after the usual Focus, Action and Concentration pipeline has succeeded.
     if(lot3Selection){
@@ -1308,6 +1465,7 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
       const elementalEdgeMode = itemEdgeMode==='edge'?1:itemEdgeMode==='trouble'?-1:0;
       const rollOptions = useUltimateFantastic ? { forceMarvelM: true } : {};
       if(isDampened)rollOptions.nativeDampenedPower=true;
+      if(isBoosted)rollOptions.nativeBoostedPower=true;
       // For Offensive 3, force the ACTUAL Marvel die to M when every selected
       // target is Rank-eligible. Keeping an existing Foundry target is valid;
       // the player never needs to reselect it. Mixed-rank rolls still resolve
@@ -1331,6 +1489,7 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
       // Only one identical target modifier is valid for a shared multi-target roll.
       const conditionEdges = resolveConditionEdges({
         actor: this.actor, targetActors: localTargetActors(),
+        targetTokens:Array.from(game.user?.targets??[]).filter(t=>t?.actor??t?.document?.actor),
         ability: powerRoll.ability, attack: isAttackItem(this),
         item: this, kind: this.system.attackKind,
         action: this.system.action || 'standard',
@@ -1345,7 +1504,8 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
       );
       // If you need to store the value first, uncomment the next line.
       // const result = await roll.evaluate();
-      const modLabel = `${label}, [ability] ${powerRoll.ability}${isDampened?'<br/>Dampen Power: sem benefícios Fantásticos':''}${preflight.overridden.length ? '<br/>Aviso de alcance/visão aceito pelo jogador' : ''}`;
+      const counterWeaponName=lot14Counter?.weaponId?this.actor?.items?.get?.(lot14Counter.weaponId)?.name:null;
+      const modLabel = `${label}${counterWeaponName?`<br/>Arma: ${foundry.utils.escapeHTML(counterWeaponName)} — efeito especial: Mestre`:''}, [ability] ${powerRoll.ability}${isDampened?'<br/>Dampen Power: sem benefícios Fantásticos':''}${preflight.overridden.length ? '<br/>Aviso de alcance/visão aceito' : ''}`;
 
       // Damage Multiplier context.
       // IMPORTANT (book rule): weapon Damage Multiplier bonuses DO NOT STACK with any other DM *bonus*.
@@ -1353,7 +1513,9 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
       // IMPORTANT (system rule): weapon bonus applies ONLY when rolling THIS weapon AND it is equipped.
       const abilityKey = powerRoll.ability;
       const dmgCtx = mmGetDamageMultiplierContext(this.actor, abilityKey);
+      const counterWeapon=lot14Counter?.weaponId?this.actor?.items?.get?.(lot14Counter.weaponId):null;
       const weaponBonus =
+        counterWeapon?.system?.equipped ? Math.max(0,Number(counterWeapon.system.damageMultiplierBonus)||0) :
         this.type === "weapon" && this.system.equipped
           ? Math.max(0,(Number(this.system.damageMultiplierBonus ?? 0) || 0)-(isDampened&&isVenomSwordWeapon(this)?1:0))
           : 0;
@@ -1366,14 +1528,20 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
       const undampenedAttackDM = baseDamageMultiplier + otherPenalty + effectiveBonus;
       const finalDamageMultiplier = dampenedAttackMultiplier(this,undampenedAttackDM);
       const dampenPenalty = Math.max(0,undampenedAttackDM-finalDamageMultiplier);
+      const boostBonus = Math.max(0,finalDamageMultiplier-undampenedAttackDM);
 
       // Capture current targets for attack rolls so the chat card can show HIT/MISS.
       // We store token UUID + defense at the moment of the roll.
       const systemFlags = {
         actorId: this.actor?.id ?? null,
         itemId: this._id,
+        nativeLot13Position:lot13Position(),
+        nativeLot13AbilityDamage:Number(this.actor?.system?.abilities?.[abilityKey]?.value??0),
+        ...(lot13Context?{nativeLot13:lot13Context}:{}),
+        ...(lot14Counter?{nativeLot14Counter:lot14Counter}:{}),
         ...(powerControlSelection&&isDampenPower(this)?{nativePowerControlRequest:powerControlSelection}:{}),
         ...(isDampened?{nativeDampenedPower:true}:{}),
+        ...(isBoosted?{nativeBoostedPower:true}:{}),
         // Snapshot buffs only on genuine attacks, never on ordinary checks.
         ...(!isDampened && isAttackItem(this) && teamAttackSnapshot(this.actor)
           ? {teamAttackBenefits:teamAttackSnapshot(this.actor)} : {}),
@@ -1382,10 +1550,10 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
         // independent in Marvel Multiverse (e.g. Logic vs Agility). Persist
         // both so HIT/MISS always compares against the defense configured on
         // the item, including after Edge/Trouble re-renders.
-        attackTarget: powerRoll.attackTarget ?? null,
+        attackTarget: (isMolecular(this)&&lot13Context?.point)?null:(powerRoll.attackTarget ?? null),
         powerCheck: powerRoll.checkOnly,
         fantasticDamageOnly: powerRoll.fantasticDamage,
-        powerTargetNumber: (catchContext?.attackTotal ?? powerRoll.targetNumber) || null,
+        powerTargetNumber: (catchContext?.attackTotal ?? (isBlinkDefense(this)?lot13Context?.attackTotal:null) ?? (isMolecular(this)?lot13Context?.objectDefense:null) ?? powerRoll.targetNumber) || null,
         combatPreflight: preflight.overridden.length ? {
           warningAccepted:true,
           affected:preflight.overridden.map(r=>({name:r.name,warnings:r.warning})),
@@ -1420,7 +1588,7 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
           weaponBonus,
           effectiveBonus,
           finalDM: finalDamageMultiplier,
-          dampenPenalty,
+          dampenPenalty,boostBonus,
         },
       };
 
@@ -1463,7 +1631,7 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
           const targetActor=token?.actor??tokenDoc?.actor;
           if(!tokenDoc?.uuid||!targetActor)continue;
           const perTarget=resolveConditionEdges({
-            actor:this.actor,targetActors:[targetActor],
+            actor:this.actor,targetActors:[targetActor],targetTokens:[tokenDoc],
             ability:powerRoll.ability,attack:isAttackItem(this),
             item:this,kind:this.system.attackKind,action:this.system.action||'standard',
             targeted:true,baseMode:elementalEdgeMode,
@@ -1508,7 +1676,10 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
         const targets = mmD616CollectLocalTargets();
         // Store lightweight target refs so EVERY client can render the target list.
         // IMPORTANT: We only store the targets marked by THE ROLLING USER.
-        if (targets?.length) systemFlags.targets = targets;
+        if(isMolecular(this)&&lot13Context){
+          if(lot13Context.objectUuid){const obj=canvas.scene.tokens.get(lot13Context.objectUuid.split('.').at(-1));systemFlags.targets=[{uuid:lot13Context.objectUuid,actorUuid:obj.actor.uuid,name:obj.name,img:obj.texture?.src??obj.actor.img??''}];}
+          else systemFlags.targets=[];
+        }else if (targets?.length&&!isBlinkDefense(this)) systemFlags.targets = targets;
       } catch (e) {
         console.warn(
           "[multiverse-d616] Failed to capture local targets for roll message",
@@ -1516,9 +1687,25 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
         );
       }
 
-	const msgData = {
+      if(lot43Bonus){
+        const checked=validateLot43BonusRoll(lot43Bonus,systemFlags.targets??[]);
+        if(!checked.ok){ui.notifications?.warn?.(checked.reason);return false;}
+        systemFlags.focusAuto=true;systemFlags.focusSpent=0;systemFlags.focusDamageBonus=0;
+        systemFlags.lot43BonusParent={sourceMessageId:lot43Bonus.source.id,claimId:lot43Bonus.claimId};
+      }
+      if(lot43Rule(this)){
+        const snapshot=lot43OriginalContext(this,systemFlags.targets??[],speaker,game.combat,
+          {bonus:!!lot43Bonus,parentId:lot43Bonus?.source.id??null});
+        if(snapshot)systemFlags.lot43Attack=snapshot;
+      }
+      const shootDodge=isSlowMotionShootDodge(this)
+        ?shootDodgeContext(this,speaker,systemFlags.targets??[],{bonus:!!lot43Bonus,spent:preFocus.spent})
+        :null;
+      if(shootDodge)systemFlags.nativeShootDodgeActivation=shootDodge;
+      const msgData = {
+        ...(bonusVisibility?.data??{}),
         title: this.name,
-        speaker: speaker,
+        speaker: (lot13Context||lot14Counter)?{...speaker,scene:(lot13Context||lot14Counter).sceneId,token:(lot13Context||lot14Counter).casterId}:speaker,
         flavor: modLabel,
 	        flags: { "multiverse-d616": systemFlags },
       };
@@ -1528,6 +1715,16 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
         messageMode,
         itemId: this._id,
       });
+      if(lot43Bonus)markLot43BonusPublished(lot43Bonus,createdRollMessage);
+      // Defense starts with the actual paid use, including a missed attack.
+      // A bonus continuation cannot refresh the original defensive window.
+      if(shootDodge){
+        try{await applyShootDodge(this,shootDodge,createdRollMessage);}
+        catch(error){console.warn('[D616] Slow-Motion Shoot-Dodge: defesa automática',error);
+          ui.notifications?.warn?.('Slow-Motion Shoot-Dodge: Mestre, confira a proteção temporária.');}
+      }else if(isSlowMotionShootDodge(this)&&!lot43Bonus&&automationEnabled('powerConditions',undefined,this.name)){
+        ui.notifications?.info?.('Slow-Motion Shoot-Dodge: fora do turno/token de combate válido, controle a proteção manualmente.');
+      }
       // Consume only after an actual chat roll exists, so canceled targeting
       // never eats the one-shot Exploit trigger.
       if(exploitContext?.applicable){
@@ -1726,6 +1923,7 @@ MULTIVERSE_D616.movementTypes = {
   glide: { label: "MULTIVERSE_D616.Movement.Glide", active: false },
   swingline: { label: "MULTIVERSE_D616.Movement.Swingline", active: false },
   levitation: { label: "MULTIVERSE_D616.Movement.Levitation", active: false },
+  burrow: { label: "MULTIVERSE_D616.Movement.Burrow", active: false },
 };
 
 MULTIVERSE_D616.elements = {
@@ -1765,6 +1963,8 @@ MULTIVERSE_D616.elements = {
   toxin: { label: "Toxin", fantasticEffect: "The target is poisoned." },
   chemical: { label: "Chemical", fantasticEffect: "The target is corroding." },
   swarm: { label: "Swarm", fantasticEffect: "The target is frightened." },
+  gravity: { label: "Gravity", fantasticEffect: "Knocks the target straight upward." },
+  plasma: { label: "Plasma", fantasticEffect: "Ignores 2 levels of Health Damage Reduction and sets the target ablaze. Grants Weakness: Cadmium." },
 };
 
 MULTIVERSE_D616.teamManeuvers = [
@@ -2598,7 +2798,7 @@ function mmD616CollectLocalTargets() {
       const name = t.name ?? tokenDoc?.name ?? a?.name ?? "Target";
       const img = tokenDoc?.texture?.src ?? a?.img ?? "";
       const actorUuid = a?.uuid ?? "";
-      out.push({ uuid, actorUuid, name, img });
+      out.push({ uuid, actorUuid, name, img, ...(mirrorImageToken(tokenDoc)?{nativeLot24Image:true}:{}) });
     }
   } catch (e) {
     console.warn("[multiverse-d616] Failed to collect local targets", e);
@@ -2656,23 +2856,13 @@ async function mmD616CollectSharedTargets({ timeoutMs = 250 } = {}) {
 const M616_SYSTEM_ID = "multiverse-d616";
 const M616_INITIATIVE_FLAG = "initiative";
 
-function mmNormalizeInitiativeText(value) {
-  return String(value ?? "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
-}
-
 function mmInitiativeContext(message) {
   const context = message?.getFlag?.(M616_SYSTEM_ID, M616_INITIATIVE_FLAG);
   return context && typeof context === "object" ? context : null;
 }
 
 function mmIsInitiativeMessage(message, flavorElement = null) {
-  if (mmInitiativeContext(message)) return true;
-  const flavor = flavorElement?.textContent ?? message?.flavor ?? "";
-  const normalized = mmNormalizeInitiativeText(flavor);
-  return /\binitiative\b|\biniciativa\b/.test(normalized);
+  return isInitiativeCard(message, flavorElement);
 }
 
 function mmCombatantsArray(combat) {
@@ -2950,7 +3140,7 @@ class ChatMessageMarvel extends ChatMessage {
       for (const el of html.querySelectorAll("button.retroEdgeMode")) {
         // Dispel Spell permanently changes another actor after GM approval.
         // Retrospective Edge/Trouble is forbidden ONLY once GM has resolved it.
-        if (this.getFlag(M616_SYSTEM_ID,'nativeDispelSpellResolved')||this.getFlag(M616_SYSTEM_ID,'nativePowerControlResolved')) {
+        if (this.getFlag(M616_SYSTEM_ID,'nativeLot27CheckResolved')||this.getFlag(M616_SYSTEM_ID,'nativeLot23CheckResolved')||this.getFlag(M616_SYSTEM_ID,'nativeLot22CheckResolved')||this.getFlag(M616_SYSTEM_ID,'nativeLot21CheckResolved')||this.getFlag(M616_SYSTEM_ID,'nativeLot14Brace')||this.getFlag(M616_SYSTEM_ID,'nativeLot13Resolved')||this.getFlag(M616_SYSTEM_ID,'nativeLot13Intercepted')||this.getFlag(M616_SYSTEM_ID,'nativeLot13ReverseUsed')||this.getFlag(M616_SYSTEM_ID,'nativeKarmaRecovery')||this.getFlag(M616_SYSTEM_ID,'nativeDispelSpellResolved')||this.getFlag(M616_SYSTEM_ID,'nativePowerControlResolved')) {
           el.hidden=true; el.disabled=true; continue;
         }
         const action = String(el.dataset.retroAction ?? "");
@@ -3143,6 +3333,7 @@ class ChatMessageMarvel extends ChatMessage {
       el.remove();
     }
 
+    if (mmIsInitiativeMessage(this)) return;
     const [attackRoll] = this.rolls ?? [];
     if (!attackRoll) return;
 
@@ -3189,7 +3380,7 @@ class ChatMessageMarvel extends ChatMessage {
 
     // Backward compatibility for cards created before attackTarget was persisted:
     // recover the defense configured on the original Power/Weapon when possible.
-    if (!attackTargetAbr) {
+    if (!attackTargetAbr && !this.getFlag(M616_SYSTEM_ID,'nativeLot13')?.point) {
       try {
         const { scene: sceneId, token: tokenId, actor: actorId } = this.speaker ?? {};
         const sourceActor =
@@ -3275,7 +3466,7 @@ class ChatMessageMarvel extends ChatMessage {
     const releasedResolution = released?.signature === rollSignature(attackRoll) ? released : null;
     const esc = foundry.utils.escapeHTML;
     const fixedTNResult = fixedTN > 0
-      ? checkPowerOutcome(total, fixedTN, {fantastic: isFantastic, ultimate: naturalUltimate})
+      ? boostSuccessfulOutcome(checkPowerOutcome(total, fixedTN, {fantastic: isFantastic, ultimate: naturalUltimate}),attackRoll,this)
       : null;
     if (fixedTNResult) {
       const info = document.createElement("div");
@@ -3372,10 +3563,10 @@ class ChatMessageMarvel extends ChatMessage {
             ? getMarvelOutcome(attackRoll,defense,{message:this,targetActor:a})
             : checkPowerOutcome(total,defense,{fantastic:isFantastic,ultimate:naturalUltimate}))
           : null;
-        const result=calculated?adjudicateTargetOutcome(calculated,{
+        const result=calculated?boostSuccessfulOutcome(adjudicateTargetOutcome(calculated,{
           requiresReview:mixedConditions&&!crossing&&!naturalUltimate,
           decision:naturalUltimate?null:targetDecisions[t.uuid],
-        }):null;
+        }),attackRoll,this):null;
         const revealed = releasedResolution?.targets?.find?.(entry=>entry.targetUuid===t.uuid);
         const resultText = isCheck
           ? (isGM ? (result?.label??targetText) : targetText)
@@ -3744,14 +3935,18 @@ class ChatMessageMarvel extends ChatMessage {
    * @param {string} fantastic
    */
 
-  async _handleDamageChatButton(messageId, flavorText, {resolveMisses=false}={}) {
+  async _handleDamageChatButton(messageId, flavorText, {resolveMisses=false, previewMissesOnly=false}={}) {
     const chatMessage = game.messages.get(messageId);
+    if (previewMissesOnly && (!game.user?.isGM || !chatMessage || chatMessage.getFlag(M616_SYSTEM_ID,'powerCheck')===true)) return;
+    if (previewMissesOnly) resolveMisses=true;
     if (!chatMessage) {
       ui.notifications?.warn(
         "[multiverse-d616] O card de ataque não foi encontrado."
       );
       return;
     }
+
+    if(chatMessage.getFlag(M616_SYSTEM_ID,'nativeKarmaRecovery')||chatMessage.getFlag(M616_SYSTEM_ID,'nativeLot21Check')||chatMessage.getFlag(M616_SYSTEM_ID,'nativeLot22Check')||chatMessage.getFlag(M616_SYSTEM_ID,'nativeLot23Check')||chatMessage.getFlag(M616_SYSTEM_ID,'nativeLot27Check')) return false;
 
     // Prefer structured flags written when the attack was rolled. Flavor parsing
     // remains only for legacy cards.
@@ -3776,7 +3971,7 @@ class ChatMessageMarvel extends ChatMessage {
       MULTIVERSE_D616.damageAbility,
       abilityAbr
     )) {
-      ui.notifications?.error(
+      if (!previewMissesOnly) ui.notifications?.error(
         `[multiverse-d616] Não foi possível identificar a habilidade do ataque (${ability || "sem habilidade"}).`
       );
       return;
@@ -3880,7 +4075,7 @@ class ChatMessageMarvel extends ChatMessage {
       game.actors.contents.find((a) => a.name === chatMessage.alias);
 
     if (!actor) {
-      ui.notifications?.error(
+      if (!previewMissesOnly) ui.notifications?.error(
         `[multiverse-d616] Não foi possível localizar o Ator do atacante para calcular o dano (alias: ${chatMessage.alias}).`
       );
       return;
@@ -3935,7 +4130,7 @@ class ChatMessageMarvel extends ChatMessage {
       )
       .filter((target) => target?.uuid);
 
-    if (!targetRefs.length && chatMessage.isAuthor) {
+    if (!previewMissesOnly && !targetRefs.length && chatMessage.isAuthor) {
       targetRefs = mmD616CollectLocalTargets();
       if (targetRefs.length) {
         await chatMessage.setFlag(
@@ -3970,7 +4165,7 @@ class ChatMessageMarvel extends ChatMessage {
         );
       }
 
-      if (!targetActor && ref.actorUuid) {
+      if (!targetActor && ref.actorUuid && !ref.nativeLot24Image) {
         try {
           const actorDocument = await fromUuid(ref.actorUuid);
           targetActor =
@@ -3989,7 +4184,8 @@ class ChatMessageMarvel extends ChatMessage {
       resolvedTargets.push({ ref, document: targetDocument, actor: targetActor });
     }
 
-    if (targetRefs.length && resolvedTargets.length !== targetRefs.length) {
+    if (previewMissesOnly && resolvedTargets.length !== new Set(targetRefs.map(ref=>ref.uuid)).size) return;
+    if (!previewMissesOnly && targetRefs.length && resolvedTargets.length !== targetRefs.length) {
       ui.notifications?.warn(
         "[multiverse-d616] Um ou mais alvos salvos não existem mais ou não puderam ser acessados."
       );
@@ -4018,24 +4214,28 @@ class ChatMessageMarvel extends ChatMessage {
       const base=quickTossOutcome(getMarvelOutcome(roll,defense,{message:chatMessage,targetActor:target}),
         ref.uuid,chatMessage.getFlag('multiverse-d616','nativeQuickToss'));
       const naturalUltimateTarget=naturalSixM6(roll);
-      const outcome=adjudicateTargetOutcome(base,{
+      const outcome=boostSuccessfulOutcome(adjudicateTargetOutcome(base,{
         requiresReview:mixedConditions&&!boundary&&!naturalUltimateTarget,
         decision:naturalUltimateTarget?null:decisions[ref.uuid],
-      });
+      }),roll,chatMessage);
       outcomes.set(ref.uuid,outcome);
     }
     if(!targetResultsReady([...outcomes.values()])){
-      ui.notifications?.warn?.('Há alvos com Edge/Trouble diferentes. O Mestre deve confirmar seus resultados no card do ataque antes de calcular dano.');
+      if (!previewMissesOnly) ui.notifications?.warn?.('Há alvos com Edge/Trouble diferentes. O Mestre deve confirmar seus resultados no card do ataque antes de calcular dano.');
       return;
     }
     // A miss has no damage card to confirm. The new GM action can close that
     // attack (0 damage) without manufacturing a hit or touching any resources.
+    // Presentation-only turn-end query: use the identical adjudication above,
+    // but never create a damage card, capture live targets or apply effects.
     if(resolveMisses && resolvedTargets.length && [...outcomes.values()].every(x=>x && !x.success)){
       return {noHit:true,targets:resolvedTargets.map(({ref,actor:target})=>({
         targetUuid:ref.uuid,name:ref.name??target?.name??'Alvo',category:damageType,
         label:combatAttackLabel(outcomes.get(ref.uuid),{ultimate:naturalSixM6(roll)}),
       }))};
     }
+    if (previewMissesOnly) return;
+    if(item?.type==='power'&&item.name==='Snap Shooting'&&item.system?.powerSet==='Ranged Weapons'&&!validSnapShootingTargets(resolvedTargets.map(t=>t.ref))){ui.notifications?.warn?.('Snap Shooting: selecione um ou dois alvos diferentes.');return;}
     let damageTargets=resolvedTargets.length?filterHitTargets(resolvedTargets,outcomes):resolvedTargets;
     // Shared attack: Banging Heads succeeds ONLY if both Melee defenses are
     // beaten. Never generate a DAMAGE card for just one of the two targets.
@@ -4098,6 +4298,10 @@ class ChatMessageMarvel extends ChatMessage {
         drCategory, item?.type,
       );
       const targetFantastic=Boolean(outcomes.get(ref.uuid)?.fantastic);
+      const plasma=plasmaHealthDr(piercing.effectiveDr,{meta:chatMessage.getFlag("multiverse-d616","elementalFantastic"),outcome:outcomes.get(ref.uuid),category:damageType==="health"?drCategory:damageType,enabled:automationEnabled("elementalEffects",undefined,"element:plasma")});
+      const disrupt=disruptPersonHealthDr(item,plasma.effectiveDr,{
+        outcome:outcomes.get(ref.uuid),category:damageType,
+      });
       const teamMarvel=teamFantasticForTarget(roll,chatMessage,target);
       const targetMarvelTotal=marvelTotal+(teamMarvel?.delta??0);
       // Central 4.5: evaluate custom bonuses on the verified, individual
@@ -4112,8 +4316,9 @@ class ChatMessageMarvel extends ChatMessage {
       } = applyCustomDamageMultiplier(calculatePowerDamage({
         powerName:chatMessage.getFlag('multiverse-d616','heldFollowUp')?.name==='Coiling Crush'
           ?null:(item?.type==='power'?item.name:null),
+        targetActor:target,
         marvelDie:targetMarvelTotal,
-        damageMultiplier,damageReduction:piercing.effectiveDr,
+        damageMultiplier,damageReduction:disrupt.effectiveDr,
         ability:abilityValue,bonus:focusBonus+nativeAngerBonus+nativeStanceBonus+customDamage.bonus,
         fantastic:targetFantastic,
         suppressFantastic:Boolean(advanced?.name && advanced.name!=="Elemental Suffocation"),
@@ -4128,6 +4333,7 @@ class ChatMessageMarvel extends ChatMessage {
       // The target still receives the DR-adjusted value if not protected.
 
       damageEntries.push({
+        ...(mirrorImageToken(document)||ref.nativeLot24Image?{nativeLot24Image:true}:{}),
         rawDamage,
         targetUuid,
         actorUuid,
@@ -4137,13 +4343,15 @@ class ChatMessageMarvel extends ChatMessage {
         damageReduction,
         originalDamageReduction: piercing.originalDr,
         adamantiumIgnored: piercing.ignored,
+        plasmaIgnored: plasma.ignored,
+        ...(disrupt.bypass ? {disruptPersonHealthBypass:true,disruptPersonIgnored:disrupt.ignored}:{}),
         effectiveDamageMultiplier,
         // Exact GM-only breakdown snapshot from the authoritative calculation.
         marvelDie:targetMarvelTotal, damageMultiplier,
         abilityDamage:abilityValue, flatBonus:focusBonus+nativeAngerBonus+nativeStanceBonus+customDamage.bonus,
         nativeAngerBonus,
         normalDamage:calculateD616Damage({marvelDie:targetMarvelTotal,damageMultiplier,
-          damageReduction:piercing.effectiveDr,ability:abilityValue,
+          damageReduction:disrupt.effectiveDr,ability:abilityValue,
           bonus:focusBonus+nativeAngerBonus+nativeStanceBonus+customDamage.bonus,fantastic:false}).damage,
         hit: true,
         fantastic: targetFantastic,
@@ -4159,7 +4367,7 @@ class ChatMessageMarvel extends ChatMessage {
         targetFantastic ? "Fantastic" : ""
       } </b> ${esc(damageType)} damage.<br/> re: MarvelDie: ${
         targetMarvelTotal
-      } &#42; damage multiplier: &#40; ${baseDamageMultiplier} + bonus: ${effectiveBonus}${otherPenalty ? ` + (${otherPenalty})` : ""}${dmFlags.dampenPenalty ? ` - Dampen Power: ${dmFlags.dampenPenalty}` : ""} &#61; ${damageMultiplier} - damageReduction: ${damageReduction} &#61; ${effectiveDamageMultiplier} &#41;${piercing.ignored ? ` <strong>Adamantium:</strong> RD Health ${piercing.originalDr} - ${piercing.ignored} = ${piercing.effectiveDr}.` : ''} + ${esc(
+      } &#42; damage multiplier: &#40; ${baseDamageMultiplier} + bonus: ${effectiveBonus}${otherPenalty ? ` + (${otherPenalty})` : ""}${dmFlags.dampenPenalty ? ` - Dampen Power: ${dmFlags.dampenPenalty}` : ""}${dmFlags.boostBonus ? ` + Power Control: ${dmFlags.boostBonus}` : ""} &#61; ${damageMultiplier} - damageReduction: ${damageReduction} &#61; ${effectiveDamageMultiplier} &#41;${piercing.ignored ? ` <strong>Adamantium:</strong> RD Health ${piercing.originalDr} - ${piercing.ignored} = ${piercing.effectiveDr}.` : ''}${plasma.ignored ? ` <strong>Plasma:</strong> ignora ${plasma.ignored} níveis de RD Health.` : ''}${disrupt.ignored ? ` <strong>Disrupt Person:</strong> ignora ${disrupt.ignored} níveis de RD Health.` : ''} + ${esc(
         ability
       )} score ${abilityValue} of damage${esc(focusExplain)}${nativeAngerBonus ? `; Anger: +${nativeAngerBonus} bônus de dano Melee` : ''}${specialDamage
         ? `; regra especial de ${esc(item.name)}: ${powerDamageFactor}× dano normal`
@@ -4289,6 +4497,13 @@ class ChatMessageMarvel extends ChatMessage {
     const chatMessage = game.messages.get(messageId);
     if (!chatMessage) throw new Error("Chat message not found");
 
+    if(chatMessage.getFlag(M616_SYSTEM_ID,'nativeKarmaRecovery')||chatMessage.getFlag(M616_SYSTEM_ID,'nativeLot21CheckResolved')||chatMessage.getFlag(M616_SYSTEM_ID,'nativeLot22CheckResolved')||chatMessage.getFlag(M616_SYSTEM_ID,'nativeLot23CheckResolved')||chatMessage.getFlag(M616_SYSTEM_ID,'nativeLot27CheckResolved')){
+      ui.notifications?.warn?.('Esta recuperação já foi resolvida.');
+      return false;
+    }
+    if(chatMessage.getFlag(M616_SYSTEM_ID,'nativeLot14Brace')||chatMessage.getFlag(M616_SYSTEM_ID,'nativeLot13Resolved')||chatMessage.getFlag(M616_SYSTEM_ID,'nativeLot13Intercepted')||chatMessage.getFlag(M616_SYSTEM_ID,'nativeLot13ReverseUsed')){
+      ui.notifications?.warn?.('O efeito especial já foi resolvido. Edge/Trouble não pode alterar esta rolagem.');return false;
+    }
     if(chatMessage.getFlag(M616_SYSTEM_ID,'nativeDispelSpellResolved')||chatMessage.getFlag(M616_SYSTEM_ID,'nativePowerControlResolved')){
       ui.notifications?.warn?.('O efeito já foi resolvido pelo Mestre. Edge/Trouble não pode alterar esta rolagem.');
       return false;
@@ -4794,6 +5009,7 @@ render(force = false, options = {}) {
 
     // Iterate through items, allocating to containers
     for (const i of context.items) {
+      if(loanOriginal(i))continue;
       i.img = i.img || Item.DEFAULT_ICON;
 
       // Append to origin tags traits and powers as well as origins.
@@ -5077,6 +5293,7 @@ render(force = false, options = {}) {
    */
   async _onRoll(event) {
     event.preventDefault();
+    if(game.multiverseD616?.turnTracker?.canActDuringTimeOut?.(this.actor)===false){ui.notifications?.warn?.('Time-Out: personagem congelado.');return false;}
     const element = event.currentTarget;
     const dataset = element.dataset;
 
@@ -5138,7 +5355,7 @@ render(force = false, options = {}) {
           speaker: speaker,
           flavor: label,
           title: title,
-          flags:{'multiverse-d616':{conditionEdges,...(useTacticalM?{tacticalCombatSupport:{applied:true,noMarvelTrouble:true}}:{})}},
+          flags:{'multiverse-d616':{conditionEdges,...(game.combat?.started&&mmD616NormalizeAbilityKey(dataset.label)==='mle'&&!/noncom/i.test(dataset.formula)&&game.user?.targets?.size?{nativeLot13BasicAttack:true}:{}),...(useTacticalM?{tacticalCombatSupport:{applied:true,noMarvelTrouble:true}}:{})}},
         },
         { messageMode, itemId: itemId }
       );
@@ -5316,6 +5533,7 @@ render(force = false, options = {}) {
 
     // Iterate through items, allocating to containers
     for (const i of context.items) {
+      if(loanOriginal(i))continue;
       i.img = i.img || Item.DEFAULT_ICON;
 
       // Append to origin tags traits and powers as well as origins.
@@ -5598,6 +5816,7 @@ render(force = false, options = {}) {
    */
   async _onRoll(event) {
     event.preventDefault();
+    if(game.multiverseD616?.turnTracker?.canActDuringTimeOut?.(this.actor)===false){ui.notifications?.warn?.('Time-Out: personagem congelado.');return false;}
     const element = event.currentTarget;
     const dataset = element.dataset;
 
@@ -5640,7 +5859,7 @@ render(force = false, options = {}) {
           speaker: ChatMessage.getSpeaker({ actor: this.actor }),
           flavor: label,
           title: title,
-          flags:{'multiverse-d616':{conditionEdges,...(useTacticalM?{tacticalCombatSupport:{applied:true,noMarvelTrouble:true}}:{})}},
+          flags:{'multiverse-d616':{conditionEdges,...(game.combat?.started&&mmD616NormalizeAbilityKey(dataset.label)==='mle'&&!/noncom/i.test(dataset.formula)&&game.user?.targets?.size?{nativeLot13BasicAttack:true}:{}),...(useTacticalM?{tacticalCombatSupport:{applied:true,noMarvelTrouble:true}}:{})}},
         },
         { messageMode: mmGetMessageMode() }
       );
@@ -7397,6 +7616,8 @@ class MarvelMultiverseActorBase extends foundry.abstract
     prepareActorResourceBase(this);
   }
   prepareDerivedData() {
+    // Copy Ability substitutes only the prepared score, never the stored score.
+    applyCopiedAbilities(this,this.parent);
     // Shared PC/NPC calculation (v0.2.0); retain established ability math.
     for (const key in this.abilities) {
       this.abilities[key].defense += this.abilities[key].value + 10;
@@ -7775,8 +7996,10 @@ globalThis.MarvelMultiverse = {
 /* -------------------------------------------- */
 class MarvelMultiverseCombatant extends (CONFIG.Combatant?.documentClass ?? foundry.documents.Combatant) {
   getInitiativeRoll(formula) {
-    return prepareCombatantInitiativeRoll(this, super.getInitiativeRoll(formula),
+    const roll=prepareCombatantInitiativeRoll(this, super.getInitiativeRoll(formula),
       CONFIG.Dice.MarvelMultiverseRoll);
+    if(roll?.options)roll.options.nativeInitiativeRoll=true;
+    return roll;
   }
 }
 
@@ -7810,6 +8033,7 @@ Hooks.once("init", () => {
 
   // Record Configuration Values
   CONFIG.MULTIVERSE_D616 = MULTIVERSE_D616;
+  registerD616MovementActions();
   registerElementalFantasticHooks();
 
   /**
@@ -8008,8 +8232,34 @@ Hooks.once("ready", () => {
   registerNativePriorityLot7Hooks();
   registerNativePriorityLot10Hooks();
   registerNativePriorityLot11Hooks();
+  registerKarmaHooks();
   registerNativePriorityLot12Hooks();
+  registerNativePriorityLot13Hooks();
+  registerNativePriorityLot14Hooks();
   registerPowerControlHooks();
+  registerNativeRequestChatRules();
+  registerLot17Hooks();
+  registerLot18Hooks();
+  registerLot19Hooks();
+  registerLot21Hooks();
+  registerLot22Hooks();
+  registerLot23Hooks();
+  registerLot24Hooks();
+  registerMirrorTurnMarkers();
+  registerLot25Hooks();
+  registerLot29Hooks();
+  registerLot31Hooks();
+  registerLot32Hooks();
+  registerLot33Hooks();
+  registerLot35Hooks();
+  registerLot36Hooks();
+  registerLot37Hooks();
+  registerLot39Hooks();
+  registerLot40Hooks();
+  registerLot30Hooks();
+  registerPossessionOverlay();
+  registerWeatherOverlay();
+  registerCombatRangeApproval();
   registerRetroactiveReinforcementHooks();
   registerCustomAutomationHooks();
   registerPowerGrabbedHooks();
@@ -8017,8 +8267,11 @@ Hooks.once("ready", () => {
 registerConditionRecoveryHooks();
 registerPoisonTurnHooks();
 registerOngoingPowerHooks();
+registerGodzillaPowerHooks();
   registerRicoShieldHooks();
   installRepeatPowerHooks();
+  installLot43Hooks();
+  registerShootDodgeHooks();
   registerHeldConcentrationHooks();
   registerConditionEdgeHooks();
   registerTeamManeuverRoundHooks();
@@ -8051,6 +8304,7 @@ registerOngoingPowerHooks();
       // Power/condition automation may update Combat flags several times per
       // turn without changing anything the Actor sheets display.
       if (hook === 'updateCombat' && !combatChangeAffectsActorSheets(changed)) return;
+      if (hook === 'updateCombatant' && !combatantChangeAffectsActorSheets(changed)) return;
       scheduleCombatActorSheetRefresh();
     });
   }

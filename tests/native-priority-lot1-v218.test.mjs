@@ -8,7 +8,7 @@ import {
 } from '../scripts/native-priority-lot1.mjs';
 
 const SYS='multiverse-d616';
-const catalog=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url))).items;
+const catalog=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url))).items;
 function power(name,set){
  const original=catalog.find(p=>p.name===name&&p.system.powerSet===set);
  assert.ok(original);

@@ -1,3 +1,5 @@
+import {shootDodgeTargetModifier} from './slow-motion-shoot-dodge.mjs';
+import {jinxActive} from './lot31-magic-rules.mjs';
 /** Multiverse-D616 v0.2.188 — situational Edge/Trouble with manual rerolls.
  * Derived from data/conditions.json. Pure resolver + Foundry roll integration.
  * Situational sight/hearing and unresolved multi-target modifiers are NEVER guessed.
@@ -9,7 +11,7 @@ import { passiveAttackModifiers, powerRollModifiers } from './custom-automations
 import { teamManeuverAttackEdge } from './team-maneuvers-effects.mjs';
 import { realJinxTargetModifier } from './native-power-passives.mjs';
 import {physicalPassiveRollSources,spiderSenseTargetTrouble} from './native-power-physical-edges.mjs';
-import {resolvePowerRoll} from './power-rolls.mjs';
+import {resolvePowerRoll,normalizeRollAbility} from './power-rolls.mjs';
 import {fortuneCheckModifiers,fortuneFocusFireTargetModifier} from './native-power-fortune.mjs';
 import {shieldWallTargetModifier,activeNativeConcentratedPower} from './native-power-guarded-passives.mjs';
 import {untouchableTargetModifier} from './native-power-untouchable.mjs';
@@ -64,9 +66,10 @@ function describe(source,reason,sign){return {source,reason,sign};}
  *  action: 'standard'/'reaction'/...;
  *  targeted: true for targeted attacks, false for untargeted attacks.
  */
-export function resolveConditionEdges({actor,targetActors=[],ability='',attack=false,action='standard',kind='',item=null,targeted=false,baseMode=0}={}){
+export function resolveConditionEdges({actor,targetActors=[],targetTokens=[],attackTarget=null,ability='',attack=false,action='standard',kind='',item=null,targeted=false,baseMode=0,additionalSources=[]}={}){
   const own=statusIds(actor), ab=abilityCode(ability), type=attackType(kind,ability,attack);
   const matches=[];
+  if(jinxActive(actor))matches.push(describe('Jinx','Trouble em todos os testes de ação',-1));
   const add=(sign,where,id,reason)=>matches.push(describe(`${where}: ${labels[id]??id}`,reason,sign));
   for(const id of ['mmrpg.demoralized','mmrpg.exhausted'])if(own.has(id))add(-1,'Atacante',id,'Trouble em todos os testes');
   // Hex Bolt's one-round disadvantage is a transient, roll-owned condition.
@@ -145,7 +148,7 @@ export function resolveConditionEdges({actor,targetActors=[],ability='',attack=f
   let ambiguousTargets=false;
   let targetSourcesDiffer=false;
   if(attack&&targetActors.length){
-    const targetEntries=targetActors.map(target=>{
+    const targetEntries=targetActors.map((target,targetIndex)=>{
       const s=statusIds(target),list=[];
       const targetAdd=(sign,id,reason)=>list.push(describe(`Alvo: ${labels[id]??id}`,reason,sign));
       const focused=fortuneFocusFireTargetModifier(actor,target,{attack});
@@ -168,6 +171,13 @@ export function resolveConditionEdges({actor,targetActors=[],ability='',attack=f
       // Trouble; otherwise a character with both powers gets an extra reroll.
       const untouchable=untouchableTargetModifier(target,{attack,targeted,close:type==='close'});
       if(untouchable)list.push(untouchable);
+      // Shoot-Dodge keys on DEFENSE (e.g. Logic vs Agility), not the
+      // attacker's attribute. Its temporary marker is never a native status.
+      const resolved=resolvePowerRoll(item);
+      const defense=resolved?.targetNumber>0?null:normalizeRollAbility(attackTarget??resolved?.attackTarget??ab);
+      const shootDodge=shootDodgeTargetModifier(target,{attack,targeted,attackTarget:defense,
+        token:targetTokens[targetIndex]??null});
+      if(shootDodge)list.push(shootDodge);
       const blur=blurTargetModifier(target,{attack,targeted});
       if(blur)list.push(blur);
       const shieldWall=shieldWallTargetModifier(target,{attack,targeted});
@@ -200,6 +210,8 @@ export function resolveConditionEdges({actor,targetActors=[],ability='',attack=f
   // and duplicates from multiple effects bearing the same status are deduped.
   // Charmed Life never adds a second Edge to a roll with any other Edge.
   // Players arm it from the HUD, so it does not auto-consume on every roll.
+  // Scoped power rules are counted before cancellation and Probability Hex.
+  matches.push(...additionalSources.filter(x=>x && [1,-1].includes(x.sign)));
   const chosenLuck=charmedLifeSource(actor,matches,baseMode);
   if(chosenLuck)matches.push(chosenLuck);
   const unique=[...new Map(matches.map(e=>[`${e.source}|${e.reason}|${e.sign}`,e])).values()];

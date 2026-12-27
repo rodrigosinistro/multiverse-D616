@@ -9,7 +9,7 @@ import {calculateD616Damage} from '../scripts/damage-calculation.js';
 import {POWER_CONDITIONS} from '../scripts/power-conditions.mjs';
 import {resolveConditionEdges} from '../scripts/condition-edge.mjs';
 
-const catalog=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url),'utf8')).items;
+const catalog=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items;
 function power(name,set) {
  const row=catalog.find(r=>r.name===name&&r.system.powerSet===set);
  assert.ok(row,`missing catalog power ${set}/${name}`);

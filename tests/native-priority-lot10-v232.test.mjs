@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 globalThis.Hooks={on:()=>{},once:()=>{}};
 const S='multiverse-d616';
-const items=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url))).items;
+const items=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url))).items;
 const original=items.find(p=>p.name==='Vapors of Valtorr'&&p.system.powerSet==='Magic');assert.ok(original);
 const item={...original,id:original._id};
 const {isVaporsOfValtorr,isAreaLot6,areaKind,areaMaxRadiusSpaces,validateEnvironmentalSelection,environmentalRegionData}=await import('../scripts/native-priority-lot6.mjs');

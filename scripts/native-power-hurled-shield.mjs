@@ -11,6 +11,7 @@
 import {calculateD616Damage} from './damage-calculation.js';
 import {effectiveTeamDamageReduction} from './team-maneuvers-effects.mjs';
 import {nativePowerResultMessage} from './native-power-chat.mjs';
+import {shieldUnavailable,markShieldThrown,cancelShieldThrow,shieldCombatBonus,shieldReturnsNow} from './secret-wars-rules.mjs';
 const NS='multiverse-d616';
 const KEY='nativeHurledShieldBlock';
 const all=c=>Array.from(c?.contents??c?.values?.()??c??[]);
@@ -37,6 +38,7 @@ export function pendingHurledShield(actor,{combat=globalThis.game?.combat,tokenI
   const effects=all(actor?.effects).filter(e=>{
     const record=e?.flags?.[NS]?.[KEY];
     return !e.disabled && !e.duration?.expired && record?.version===1 && !record.consumed &&
+      !isHurledShieldExpired(record,combat) &&
       String(record.combatId)===String(combat.id) &&
       String(record.targetTokenId)===String(tokenId) &&
       (!sceneId || String(record.sceneId)===String(sceneId));
@@ -58,6 +60,7 @@ export function shieldBlockRange(source,target,scene,rank){
 export function inspectHurledShieldBlock({caster,sourceToken,targetToken,scene,combat}={}){
   if(!combat?.started)return {ok:false,reason:'Hurled Shield Block exige combate ativo.'};
   if(!caster||!sourceToken?.id||!targetToken?.id||!scene)return {ok:false,reason:'Selecione um aliado válido na cena.'};
+  if(shieldUnavailable(caster))return {ok:false,reason:'O lançador está sem o escudo até seu próximo turno.'};
   if(!targetToken.actor||targetToken.actor.uuid===caster.uuid||targetToken.id===sourceToken.id)
     return {ok:false,reason:'Hurled Shield Block exige um aliado diferente do lançador.'};
   if(Number(sourceToken.disposition)!==Number(targetToken.disposition))
@@ -97,8 +100,8 @@ export async function commitHurledShieldBlock({caster,item,sourceToken,targetTok
   const saved={version:1,level:valid.shield,combatId:String(combat.id),sceneId:String(scene.id),
     sourceActorUuid:String(caster.uuid),sourceCombatantId:String(sourceCombatant.id),
     sourceTokenId:String(sourceToken.id),targetTokenId:String(targetToken.id),
-    round:Number(combat.round),turn:Number(combat.turn)};
-  let used=false,spent=false,effectId=null,posted=false;
+    round:Number(combat.round),turn:Number(combat.turn),thrownInBonusRound:shieldCombatBonus(combat)};
+  let used=false,spent=false,effectId=null,posted=false,thrown=null;
   try{
     used=Boolean(await tracker.trackItemUse(item));
     if(!used)throw new Error('A Reação não foi autorizada.');
@@ -110,14 +113,17 @@ export async function commitHurledShieldBlock({caster,item,sourceToken,targetTok
     }]);
     effectId=created?.[0]?.id;
     if(!effectId)throw new Error('Não foi possível confirmar o efeito no alvo.');
+    thrown=await markShieldThrown(caster,item,{combat,sourceTokenId:sourceToken.id});
     const content=`<p><strong>Alvo:</strong> ${esc(targetToken.name??targetToken.actor.name)}. `+
       `<strong>RD de Health temporária:</strong> ${valid.shield} (Shield ${valid.shield} do lançador).</p>`+
       '<p>A proteção vale para <strong>um único ataque</strong> e será consumida automaticamente quando o Mestre confirmar o dano de Health desse alvo, mesmo se o card de dano tiver sido calculado antes da Reação. Não soma com RD própria: prevalece a maior.</p>'+
-      '<p><strong>Focus gasto:</strong> 5. <strong>Reação:</strong> 1. O escudo retorna no início do próximo turno do lançador; as restrições do escudo até lá são arbitradas pelo Mestre.</p>';
+      '<p><strong>Focus gasto:</strong> 5. <strong>Reação:</strong> 1. O escudo retorna no início do próximo turno do lançador; seus benefícios e os demais poderes de Shield Bearer ficam indisponíveis até lá.</p>';
     const data={speaker:typeof speaker==='function'?speaker({actor:caster}):{},...nativePowerResultMessage(item,content)};
     await post(data);posted=true;
     return {ok:true,events:[`${targetToken.actor.name}: RD Health ${valid.shield} até o dano de um ataque`],spent:5};
   }catch(error){
+    if(!posted&&thrown){try{await cancelShieldThrow(caster,thrown);}
+      catch(e){console.error('[D616] Hurled Shield Block: falha ao devolver escudo na reversão.',e);}}
     if(!posted&&effectId){try{await targetToken.actor.deleteEmbeddedDocuments('ActiveEffect',[effectId]);}
       catch(e){console.error('[D616] Hurled Shield Block: falha ao remover efeito na reversão.',e);}}
     if(!posted&&spent){try{await caster.update({'system.focus.value':Number(caster.system.focus.value)+5});}
@@ -136,6 +142,11 @@ export function hurledShieldDamageForEntry(entry,{actor,tokenId,sceneId=null,com
   if(!guard)return null;
   const category=entry.category;
   if(category!=='health')return {guard,damage:Math.max(0,Number(entry.damage)||0),mitigated:0,health:false};
+  // Disrupt Person ignores all Health DR, including DR granted after the roll.
+  // Retain the pending reaction/consumption path, never grant a second use.
+  // Absorbing barriers and other non-DR protections are handled elsewhere.
+  if(entry.disruptPersonHealthBypass===true)
+    return {guard,damage:Math.max(0,Number(entry.damage)||0),mitigated:0,health:true,level:guard.level};
   const factor=Number(entry.damageFactor);
   const custom=Number(entry.customDamageMultiplier);
   const damageFactor=Number.isFinite(factor)&&factor>=0?factor:(entry.fantastic?2:1);
@@ -189,9 +200,8 @@ export async function consumeHurledShield(actor,guard){
  * ever confirmed: the shield returns at the start of its owner's next turn. */
 export function isHurledShieldExpired(record,combat){
   if(!record||!combat||!combat.started||record.combatId!==String(combat.id))return true;
-  if(String(combat.combatant?.id)!==String(record.sourceCombatantId))return false;
-  return Number(combat.round)>Number(record.round) ||
-    (Number(combat.round)===Number(record.round)&&Number(combat.turn)!==Number(record.turn));
+  return shieldReturnsNow({combatId:record.combatId,combatantId:record.sourceCombatantId,
+    thrownRound:record.round,thrownTurn:record.turn,thrownInBonusRound:record.thrownInBonusRound},combat);
 }
 export function registerHurledShieldExpiryHooks(){
   const isGM=()=>globalThis.game?.user?.isGM &&
@@ -209,7 +219,8 @@ export function registerHurledShieldExpiryHooks(){
       catch(error){console.error('[D616] Hurled Shield Block: expiração automática falhou.',error);}
     }
   };
-  globalThis.Hooks?.on?.('updateCombat',(combat,changes)=>{
+  globalThis.Hooks?.on?.('updateCombat',(combat,changes,options)=>{
+    if(options?.m616BubbleTransition)return;
     if(Object.hasOwn(changes??{},'round')||Object.hasOwn(changes??{},'turn')||
       Object.hasOwn(changes??{},'started'))void clean(combat).catch(console.error);
   });

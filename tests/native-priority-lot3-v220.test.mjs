@@ -5,7 +5,7 @@ import {isAdvance,isWebtrapping,isPhaseSelf,phaseSelfActive,phasePhysicalContact
  advanceEligibility,validateAdvanceCredit,validCells,webtrappingRegionData,
  webtrapExpiry,phaseMoveOptions,ADVANCE_CREDIT,tokenFromTargetRef} from '../scripts/native-priority-lot3.mjs';
 const S='multiverse-d616';
-const official=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url))).items;
+const official=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url))).items;
 const power=(name,set)=>{const p=official.find(x=>x.name===name&&x.system.powerSet===set);assert.ok(p);return {...p,id:p._id};};
 const actor=(power)=>({id:'a',system:{abilities:{ego:{defense:14}},attributes:{rank:{value:3}}},items:{get:id=>id===power.id?power:null},effects:[]});
 const scene={id:'s1',grid:{size:100},width:1000,height:1000};

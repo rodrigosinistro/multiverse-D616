@@ -124,7 +124,7 @@ test('posicionamento em dois cliques cancela com Esc, protege clique no token',(
  assert.equal(cancel,1);assert.equal(handlers.size,0);
 });
 test('catálogo não tem outra parede idêntica; outros protetores NÃO viram Wall',()=>{
- const {items}=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url)));
+ const {items}=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url)));
  const names=items.filter(i=>/Barrier$/i.test(i.name)).map(i=>i.name).sort();
  assert.deepEqual(names,['Elemental Barrier','Telekinetic Barrier']);
  const excluded=['Shield Wall','Shield of the Seraphim','Protection Hex','Body Sphere','Time-Out Bubble'];

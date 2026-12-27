@@ -1,0 +1,19 @@
+/** Possess Vehicle: a token-bound, concentration-owned control lease. No ownership writes. */
+import {copiedPowerUsable,powerDisrupted} from './power-control-rules.mjs';
+import {weatherAt} from './lot29-weather-rules.mjs';
+export const S='multiverse-d616', POSSESSION='nativeLot30Vehicle';
+export const all=c=>Array.from(c?.contents??c?.values?.()??c??[]);
+export const flag=(d,k)=>d?.getFlag?.(S,k)??d?.flags?.[S]?.[k];
+export const isLot30=i=>i?.type==='power'&&i.name==='Possess Vehicle'&&i.system?.powerSet==='Magic';
+export const rank=a=>Number(a?.system?.attributes?.rank?.value??0);
+export const owner=(a,u)=>!!u&&(u.isGM||!!a?.testUserPermission?.(u,'OWNER'));
+const grid=s=>Number(s?.grid?.size)||100,unit=s=>Number(s?.grid?.distance)||5;
+export function vehicleGap(scene,a,b){if(!a||!b)return Infinity;const g=grid(scene),dx=Math.max(0,a.x-b.x-b.width*g,b.x-a.x-a.width*g),dy=Math.max(0,a.y-b.y-b.height*g,b.y-a.y-a.height*g);return Math.hypot(dx/g,dy/g,(Number(a.elevation??0)-Number(b.elevation??0))/unit(scene));}
+export const aboard=(source,ship)=>flag(source,'embarked')?.sceneId===ship?.parent?.id&&flag(source,'embarked')?.vehicleTokenId===ship?.id&&all(flag(ship,'vehicleCrew')).some(c=>c.tokenId===source.id);
+export function vehicleInReach(source,ship){return !!source&&!!ship&&source.parent?.id===ship.parent?.id&&(aboard(source,ship)||vehicleGap(ship.parent,source,ship)<=20*rank(source.actor)+1e-6);}
+export function possessionEntries(scene){const result=[];for(const source of all(scene?.tokens)){for(const fx of all(source.actor?.effects)){const st=flag(fx,POSSESSION),cp=flag(fx,'concentrationPower');if(!st||fx.disabled||fx.duration?.expired===true||st.sceneId!==scene.id||st.sourceId!==source.id||st.sourceActorUuid!==source.actor?.uuid||cp?.transient!==true||cp.itemId!==st.itemId)continue;const item=source.actor.items?.get?.(st.itemId),ship=scene.tokens?.get?.(st.shipId);if(!isLot30(item)||!copiedPowerUsable(item)||powerDisrupted(item)||ship?.actor?.type!=='vehicle'||ship.actor.uuid!==st.shipActorUuid)continue;result.push({scene,source,ship,item,fx,st});}}return result;}
+export function possessionForShip(ship){return possessionEntries(ship?.parent).find(c=>c.ship.id===ship.id&&vehicleInReach(c.source,c.ship))??null;}
+export function possessionForActor(actor,scene=globalThis.canvas?.scene){return possessionEntries(scene).filter(c=>c.source.actor?.uuid===actor?.uuid);}
+export function vehiclePossessedActor(actor,scene=globalThis.canvas?.scene){return possessionEntries(scene).some(c=>c.ship.actor?.uuid===actor?.uuid&&vehicleInReach(c.source,c.ship));}
+export function possessionSpeed(ship,mode='walk'){const m=ship?.actor?.system?.movement??{},weather=weatherAt(ship?.parent,ship);if(!['walk','fly','swim','climb','jump'].includes(mode))return 0;const key=mode==='fly'?'flight':mode==='swim'?'swim':'run',entry=m[key];if(key!=='run'&&(entry?.active===false||!entry||mode==='fly'&&!weather.flight))return 0;const base=Number(entry?.value??0);return Number.isFinite(base)&&base>0?2*base*weather.speed:0;}
+export function possessionMovePlan(c,point,mode){const {ship,source,scene}=c,g=grid(scene);if(!vehicleInReach(source,ship))throw Error('Veículo fora do alcance de controle.');if(!point||![point.x,point.y,point.elevation].every(Number.isFinite))throw Error('Destino inválido.');const p={x:point.x-ship.width*g/2,y:point.y-ship.height*g/2,elevation:point.elevation};const distance=Math.hypot((p.x-ship.x)/g,(p.y-ship.y)/g,(p.elevation-Number(ship.elevation??0))/unit(scene)),maximum=possessionSpeed(ship,mode);if(distance<=0||!maximum||distance>maximum+1e-6)throw Error(`Deslocamento inválido: ${distance.toFixed(2)} / ${maximum} espaços.`);if(!aboard(source,ship)&&vehicleGap(scene,source,{...ship,...p})>20*rank(source.actor)+1e-6)throw Error('Destino fora do alcance de controle.');return {p,distance,maximum};}

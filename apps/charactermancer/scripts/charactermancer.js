@@ -1,6 +1,8 @@
 
-import { loadTraitsAndTags } from "./utils/mmc-load-traits-tags.js";
-import {dedupePowerCatalog, reconcilePowerCatalog, prepareCharacterPowers, powerIdentity, samePower, powersInSelectedSet} from "./utils/mmc-power-catalog.mjs";
+import {isElementalControlPower,hasPlasmaPower,isCadmiumWeakness,cadmiumTraitData} from '../../../scripts/godzilla-powers.mjs';
+import {createMmcCatalogRepository, isMmcCatalogItem} from "./utils/mmc-compendium-catalog.mjs";
+import {prepareCharacterPowers, powerIdentity, samePower, powersInSelectedSet} from "./utils/mmc-power-catalog.mjs";
+import {createMmcLookup,createMmcListView,bindMmcListAction} from "./utils/mmc-list-search.mjs";
 
 /* Marvel Multiverse — Charactermancer v0.2.33 (Foundry v14 ApplicationV2) */
 // Keep the six established DOM-driven creation steps; only the application
@@ -81,9 +83,6 @@ class MMCCharactermancer extends foundry.applications.api.ApplicationV2 {
     }catch(_){ return (arr || []).map(it=>it?.name).filter(Boolean).join(", "); }
   }
 
-  static _mmcDedupPowersByNameAndSet(arr){
-    return dedupePowerCatalog(arr);
-  }
 static async _mmcEnsureType(stub, fallback){
     try{
       const source = foundry.utils.deepClone(stub ?? {});
@@ -144,71 +143,16 @@ static async _mmcEnsureType(stub, fallback){
     }catch(e){ return stub; }
   }
 
-  _clearPackCache(kind){
-    try { this.mmcState = this.mmcState || {}; this.mmcState.cache = this.mmcState.cache || {}; delete this.mmcState.cache["packs_"+kind]; } catch(e){}
-  }
-
-  /**
-   * Atualiza os PODERES a partir do Mundo e de TODOS os Compêndios (ignora cache), mesclando por nome.
-   * Se 'renderAfter' for true, re-renderiza mantendo o scroll.
-   */
-
-  // Os compêndios LevelDB existentes podem estar com nomes e requisitos antigos.
-  // Ajusta somente os campos que mudaram no catálogo oficial, sem mexer nos efeitos.
-  _mmcUseCorrectedPowerCatalog(power) {
-    if (!power?._id) return power;
-    const canonical = this._mmcCanonicalPowerCorrections?.get(power._id);
-    if (!canonical) return power;
-    if (power.name === canonical.name &&
-        power.system?.prerequisites === canonical.prerequisites) return power;
-    return {
-      ...power, name: canonical.name,
-      system: { ...(power.system || {}), prerequisites: canonical.prerequisites }
-    };
-  }
-
-  async _refreshPowersFromCompendia(renderAfter=false){
-    // cache not used for refresh
-    try{
-      const worldPowers = await this._getWorldItems("power"); const _wC = (worldPowers||[]).length;
-      const packPowers  = await this._getPackItems("power"); const _pC = (packPowers||[]).length; console.info('[mmc] refresh powers: world=',_wC,'packs=',_pC);
-      const merged = reconcilePowerCatalog(
-        this.mmcState.data.powers || [], packPowers, worldPowers,
-        this._mmcCanonicalPowerCorrections || new Map());
-      this.mmcState.data.powers = merged;
-    // Normalize powerSet labels across sources (fixes small punctuation/whitespace differences)
-    try{
-      const canon = s => String(s||"").replace(/[–—]/g,"-").replace(/\s+/g," ").trim();
-      this.mmcState.data.powers = (this.mmcState.data.powers||[]).map(p=>{
-        try{
-          if (p?.system) p.system.powerSet = canon(p.system.powerSet);
-        }catch(e){}
-        return p;
-      });
-    }catch(e){} 
-
-      if (renderAfter){
-        const panes = this.element?.querySelectorAll?.('.mmc-scroll');
-        const scrolls = panes ? Array.from(panes).map(p=>p.scrollTop) : [];
-        await this.render(false);
-        if (panes) Array.from(this.element?.querySelectorAll?.('.mmc-scroll')||[]).forEach((p,i)=> p.scrollTop = scrolls[i]||0);
-      }
-    }catch(e){ console.warn("[mmc] _refreshPowersFromCompendia failed", e); }
-  }
-
-  /**
-   * Verifica todos os pré‑requisitos (Rank, Atributos, Traços, Tags e Poderes necessários).
-   * Retorna { ok: boolean, missing: string[] }.
-   */
-  _meetsAllPrereqs(preText, state, ctx={}){
-    try {
-      const source = String(preText || '').replace(/^(?:pré|pre)\s*:\s*/i, '').trim();
-      if (!source || /^none$/i.test(source)) return {ok:true, missing:[]};
+  _preparePrereqFacts(state,ctx={}){
       const normalize = value => String(value || '').normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
-      const missing = [];
-      const powers = [...(state.data?.powers || []), ...(ctx.allP || [])];
-      const powerNames = new Map(powers.filter(p=>p?.name).map(p=>[normalize(p.name), p.name]));
+      const catalog=state.data?.powers || [];
+      const powers = ctx.allP===catalog||!ctx.allP?catalog:[...catalog,...ctx.allP];
+      const powerNames = new Map(), firstById=new Map();
+      for(const p of powers){
+        if(p?.name)powerNames.set(normalize(p.name),p.name);
+        if(p?._id&&!firstById.has(p._id))firstById.set(p._id,p);
+      }
       const tags = (state.data?.tags || []).map(t=>normalize(t?.name));
       const traits = (state.data?.traits || []).map(t=>normalize(t?.name));
       const tagCatalog = new Set(tags);
@@ -219,7 +163,7 @@ static async _mmcEnsureType(stub, fallback){
       const grantedIds = ctx.grantedIdSet || new Set();
       for (const p of chosen) {
         if (p?._id) {
-          const canonical = powers.find(x=>x?._id === p._id);
+          const canonical = firstById.get(p._id);
           if (canonical) chosenNames.add(normalize(canonical.name));
         }
       }
@@ -233,6 +177,22 @@ static async _mmcEnsureType(stub, fallback){
       const tagNames = new Set([...(state.selectedTags || []),
         ...(state.occupation?.system?.tags || []), ...(state.origin?.system?.tags || [])]
         .map(t=>normalize(t?.name)));
+      return {normalize,powerNames,tagCatalog,traitCatalog,hasPower,traitNames,tagNames};
+  }
+
+  /**
+   * Verifica todos os pré‑requisitos (Rank, Atributos, Traços, Tags e Poderes necessários).
+   * Retorna { ok: boolean, missing: string[] }.
+   */
+  _meetsAllPrereqs(preText, state, ctx={}){
+    try {
+      const source = String(preText || '').replace(/^(?:pré|pre)\s*:\s*/i, '').trim();
+      if (!source || /^none$/i.test(source)) return {ok:true, missing:[]};
+      // Reuse only the immutable facts of this power-list render. Calls from
+      // actual clicks/standalone validation compute fresh facts by default.
+      const {normalize,powerNames,tagCatalog,traitCatalog,hasPower,traitNames,tagNames} =
+        ctx.reuseFacts ? (ctx.facts ??= this._preparePrereqFacts(state,ctx)) : this._preparePrereqFacts(state,ctx);
+      const missing = [];
       const abilities = {melee:'mle',mle:'mle',agility:'agl',agl:'agl',
         resilience:'res',res:'res',vigilance:'vig',vig:'vig',ego:'ego',logic:'log',log:'log'};
   
@@ -302,35 +262,6 @@ static async _mmcEnsureType(stub, fallback){
   _justUpdateChips=false;
 
 
-  static mmcDebounce(fn, wait=200){
-    let t; return (...args)=>{ clearTimeout(t); t=setTimeout(()=>fn.apply(this,args), wait); };
-  }
-
-
-  _getWorldItems(kind){
-    try{
-      const iter = game.items?.contents ?? [];
-      return iter.filter(i => i?.type === kind).map(i => i.toObject());
-    }catch(e){ return []; }
-  }
-  
-  async _getPackItems(kind){
-    const out = [];
-    try{
-      const packs = Array.from(game.packs || []).filter(p => p.documentName === "Item");
-      for (const p of packs){
-        try{
-          const docs = await p.getDocuments();
-          for (const d of docs){
-            if (d?.type === kind) out.push(d.toObject());
-          }
-        }catch(e){ /* ignore pack errors */ }
-      }
-    }catch(e){ /* ignore */ }
-    return out;
-  }
-
-
 
   static DEFAULT_OPTIONS = {
     id: 'mmc-app',
@@ -367,6 +298,7 @@ static async _mmcEnsureType(stub, fallback){
       powerLimitMatrix: {1:{'<=1':4}, 2:{'1':9,'2+':8}, 3:{'1':14,'2':13,'3+':12}, 4:{'1':19,'2':18,'3':17,'4+':16}, 5:{'1':24,'2':23,'3':22,'4':21,'5+':20}, 6:{'1':29,'2':28,'3':27,'4':26,'5':25,'6+':24}},
       data: {items:[], occupations:[], origins:[], traits:[], tags:[], powers:[]},
       search: {occupation:"", origin:"", traits:"", tags:"", powers:""},
+      scroll: {},
       bio: { codename:"", realname:"", gender:"", size:"average", height:"", weight:"", eyes:"", hair:"", teams:"", base:"", history:"", personality:"" }
     };
   }
@@ -377,87 +309,80 @@ static async _mmcEnsureType(stub, fallback){
     return response.json();
   }
 
+  _registerCatalogHooks() {
+    if (this._catalogHooks) return;
+    const schedule = () => {
+      if (!this._loaded || this._catalogRefreshTimer) return;
+      this._catalogRefreshTimer = setTimeout(() => {
+        this._catalogRefreshTimer = null;
+        if (this._catalogRepository && this.rendered) void this.render(false);
+      }, 50);
+    };
+    const worldChanged = item => {
+      // Actor-owned Items are not catalog records; ignore combat/creation churn.
+      if (!item?.parent && !item?.pack && isMmcCatalogItem(item)) {
+        this._catalogRepository?.invalidateWorld();
+        schedule();
+      }
+    };
+    this._catalogHooks = [
+      ...["createItem","updateItem","deleteItem"].map(name=>[name,Hooks.on(name,worldChanged)]),
+      ["updateCompendium",Hooks.on("updateCompendium",pack=>{
+        if(pack?.documentName!=="Item")return;
+        this._catalogRepository?.invalidatePack(pack);
+        schedule();
+      })]
+    ];
+  }
+
   async _ensureData() {
-    if (this._loaded) return;
-    const base = `systems/${game.system?.id ?? "multiverse-d616"}/apps/charactermancer/data/`;
-    const [items, occupations, origins, traits, tags, powers, actorModel] = await Promise.all([
-      this._loadJSON(base+"items.json").catch(()=>({items:[]})),
-      this._loadJSON(base+"occupations.json").catch(()=>({items:[]})),
-      this._loadJSON(base+"origins.json").catch(()=>({items:[]})),
-      this._loadJSON(base+"traits.json").catch(()=>({items:[]})),
-      this._loadJSON(base+"tags.json").catch(()=>({items:[]})),
-      this._loadJSON(base+"powers.json").catch(()=>({items:[]})),
-      this._loadJSON(base+"actor-modelo.json").catch(()=>({}))
-    ]);
-    this.mmcState.data.items = items.items ?? [];
-    this.mmcState.data.occupations = occupations.items ?? [];
-    this.mmcState.data.origins = origins.items ?? [];
-    this.mmcState.data.traits = traits.items ?? [];
-    this.mmcState.data.tags = tags.items ?? [];
-    this.mmcState.data.powers = powers.items ?? [];
-    const correctedPowerIds = new Set(["RF4L6FVzbxDyPJRY", "9M3g5S4KjZZ7X5dO", "MCGRVGvWxnwQYHgB", "Ppt16p6K3tw1hz9e", "aJk0RuuAOQjkSWW7", "uXEh42PCsVE2X8Po", "8MaB6fHzANxJzpbq", "zFthXeiXzdI646hT", "V29Yrxdf0uiGQgMF", "nnmvCBn8OGU03QvH", "UbhhYpzKg4XTis2V", "491xrGpqoQAbGdGo", "JowNvBE3za7LGiV4", "fIYIWtQcvFzwnjNg", "fd3AyzufIQFe4TqS", "KQxISBVt5QDnkh6C", "IBkz80gRi2Kq3Tgt", "2bWg8lf2ZwkyiKiB", "6PApDX5qMnMqgRa3", "KOGbtsAQoEHQm7gg", "KdVAEjrKMnvmyfIV", "UQG3sZnzI8JvK34o", "VLbgw5shFgAQcYDI", "WUKnnYcEInYLJBfp", "YknqhTMOfiRP7aZX", "ZughvwBl1xGSpx6Q", "ZzRySxUQjMJ6rZ7S", "iEWHhcouN1guY3TE", "n7LkZDiJaeOk3ChY", "v4wnQsxkb32CNQay", "vvAff82Tqkg2SS1q"]);
-    this._mmcCanonicalPowerCorrections = new Map(
-      (this.mmcState.data.powers || []).filter(p=>correctedPowerIds.has(p._id)).map(p=>[
-        p._id, { name:p.name, prerequisites:p.system?.prerequisites || '' }
-      ])
-    );
-    // Normalize powerSet labels across sources (fixes small punctuation/whitespace differences)
-    try{
-      const canon = s => String(s||"").replace(/[–—]/g,"-").replace(/\s+/g," ").trim();
-      this.mmcState.data.powers = (this.mmcState.data.powers||[]).map(p=>{
-        try{
-          if (p?.system) p.system.powerSet = canon(p.system.powerSet);
-        }catch(e){}
-        return p;
-      });
-    }catch(e){} 
-
-    this.mmcState.actorModel = actorModel;
-
-    // Sort everything by name
-    const byName = (a,b)=> (a?.name||"").localeCompare(b?.name||"");
-    
-    // Merge/override 'powers' from World + Compendia so we always use most up-to-date data
-    try{
-      const worldPowers = await this._getWorldItems("power"); const _wC = (worldPowers||[]).length;
-      const packPowers = await this._preloadKindFromPacks("power");
-      this.mmcState.data.powers = reconcilePowerCatalog(
-        this.mmcState.data.powers || [], packPowers, worldPowers,
-        this._mmcCanonicalPowerCorrections || new Map());
-    // Normalize powerSet labels across sources (fixes small punctuation/whitespace differences)
-    try{
-      const canon = s => String(s||"").replace(/[–—]/g,"-").replace(/\s+/g," ").trim();
-      this.mmcState.data.powers = (this.mmcState.data.powers||[]).map(p=>{
-        try{
-          if (p?.system) p.system.powerSet = canon(p.system.powerSet);
-        }catch(e){}
-        return p;
-      });
-    }catch(e){} 
-
-    }catch(e){ console.warn("[mmc] merge powers from packs/world failed", e); }
-
-    // Atualiza poderes a partir de Compêndios/Mundo
-    await this._refreshPowersFromCompendia(false);
-for (const k of ["items","occupations","origins","traits","tags","powers"]) this.mmcState.data[k].sort(byName);
-
-    // Power sets
-    const sets = Array.from(new Set((this.mmcState.data.powers||[]).map(p=>p.system?.powerSet).filter(Boolean))).sort();
-    this.mmcState.powerSets = sets.filter(s=>s!=="Basic");
-    this.mmcState.powerSet = this.mmcState.powerSets[0] ?? "";
-
-    // Prefill bio from model
-    const m = actorModel?.system||{};
-    const bioKeys = ["codename","realname","height","weight","gender","eyes","hair","size","teams","history","personality"];
-    for (const k of bioKeys) this.mmcState.bio[k] = m[k] ?? this.mmcState.bio[k];
-
-    this._loaded = true;
+    // Legacy V2 render tests and a completed wizard need no implicit restart.
+    if (this._loaded && !this._catalogRepository) return;
+    if (this._catalogLoad) return this._catalogLoad;
+    const repository = this._catalogRepository ??= createMmcCatalogRepository(game,{
+      onOptionalError: (pack,error)=>console.warn("[mmc] Compêndio adicional indisponível",pack?.collection,error)
+    });
+    this._registerCatalogHooks();
+    const load = (async()=>{
+      const base = `systems/${game.system?.id ?? "multiverse-d616"}/apps/charactermancer/data/`;
+      const [catalog, actorModel] = await Promise.all([
+        repository.read(),
+        this._loaded ? this.mmcState.actorModel : this._loadJSON(base+"actor-modelo.json")
+      ]);
+      if (this._catalogRepository !== repository) throw Error("Charactermancer fechado.");
+      if (!actorModel?.system) throw Error("Ator modelo indisponível.");
+      if (this.mmcState.data !== catalog) {
+        this.mmcState.data = catalog;
+        const sets = Array.from(new Set(catalog.powers.map(p=>p.system?.powerSet).filter(Boolean))).sort();
+        this.mmcState.powerSets = sets.filter(s=>s!=="Basic");
+        if(!this.mmcState.powerSets.includes(this.mmcState.powerSet))this.mmcState.powerSet=this.mmcState.powerSets[0]??"";
+      }
+      if(!this._loaded){
+        this.mmcState.actorModel = actorModel;
+        const m = actorModel.system;
+        for (const k of ["codename","realname","height","weight","gender","eyes","hair","size","teams","history","personality"]){
+          this.mmcState.bio[k]=m[k]??this.mmcState.bio[k];
+        }
+      }
+      this._loaded = true;
+    })();
+    this._catalogLoad = load;
+    try { return await load; }
+    finally { if(this._catalogLoad===load)this._catalogLoad=null; }
   }
 
   async render(force, opts) {
-    // Data must be loaded before the first ApplicationV2 render; keep the
-    // old call pattern used by the directory button and step navigation.
-    await this._ensureData();
+    // Always recheck visibility and invalidations, never re-read unchanged packs.
+    try {
+      await this._ensureData();
+    } catch(error) {
+      console.warn("[mmc] catálogo indisponível",error);
+      globalThis.ui?.notifications?.error?.("Charactermancer: "+error.message);
+      // Do not permit the creation wizard to operate on an incomplete catalog.
+      if(this.rendered)await this.close();
+      else this._releaseCatalog();
+      return this;
+    }
     return super.render(force, opts);
   }
 
@@ -481,7 +406,17 @@ for (const k of ["items","occupations","origins","traits","tags","powers"]) this
     }
   }
 
+  _releaseCatalog() {
+    if(this._catalogRefreshTimer){clearTimeout(this._catalogRefreshTimer);this._catalogRefreshTimer=null;}
+    for(const [name,id] of this._catalogHooks??[])Hooks.off(name,id);
+    this._catalogHooks=null;
+    this._catalogRepository?.close();
+    this._catalogRepository=null;
+    this._loaded=false;
+  }
+
   _onClose(options) {
+    this._releaseCatalog();
     this._mmcClosePowerEffect();
     super._onClose?.(options);
   }
@@ -598,9 +533,9 @@ _getChosenSetsCount(){
     for (const p of out){ const id=p._id||null; const nm=(p.name||'').toLowerCase(); if ((id && seen.has(id))||(nm && seenN.has(nm))) continue; if(id) seen.add(id); if(nm) seenN.add(nm); uniq.push(p); }
     return uniq;
   }
-  _originGrantSubset(limit){
+  _originGrantSubset(limit,all=null){
     try{
-      const all = this._getGrantedPowers()||[];
+      all??=this._getGrantedPowers()||[];
       const origin = all.filter(p=> p._grantedFrom==='origin').sort((a,b)=> (a.name||'').localeCompare(b.name||''));
       const n = Math.max(0, Math.min(limit||0, origin.length));
       return origin.slice(0, n);
@@ -767,32 +702,6 @@ _renderSelectionDetails(kind, sel){
   }
   return right;
 }
-async _preloadKindFromPacks(kind){
-    try{
-      this.mmcState = this.mmcState || {};
-      this.mmcState.cache = this.mmcState.cache || {};
-      if (this.mmcState.cache["packs_"+kind]) return this.mmcState.cache["packs_"+kind];
-      const packs = Array.from(game.packs||[]).filter(p=> p.documentName==="Item");
-      let results = [];
-      for (const p of packs){
-        try{
-          await p.getIndex();
-          const ids = Array.from(p.index || []).filter(e=> e.type===kind).map(e=> e._id);
-          if (ids.length){
-            const docs = await p.getDocuments({ _id: ids });
-            results.push(...docs.map(d=> d.toObject()));
-          }
-        }catch(e){}
-      }
-      this.mmcState.cache["packs_"+kind] = results;
-      return results;
-    }catch(e){ return []; }
-  }
-
-  
-  
-  
-  
   _renderListStep(kind){
     const wrap = document.createElement("div"); 
     wrap.className="mmc-grid";
@@ -814,26 +723,13 @@ async _preloadKindFromPacks(kind){
     const keyOf = (o)=> String(o?.name || "").toLowerCase().trim();
     const collator = new Intl.Collator(game.i18n?.lang || "pt-BR", { sensitivity: "base" });
 
-    // Data sources
-    const base = (kind==="occupation"?(this.mmcState.data.occupations||[]):(this.mmcState.data.origins||[]));
-    let packsItems = [];
-    let worldItems = [];
-    try { worldItems = (game.items?.contents ?? []).filter(i=> i?.type===kind).map(i=> i.toObject()); } catch(e) {}
+    // Snapshot is already merged by source precedence and fully populated.
+    const base = kind==="occupation"?this.mmcState.data.occupations:this.mmcState.data.origins;
+    const src = [...(base||[])].sort((a,b)=>collator.compare(a?.name||"",b?.name||""));
 
-    let src = [];
-
-    const rebuild = ()=>{
-      const map = new Map();
-      // precedence: base < packs < world
-      [...base, ...(packsItems||[]), ...(worldItems||[])].forEach(o=> map.set(keyOf(o), o));
-      src = Array.from(map.values()).sort((a,b)=> collator.compare(a?.name||"", b?.name||""));
-      renderList();
-    };
-
-    const renderList = ()=>{
-      const q = (left.querySelector(".mmc-search")?.value || "").toLowerCase();
-      list.innerHTML = "";
-      src.filter(o=> keyOf(o).includes(q) || (o.system?.description||"").toLowerCase().includes(q)).forEach(o=>{
+    const snapshot=this.mmcState.data;
+    const lookup=createMmcLookup(src,{description:true,trimNames:true});
+    const updateList=createMmcListView(list,lookup,o=>{
         const row = document.createElement("div"); row.className="mmc-pwr";
         const pickKey = keyOf(o);
         const minimumRank = kind === "origin" ? Number(o.system?.minimumRank ?? 0) || 0 : 0;
@@ -842,23 +738,19 @@ async _preloadKindFromPacks(kind){
           ? `<button class="mmc-btn" disabled title="Requer Rank ${minimumRank}">Rank ${minimumRank}</button>`
           : `<button class="mmc-btn" data-pick="${pickKey}">${MMCCharactermancer.mmcLocalize("MMC.Select", "Selecionar")}</button>`;
 	    row.innerHTML = `<div class="name">${o.name}</div><div class="desc">${o.system?.description||""}</div><div>${action}</div>`;
-        list.appendChild(row);
-      });
-      list.querySelectorAll("[data-pick]").forEach(btn=> btn.addEventListener("click", (ev)=>{
-        const k = ev.currentTarget.dataset.pick;
-        const obj = src.find(x=> keyOf(x)===k) ?? null;
+        return row;
+    });
+    bindMmcListAction(list,"data-pick",(ev,button)=>{
+        if(this.mmcState.data!==snapshot)return;
+        const k = button.dataset.pick;
+        const obj = lookup.byName.get(k) ?? null;
         if (kind==="occupation") this.mmcState.occupation=obj; else this.mmcState.origin=obj;
         const html = this._renderSelectionDetails(kind, obj).innerHTML;
         const currentRight = wrap.querySelector(".mmc-selected");
         if (currentRight) currentRight.innerHTML = html;
-      }));
-    };
-
-    // Initial render
-    rebuild();
-
-    // Load packs then rebuild (packs override base; world overrides packs)
-    this._getPackItems(kind).then(extra => { packsItems = extra || []; rebuild(); });
+    });
+    const renderList=()=>updateList(left.querySelector(".mmc-search")?.value||"");
+    renderList();
 
     // Search listener
     const sEl = left.querySelector(".mmc-search");
@@ -915,22 +807,17 @@ _renderTraitsTags(){
     wrap.appendChild(left);
 
     const renderListTraits = () => {
-      const prev = listT.scrollTop;
-      listT.innerHTML = "";
       const tq = (this.mmcState.search?.traits || "").toLowerCase();
       const remainingNow = Math.max(0, Number(this.mmcState.rank || 1) - (this.mmcState.selectedTraits || []).length);
       const remEl = left.querySelector("#mmc-traits-remaining");
       if (remEl) remEl.textContent = `Traços extras restantes: ${remainingNow} (de ${Number(this.mmcState.rank || 1)})`;
 
-      (this.mmcState.data?.traits || [])
-        .filter(t => {
-          const name = String(t?.name || "").toLowerCase();
-          const desc = String(t?.system?.description || "").toLowerCase();
-          return name.includes(tq) || desc.includes(tq);
-        })
-        // Granted entries remain available only when the catalog says they are repeatable.
-        .filter(t => !isGrantedTrait(t) || isRepeatable(t))
-        .forEach(t=>{
+      return updateTraits(tq);
+    };
+    const snapshot=this.mmcState.data;
+    const traitsLookup=createMmcLookup(this.mmcState.data?.traits||[],{description:true});
+    const updateTraits=createMmcListView(listT,traitsLookup,t=>{
+          const remainingNow=Math.max(0,Number(this.mmcState.rank||1)-(this.mmcState.selectedTraits||[]).length);
           const row = document.createElement("div"); row.className="mmc-pwr";
           const repeatable = isRepeatable(t);
           const granted = isGrantedTrait(t);
@@ -948,15 +835,12 @@ _renderTraitsTags(){
           row.innerHTML = `<div class="name">${t.name}${multi}</div>
             <div class="desc">${t.system?.description || ""}</div>
             <div>${action}</div>`;
-          listT.appendChild(row);
-        });
-
-      listT.scrollTop = prev;
-      requestAnimationFrame(()=>{ listT.scrollTop = prev; });
-
-      listT.querySelectorAll("[data-add-trait]").forEach(btn=> btn.addEventListener("click", ev=>{
-        const id = ev.currentTarget.dataset.addTrait;
-        const obj = (this.mmcState.data?.traits||[]).find(x=>x._id===id);
+          return row;
+    },{accept:t=>!isGrantedTrait(t)||isRepeatable(t)});
+    bindMmcListAction(listT,"data-add-trait",(ev,button)=>{
+        if(this.mmcState.data!==snapshot)return;
+        const id = button.dataset.addTrait;
+        const obj = traitsLookup.byId.get(id);
         if (!obj) return;
 
         const remainingAtClick = Math.max(0, Number(this.mmcState.rank || 1) - (this.mmcState.selectedTraits || []).length);
@@ -973,8 +857,7 @@ _renderTraitsTags(){
         this.mmcState.selectedTraits.push(foundry.utils.deepClone(obj));
         this.mmcState.scroll["traits"] = listT.scrollTop;
         this._refreshPowerChips();
-      }));
-    };
+    });
     renderListTraits();
     if (this.mmcState.scroll["traits"]!=null) {
       listT.scrollTop = this.mmcState.scroll["traits"];
@@ -990,16 +873,11 @@ _renderTraitsTags(){
     wrap.appendChild(rightTop);
 
     const renderListTags = () => {
-      const prev = listG.scrollTop;
-      listG.innerHTML = "";
       const gq = (this.mmcState.search?.tags || "").toLowerCase();
-      (this.mmcState.data?.tags || [])
-        .filter(t => {
-          const name = String(t?.name || "").toLowerCase();
-          const desc = String(t?.system?.description || "").toLowerCase();
-          return name.includes(gq) || desc.includes(gq);
-        })
-        .forEach(t=>{
+      return updateTags(gq);
+    };
+    const tagsLookup=createMmcLookup(this.mmcState.data?.tags||[],{description:true});
+    const updateTags=createMmcListView(listG,tagsLookup,t=>{
           const row = document.createElement("div"); row.className="mmc-pwr";
           const repeatable = isRepeatable(t);
           const granted = isGrantedTag(t);
@@ -1015,15 +893,12 @@ _renderTraitsTags(){
           row.innerHTML = `<div class="name">${t.name}${multi}</div>
             <div class="desc">${t.system?.description || ""}</div>
             <div>${action}</div>`;
-          listG.appendChild(row);
-        });
-
-      listG.scrollTop = prev;
-      requestAnimationFrame(()=>{ listG.scrollTop = prev; });
-
-      listG.querySelectorAll("[data-add-tag]").forEach(btn=> btn.addEventListener("click", ev=>{
-        const id = ev.currentTarget.dataset.addTag;
-        const obj = (this.mmcState.data?.tags||[]).find(x=>x._id===id);
+          return row;
+    });
+    bindMmcListAction(listG,"data-add-tag",(ev,button)=>{
+        if(this.mmcState.data!==snapshot)return;
+        const id = button.dataset.addTag;
+        const obj = tagsLookup.byId.get(id);
         if (!obj) return;
 
         if (!isRepeatable(obj)) {
@@ -1034,33 +909,8 @@ _renderTraitsTags(){
         this.mmcState.selectedTags.push(foundry.utils.deepClone(obj));
         this.mmcState.scroll["tags"] = listG.scrollTop;
         this._refreshPowerChips();
-      }));
-    };
+    });
     renderListTags();
-
-    // === Live-load Traits & Tags from World/Compendia (no cache), then refresh lists ===
-    try {
-      const prevT = this.mmcState?.scroll?.["traits"] ?? listT.scrollTop;
-      const prevG = this.mmcState?.scroll?.["tags"] ?? listG.scrollTop;
-      loadTraitsAndTags().then(({traits, tags}) => {
-        const mergeByName = (base, fresh) => {
-          const map = new Map((base||[]).map(o => [String(o?.name||"").toLowerCase(), o]));
-          for (const it of (fresh||[])) map.set(String(it?.name||"").toLowerCase(), it);
-          return Array.from(map.values()).sort((a,b)=> (a?.name||"").localeCompare(b?.name||""));
-        };
-        this.mmcState.data = this.mmcState.data || {};
-        const baseTraits = this.mmcState.data.traits || [];
-        const baseTags = this.mmcState.data.tags || [];
-        this.mmcState.data.traits = mergeByName(baseTraits, traits);
-        this.mmcState.data.tags = mergeByName(baseTags, tags);
-        if (typeof renderListTraits === "function") renderListTraits();
-        if (typeof renderListTags === "function") renderListTags();
-        listT.scrollTop = prevT; requestAnimationFrame(()=>{ listT.scrollTop = prevT; });
-        listG.scrollTop = prevG; requestAnimationFrame(()=>{ listG.scrollTop = prevG; });
-      });
-    } catch (e) {
-      console.warn("MMC | Step 4 live load falhou:", e);
-    }
 
     if (this.mmcState.scroll["tags"]!=null) {
       listG.scrollTop = this.mmcState.scroll["tags"];
@@ -1099,29 +949,6 @@ _renderTraitsTags(){
     selTags.appendChild(chipsG);
     wrap.appendChild(selTags);
 
-    // -- Live hooks while Step 4 is open (create/update/delete): keep lists in sync without reopening
-    if (!this._mmc_step4ItemHooks){
-      const handler = async (item, data, opts, userId) => {
-        const t = String((item?.type||item?.document?.type||"")).toLowerCase();
-        if (t === "trait" || t === "mm-trait" || t === "tag" || t === "mm-tag"){
-          await this._mmc_step4RefreshData();
-        }
-      };
-      this._mmc_step4ItemHooks = {
-        create: Hooks.on("createItem", handler),
-        update: Hooks.on("updateItem", handler),
-        delete: Hooks.on("deleteItem", handler)
-      };
-      this.once?.("close", () => {
-        try{
-          Hooks.off("createItem", this._mmc_step4ItemHooks.create);
-          Hooks.off("updateItem", this._mmc_step4ItemHooks.update);
-          Hooks.off("deleteItem", this._mmc_step4ItemHooks.delete);
-        }catch(_){}
-        this._mmc_step4ItemHooks = null;
-      });
-    }
-
     left.querySelector('input[name="search-traits"]').addEventListener("input", (ev)=>{
       this.mmcState.search.traits = ev.target.value || "";
       renderListTraits();
@@ -1155,40 +982,6 @@ _renderTraitsTags(){
   
   
   
-  // === Step 4 live refresh helper: reload Traits/Tags and rebuild lists, preserving scroll
-  async _mmc_step4RefreshData(){
-    try{
-      const el = this.element;
-      const listT = el?.querySelector?.(".mmc-list[data-kind='traits']") || el?.querySelector?.(".mmc-list");
-      const listG = el?.querySelector?.(".mmc-list[data-kind='tags']") || el?.querySelectorAll?.(".mmc-list")?.[1];
-      const prevT = this.mmcState?.scroll?.["traits"] ?? (listT?.scrollTop||0);
-      const prevG = this.mmcState?.scroll?.["tags"] ?? (listG?.scrollTop||0);
-      const { traits, tags } = await loadTraitsAndTags();
-      const mergeByName = (base, fresh) => {
-        const map = new Map((base||[]).map(o => [String(o?.name||"").toLowerCase(), o]));
-        for (const it of (fresh||[])) map.set(String(it?.name||"").toLowerCase(), it);
-        return Array.from(map.values()).sort((a,b)=> (a?.name||"").localeCompare(b?.name||""));
-      };
-      this.mmcState.data = this.mmcState.data || {};
-      this.mmcState.data.traits = mergeByName(this.mmcState.data.traits||[], traits);
-      this.mmcState.data.tags   = mergeByName(this.mmcState.data.tags||[], tags);
-      // re-render only step body
-      if (typeof this._renderTraitsTags === "function"){
-        // minimal re-render of application keeping outer scrolls if any
-        const panes = this.element?.querySelectorAll?.('.mmc-scroll');
-        const scrolls = panes ? Array.from(panes).map(p=>p.scrollTop) : [];
-        await this.render(false);
-        if (panes) Array.from(this.element?.querySelectorAll?.('.mmc-scroll')||[]).forEach((p,i)=> p.scrollTop = scrolls[i]||0);
-      }
-      // restore list scrolls
-      const el2 = this.element;
-      const lt2 = el2?.querySelector?.(".mmc-list[data-kind='traits']") || el2?.querySelector?.(".mmc-list");
-      const lg2 = el2?.querySelector?.(".mmc-list[data-kind='tags']") || el2?.querySelectorAll?.(".mmc-list")?.[1];
-      if (lt2){ lt2.scrollTop = prevT; requestAnimationFrame(()=>{ lt2.scrollTop = prevT; }); }
-      if (lg2){ lg2.scrollTop = prevG; requestAnimationFrame(()=>{ lg2.scrollTop = prevG; }); }
-    }catch(e){ console.warn("MMC | _mmc_step4RefreshData failed", e); }
-  }
-
   _mmcClosePowerEffect(){
     try{
       if (this._mmcPowerEffectKeyHandler){
@@ -1287,10 +1080,10 @@ _renderTraitsTags(){
 
     // Limits (moved up so we can use below)
     const limit = this._computePowerLimit();
-    const originConsume = this._originGrantSubset(limit);
+    const grantedAll = this._getGrantedPowers();
+    const originConsume = this._originGrantSubset(limit,grantedAll);
 
     // Granted
-    const grantedAll = this._getGrantedPowers();
     const grantedPowers = [...(grantedAll||[]).filter(p=>p._grantedFrom!=='origin'), ...originConsume];
     const grantedIdSet = new Set(grantedPowers.map(p=>p?._id).filter(Boolean));
     const grantedNameSet = new Set(grantedPowers.map(p=>(p?.name||"").toLowerCase()).filter(Boolean));
@@ -1310,17 +1103,35 @@ _renderTraitsTags(){
     (this.mmcState.powerSets||[]).forEach(s=>{ const opt=document.createElement("option"); opt.value=s; opt.textContent=s; setSel.appendChild(opt); });
     setSel.value=this.mmcState.powerSet||"";
     right.appendChild(setSel);
+    if(this.mmcState.powerSet==='Elemental Control'||[...grantedPowers,...(this.mmcState.chosenPowers||[])].some(isElementalControlPower)){
+      const field=document.createElement('div');field.className='mmc-field';
+      const label=document.createElement('label');label.textContent='Elemento padrão';
+      const selector=document.createElement('select');selector.className='mmc-select';selector.name='defaultElement';
+      const blank=document.createElement('option');blank.value='';blank.textContent='Definir depois na ficha';selector.appendChild(blank);
+      for(const [key,entry] of Object.entries(CONFIG.MULTIVERSE_D616.elements??{})){
+        const opt=document.createElement('option');opt.value=key;opt.textContent=entry.label;selector.appendChild(opt);
+      }
+      selector.value=this.mmcState.defaultElement??'';
+      selector.addEventListener('change',ev=>{this.mmcState.defaultElement=ev.target.value;this.render(true);});
+      field.append(label,selector);
+      if(selector.value==='plasma'){
+        const notice=document.createElement('p');notice.textContent='Plasma concede Weakness: Cadmium gratuitamente quando o personagem possui um poder de Elemental Control.';
+        field.appendChild(notice);
+      }
+      right.appendChild(field);
+    }
     const listSet = document.createElement("div"); listSet.className="mmc-list";
     right.appendChild(listSet);
     wrap.appendChild(right);
 
     container.appendChild(wrap);
 
-    const _filterList = (list, q)=>{ q=(q||"").toLowerCase(); Array.from(list.children||[]).forEach(ch=>{ const nm=ch?.dataset?.nameLc||""; ch.style.display = nm.includes(q)?"":"none"; }); };
-
     // ===== DATA / filtros =====
     const q = (this.mmcState.search?.powers||"").toLowerCase();
-    const allP = MMCCharactermancer._mmcDedupPowersByNameAndSet(this.mmcState.data.powers||[]).filter(p=>(p.name||"").toLowerCase().includes(q));
+    const snapshot=this.mmcState.data;
+    const allP = this.mmcState.data.powers||[];
+    const powersLookup=createMmcLookup(allP);
+    const prereqContext={allP,grantedNameSet,grantedIdSet,chosen:this.mmcState.chosenPowers,reuseFacts:true};
     const setName = this.mmcState.powerSet||"";
     const minRankFromPrereq = (txt)=>{ if(!txt) return 0; let max=0; const re=/Rank\\s*(\\d+)/gi; let m; while((m=re.exec(txt))){ const n=parseInt(m[1]); if(!isNaN(n)) max=Math.max(max,n);} return max; };
 
@@ -1336,7 +1147,7 @@ _renderTraitsTags(){
       else if (reqRank && (Number(this.mmcState.rank||1) < reqRank)){ actionHTML = `<button class="mmc-btn" disabled title="Requer Rank ${reqRank}">Rank ${reqRank}</button>`; }
       else if ( (this.mmcState.chosenPowers||[]).length >= Math.max(0, limit - (originConsume?.length||0)) ){ actionHTML = `<button class="mmc-btn" disabled title="Limite atingido">Limite</button>`; }
       else {
-        const result = this._meetsAllPrereqs(pre, this.mmcState, { allP: this.mmcState.data.powers || [], grantedNameSet, grantedIdSet, chosen: this.mmcState.chosenPowers });
+        const result = this._meetsAllPrereqs(pre, this.mmcState, prereqContext);
         if (!result.ok) { 
           const missingText = (result.missing || []).join(', ').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
           const tt = missingText ? ` title="Falta: ${missingText}"` : '';
@@ -1351,21 +1162,14 @@ _renderTraitsTags(){
       return row;
     };
 
-    // Render BASIC list
-    listBasic.innerHTML = "";
+    // Render only matching rows and reuse those rows when the search changes.
     const basic = allP.filter(p=> (p.system?.powerSet??"Basic")==="Basic");
-    basic.forEach(p=> listBasic.appendChild(buildRow(p)));
-    this._restoreScroll(listBasic,'powers-basic');
-    _filterList(listBasic, q);
-
-    // Render SET list
-    
-listSet.innerHTML = "";
-    // Restrict listing to the selected Power Set. A shared name, such as Jump
-    // from Spider-Powers and Super-Strength, must never include the other set.
-    // Preserve all distinct catalog entries; this is a view-only filter.
     const shownList = powersInSelectedSet(allP, setName);
-    shownList.forEach(p=> listSet.appendChild(buildRow(p)));
+    const updateBasic=createMmcListView(listBasic,createMmcLookup(basic),buildRow);
+    const updateSet=createMmcListView(listSet,createMmcLookup(shownList),buildRow);
+    const updatePowerLists=value=>{updateBasic(value);updateSet(value);};
+    updatePowerLists(q);
+    this._restoreScroll(listBasic,'powers-basic');
     this._restoreScroll(listSet,'powers-set');
 
     // ===== Bottom panel 'Selecionados — Poderes (x / limit)' =====
@@ -1401,31 +1205,41 @@ listSet.innerHTML = "";
     chosenNonBasic.forEach(p=>{ const c=document.createElement("div"); c.className="mmc-tag"; c.innerHTML = `${p.system?.powerSet? p.system.powerSet+': ' : ''}${p.name} <button type="button" class="mmc-chip-x" data-remove-power="${p._id}" title="Remover">×</button>`; chipsSet.appendChild(c); });
 
     // Eventos de busca e select
-    const deb = MMCCharactermancer.mmcDebounce((val)=>{ this.mmcState.search.powers = val||""; this.mmcState.scroll['powers-basic']=listBasic.scrollTop; this.mmcState.scroll['powers-set']=listSet.scrollTop; this._focus={...(this._focus||{}), 'powers-basic':{ q:"input[name='search-powers-basic']", pos:(val||"").length } }; this.render(true); }, 500);
     const inputBasic = left.querySelector('input[name="search-powers-basic"]');
-    if(this._focus?.['powers-basic']){ try{ inputBasic.focus(); inputBasic.selectionStart=inputBasic.selectionEnd=inputBasic.value.length; }catch(e){} }
-    inputBasic.addEventListener("input", ev=>{ const v=ev.target.value||""; _filterList(listBasic, v); deb(v); });
-    inputBasic.addEventListener('keyup', ev=>{ try{ this._focus={...(this._focus||{}), 'powers-basic':{ q:"input[name='search-powers-basic']", pos: (ev.currentTarget.selectionEnd||ev.currentTarget.value.length) } }; }catch(e){} });
+    const searchPowers=value=>{
+      this.mmcState.search.powers=value||"";
+      updatePowerLists(value);
+      this.mmcState.scroll['powers-basic']=listBasic.scrollTop;
+      this.mmcState.scroll['powers-set']=listSet.scrollTop;
+      this._focus={...(this._focus||{}),'powers-basic':{q:"input[name='search-powers-basic']",pos:inputBasic.selectionEnd??inputBasic.value.length}};
+    };
+    inputBasic.addEventListener("input",ev=>searchPowers(ev.target.value));
+    inputBasic.addEventListener('keyup',ev=>{
+      this._focus={...(this._focus||{}),'powers-basic':{q:"input[name='search-powers-basic']",pos:ev.currentTarget.selectionEnd??ev.currentTarget.value.length}};
+    });
     inputBasic.addEventListener("keydown", ev=>{
-      if (ev.key === "Escape"){ ev.preventDefault(); inputBasic.value=""; deb(""); }
+      if (ev.key === "Escape"){ ev.preventDefault(); inputBasic.value=""; searchPowers(""); }
       if ((ev.ctrlKey||ev.metaKey) && ev.key.toLowerCase()==="f"){ ev.preventDefault(); inputBasic.focus(); inputBasic.select(); }
     });
     setSel.addEventListener("change", ev=>{ this.mmcState.powerSet = ev.target.value||""; this.mmcState.scroll['powers-basic']=listBasic.scrollTop; this.mmcState.scroll['powers-set']=listSet.scrollTop; this.render(true); });
 
     // Popup de efeito dos Powers
-    container.querySelectorAll("[data-power-info]").forEach(btn=> btn.addEventListener("click", ev=>{
+    bindMmcListAction(container,"data-power-info",(ev,button)=>{
+      if(this.mmcState.data!==snapshot)return;
       ev.preventDefault();
       ev.stopPropagation();
-      const id = ev.currentTarget.dataset.powerInfo;
-      const p = (this.mmcState.data.powers||[]).find(x=>x._id===id);
+      const id = button.dataset.powerInfo;
+      const p = powersLookup.byId.get(id);
       if (p) this._mmcShowPowerEffect(p);
-    }));
+    });
 
     // Add/remove listeners
-    container.querySelectorAll("[data-add-power]").forEach(btn=> btn.addEventListener("click", ev=>{
-      const id = ev.currentTarget.dataset.addPower;
-      const p = (this.mmcState.data.powers||[]).find(x=>x._id===id);
+    bindMmcListAction(container,"data-add-power",(ev,button)=>{
+      if(this.mmcState.data!==snapshot)return;
+      const id = button.dataset.addPower;
+      const p = powersLookup.byId.get(id);
       if (!p) return;
+      if((this.mmcState.chosenPowers||[]).some(x=>samePower(x,p))||grantedPowers.some(x=>samePower(x,p)))return;
       const check = this._meetsAllPrereqs(p.system?.prerequisites, this.mmcState, {
         allP: this.mmcState.data.powers || [], chosen: this.mmcState.chosenPowers,
         grantedNameSet, grantedIdSet
@@ -1444,13 +1258,13 @@ listSet.innerHTML = "";
       this.mmcState.chosenPowers = [...(this.mmcState.chosenPowers||[]), p];
       this.mmcState.scroll['powers-basic']=listBasic.scrollTop; this.mmcState.scroll['powers-set']=listSet.scrollTop;
       this.render(true);
-    }));
-    container.querySelectorAll("[data-remove-power]").forEach(btn=> btn.addEventListener("click", ev=>{
-      const id = ev.currentTarget.dataset.removePower;
+    });
+    bindMmcListAction(container,"data-remove-power",(ev,button)=>{
+      const id = button.dataset.removePower;
       this.mmcState.chosenPowers = (this.mmcState.chosenPowers||[]).filter(x=>x._id!==id);
       this.mmcState.scroll['powers-basic']=listBasic.scrollTop; this.mmcState.scroll['powers-set']=listSet.scrollTop;
       this.render(true);
-    }));
+    });
 
     return container;
   }
@@ -1541,6 +1355,9 @@ _bioInput(key,label,val){
     actorData.prototypeToken = actorData.prototypeToken || {};
     actorData.prototypeToken.name = actorData.name;
     if (this.mmcState.bio?.size) actorData.system.size = String(this.mmcState.bio.size).toLowerCase();
+    if(Object.hasOwn(CONFIG.MULTIVERSE_D616.elements??{},this.mmcState.defaultElement??'')){
+      actorData.system.defaultElement=this.mmcState.defaultElement;
+    }
     const actor = await Actor.create(actorData, {renderSheet:true});
     const items = [];
     if (this.mmcState.occupation) items.push(this.mmcState.occupation);
@@ -1577,6 +1394,9 @@ _bioInput(key,label,val){
     const cleanedPowers = prepareCharacterPowers(grantedPowers, this.mmcState.chosenPowers || []);
     const keptGranted = cleanedPowers.filter(p=>grantedPowers.includes(p));
     const keptChosen = cleanedPowers.filter(p=>!grantedPowers.includes(p));
+    if(hasPlasmaPower({items:cleanedPowers,system:actorData.system})&&!preparedTraits.some(isCadmiumWeakness)){
+      preparedTraits.push(cadmiumTraitData());
+    }
     items.push(...preparedTraits, ...preparedTags, ...keptGranted, ...keptChosen);
     if (items.length) {
       // Ensure every item has a type (system v2.2.0 requires it)

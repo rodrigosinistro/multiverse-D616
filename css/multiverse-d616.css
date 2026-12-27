@@ -1345,32 +1345,69 @@
   line-height: 1;
 }
 
+/* Compact character identity: Codename directly above Health and Focus,
+   while the approved Speed/Initiative block occupies the third column. */
+.multiverse-d616.sheet.actor form.character .mm-character-identity-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: max-content minmax(90px, auto);
+  grid-template-areas:
+    "codename codename speed"
+    "health focus speed";
+  gap: 6px 4px;
+  align-items: stretch;
+  min-width: 0;
+}
+.multiverse-d616.sheet.actor form.character .mm-character-identity-grid > * { min-width: 0; }
+.multiverse-d616.sheet.actor form.character .mm-character-codename { grid-area: codename; }
+.multiverse-d616.sheet.actor form.character .mm-character-health { grid-area: health; }
+.multiverse-d616.sheet.actor form.character .mm-character-focus { grid-area: focus; }
+.multiverse-d616.sheet.actor form.character .mm-character-speed { grid-area: speed; }
+.multiverse-d616.sheet.actor form.character .mm-character-identity-grid > .flexrow { align-items: stretch; }
+
+.multiverse-d616.sheet.actor .mm-stat-block.-speed {
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 8px 10px;
+}
+
+/* Keep the complete speed list below the 54px initiative corner. The
+   same two columns are shared by all active movement modes. */
+.multiverse-d616.sheet.actor .mm-stat-block.-speed > .mm-label {
+  align-self: flex-start;
+  min-height: 44px;
+  margin: 0;
+  max-width: calc(100% - 64px);
+}
+
 .multiverse-d616.sheet.actor .mm-speed-fields {
-  align-self: unset;
-  display: inline-flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-content: start;
+  column-gap: 8px;
+  row-gap: 1px;
   font-size: 12px;
-  height: 100%;
-  justify-content: end;
-  line-height: 1.1;
-  padding-block-start: 1px;
-  padding-inline-start: 4px;
+  line-height: 1.15;
   text-align: left;
-  width: 120%;
+  width: 100%;
+  min-width: 0;
   z-index: 1;
 }
 
-.multiverse-d616.sheet.actor .mm-speed-fields .flexrow {
-  overflow: hidden;
+.multiverse-d616.sheet.actor .mm-speed-fields .mm-speed-row {
+  display: contents;
 }
 
-.multiverse-d616.sheet.actor .mm-speed-fields span {
-  display: inline-block;
-  overflow: hidden;
+.multiverse-d616.sheet.actor .mm-speed-fields .mm-speed-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-.multiverse-d616.sheet.actor .mm-speed-fields span:first-child {
-  max-width: 72px;
+.multiverse-d616.sheet.actor .mm-speed-fields .mm-speed-value {
+  min-width: 3ch;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .multiverse-d616.sheet.actor .mm-abilities-block .mm-ability-rows::before {
@@ -1752,3 +1789,16 @@
 .multiverse-d616.evaluation .m616-v167-status.is-miss .result{color:#a6402a;}
 .multiverse-d616.evaluation .m616-v167-status small{color:#57564e;font-size:11px;line-height:1.3;}
 .m616-v167-special{margin-top:8px;}
+
+/* v0.2.243 — GM special-effect confirmation, intentionally not .damage. */
+.chat-message button.m616-gm-confirm {
+  display: block; width: 100%; margin: 8px 0 0; padding: 8px;
+  background: #1763a6; border: 2px solid #1763a6; border-radius: 2px;
+  color: #fff; font-size: 12px; font-weight: 700; line-height: 1.25;
+  height: auto; min-height: 44px; max-height: none; white-space: normal; overflow: visible; overflow-wrap: anywhere;
+  text-align: center; text-transform: uppercase; box-shadow: none;
+}
+.chat-message button.m616-gm-confirm:hover:not(:disabled) { background: #0c4276; border-color: #0c4276; }
+.chat-message button.m616-gm-confirm:disabled { opacity: .55; cursor: not-allowed; }
+
+.chat-message button.m616-gm-confirm-two-lines { white-space: pre-line; text-align: center; }

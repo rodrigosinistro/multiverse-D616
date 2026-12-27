@@ -1,5 +1,6 @@
 import { automationEnabled } from './automation-settings.mjs';
 import { POWER_GRABBED_STATUS } from './power-grabbed.mjs';
+import {LOAN,loanOriginal,flag as d616Flag} from './lot32-state.mjs';
 const SYSTEM_ID = "multiverse-d616";
 const FLAG_KEY = "elementalFantastic";
 // Foundry v14: ALWAYS=2. A custom effect with no native duration would
@@ -49,6 +50,18 @@ export const ELEMENTAL_FANTASTIC_RULES = Object.freeze({
   fire: {
     label: "Fire",
     text: "O alvo fica Em Chamas.",
+    statusId: "mmrpg.ablaze",
+    icon: "systems/multiverse-d616/icons/four-elements.svg",
+  },
+  gravity: {
+    label: "Gravity",
+    text: "Recuo direto para cima. O Mestre confirma a distância e ajusta a elevação do alvo.",
+    noteOnly: true,
+    icon: "systems/multiverse-d616/icons/four-elements.svg",
+  },
+  plasma: {
+    label: "Plasma",
+    text: "Ignora 2 níveis de RD Health e deixa o alvo Em Chamas. Fraqueza do usuário: cádmio.",
     statusId: "mmrpg.ablaze",
     icon: "systems/multiverse-d616/icons/four-elements.svg",
   },
@@ -287,7 +300,7 @@ export async function replaceElementalEffect(actor, rule, metadata = {}) {
   const allEffects = actor.effects?.contents ?? Array.from(actor.effects ?? []);
   const existingOwned = allEffects.filter((effect) => {
     const flag = effectFlag(effect);
-    return flag?.element === metadata.key && flag?.source === "fantastic";
+    return !loanOriginal(effect) && !d616Flag(effect,LOAN) && flag?.element === metadata.key && flag?.source === "fantastic";
   });
 
   const combat = game.combat?.started ? game.combat : null;
@@ -352,10 +365,24 @@ export async function replaceElementalEffect(actor, rule, metadata = {}) {
     }
   }
 
+  // Swap Status owns its parked original and temporary copy. A fresh attack
+  // on either character must be independent, without deleting or re-enabling
+  // the reserved condition or being swallowed by an active borrowed copy.
+  const hasStatusId=effect=>Array.from(effect?.statuses??[]).includes(rule.statusId)||
+    effect?.getFlag?.("core","statusId")===rule.statusId||effect?.flags?.core?.statusId===rule.statusId;
+  const currentEffects=actor.effects?.contents??Array.from(actor.effects??[]);
+  const loanInvolved=!!rule.statusId&&currentEffects.some(effect=>hasStatusId(effect)&&d616Flag(effect,LOAN)?.kind==='status');
+  if(loanInvolved){
+    // If the actor also has a genuine independent active status, leave it
+    // alone (same non-stacking policy as the ordinary native path).
+    const independent=currentEffects.find(effect=>hasStatusId(effect)&&effectIsActive(effect)&&!d616Flag(effect,LOAN));
+    if(independent)return independent;
+  }
+
   // Prefer Foundry's native status API for actual D616 conditions. This uses
   // CONFIG.statusEffects (installed by conditions-hud.js) and is the same path
   // used by the token HUD, so it works for linked and synthetic Token Actors.
-  if (rule.statusId && typeof actor.toggleStatusEffect === "function") {
+  if (rule.statusId && !loanInvolved && typeof actor.toggleStatusEffect === "function") {
     const alreadyActive = actor.statuses?.has?.(rule.statusId) ?? false;
     if (!alreadyActive) {
       try {
@@ -407,9 +434,9 @@ export async function replaceElementalEffect(actor, rule, metadata = {}) {
     disabled: false,
     transfer: false,
     statuses: rule.statusId ? [rule.statusId] : [],
-    ...(rule.custom ? { showIcon: ALWAYS_SHOW_EFFECT_ICON } : {}),
+    ...(rule.custom || loanInvolved ? { showIcon: ALWAYS_SHOW_EFFECT_ICON } : {}),
     duration: buildDuration((rule.custom || managedTargetExpiry) ? null : rule.rounds),
-    flags: flagData,
+    flags: loanInvolved ? {...flagData,core:{statusId:rule.statusId}} : flagData,
   };
 
   const created = await actor.createEmbeddedDocuments("ActiveEffect", [data]);
@@ -435,7 +462,7 @@ export function eligibleElementalDamageResults(results,action='full'){
   return new Set((results??[]).filter(r=>r?.targetUuid && !r.blocked && !r.heal &&
     Number(r.delta)>0).map(r=>String(r.targetUuid)));
 }
-export async function applyElementalFantasticFromDamageMessage(message, action = "full", blockedTargetUuids = new Set(), positiveDamageTargetUuids=null) {
+export async function applyElementalFantasticFromDamageMessage(message, action = "full", blockedTargetUuids = new Set(), positiveDamageTargetUuids=null, confirmedContactUuids=null) {
   if (!automationEnabled('elementalEffects') || !message || action === "heal") return [];
 
   const scoped = message.flags?.[SYSTEM_ID] ?? {};
@@ -480,12 +507,11 @@ export async function applyElementalFantasticFromDamageMessage(message, action =
 
   if (!meta?.key || !automationEnabled('elementalEffects',undefined,`element:${meta.key}`)) return [];
   const rule = getElementalFantasticRule(meta.key);
-  if (!rule || rule.noteOnly) return [];
-
-  if (!damageApplication.isFantastic) return [];
+  if (!rule || (rule.noteOnly && meta.key !== 'gravity')) return [];
 
   const entries = Array.isArray(damageApplication.entries) ? damageApplication.entries : [];
-  if (!entries.length) return [];
+  const individualFantastic=['gravity','plasma'].includes(meta.key);
+  if (!entries.length || (!damageApplication.isFantastic && !(individualFantastic && entries.some(e=>e.fantastic===true)))) return [];
 
   const already = new Set(
     Array.isArray(scoped.elementalFantasticAppliedTargets)
@@ -495,15 +521,18 @@ export async function applyElementalFantasticFromDamageMessage(message, action =
 
   const applied = [];
   for (const entry of entries) {
+    if (individualFantastic && (entry.fantastic!==true || entry.hit===false)) continue;
     if (blockedTargetUuids.has(entry.targetUuid)) continue;
-    if (positiveDamageTargetUuids && !positiveDamageTargetUuids.has(String(entry.targetUuid))) continue;
+    if(individualFantastic && confirmedContactUuids){
+      if(!confirmedContactUuids.has(String(entry.targetUuid))) continue;
+    }else if (positiveDamageTargetUuids && !positiveDamageTargetUuids.has(String(entry.targetUuid))) continue;
     const targetKey = entry.actorUuid || entry.targetUuid;
     if (!targetKey || already.has(targetKey)) continue;
     const actor = await resolveActor(entry);
     if (!actor) continue;
 
     try {
-      await replaceElementalEffect(actor, rule, {
+      if(meta.key!=='gravity') await replaceElementalEffect(actor, rule, {
         key: meta.key,
         sourceMessageId: message.id,
         sourceActorUuid: (sourceMessage?.speaker?.actor ?? message.speaker?.actor)
@@ -627,7 +656,8 @@ let hooksRegistered = false;
 export function registerElementalFantasticHooks() {
   if (hooksRegistered) return;
   hooksRegistered = true;
-  Hooks.on("updateCombat", (combat, changed) => {
+  Hooks.on("updateCombat", (combat, changed, options) => {
+    if(options?.m616BubbleTransition)return;
     if (!("turn" in (changed ?? {}) || "round" in (changed ?? {}))) return;
     setTimeout(() => cleanupExpiredElementalEffects(combat), 0);
   });

@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {resolveSupportGMContext,isCasterToken,tokenBelongsToScene,inspectSupportRequest,
   executeNativeSupportTransaction} from '../scripts/native-power-support.mjs';
 
-const powers=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url),'utf8')).items;
+const powers=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items;
 const power=powers.find(i=>i.name==='Healing Hands'&&i.system?.powerSet==='Healing');
 assert.ok(power);
 function createActor(id,{owner=true,health=30,focus=80,synthetic=false}={}){

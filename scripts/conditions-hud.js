@@ -1,3 +1,10 @@
+import {SHOOT_DODGE_TRAY_PREFIX,listShootDodgeTrayEntries,mayRemoveShootDodge,removeShootDodgeTrayEffect} from './slow-motion-shoot-dodge.mjs';
+import {LOT40_TRAY_PREFIX,listLot40TrayEntries,mayRemoveLot40TrayEffect,removeLot40TrayEffect} from './lot40-tray.mjs';
+import {EMOTION_TRAY_PREFIX,listEmotionTrayEntries,gmRemoveEmotionTrayEffect} from './native-priority-lot36.mjs';
+import {LOAN,flag as d616Flag} from './lot32-state.mjs';
+import {removeSpecificCondition} from './condition-actions.mjs';
+import {withActorEffectWrite} from "./effect-write-queue.mjs";
+import {submitKarma} from "./karma-hud.mjs";
 import { isRemovableConcentrationStatusId, requestRemoveConcentrationStatus } from "./concentration.js";
 import {activeZeroRescue} from "./native-priority-lot11.mjs";
 import { publishConditionReferences } from "./condition-reference.mjs";
@@ -412,7 +419,10 @@ class ConditionTray {
     const elementalById = new Map(elementalEntries.map((entry) => [entry.id, entry]));
     const ongoingEntries = actor ? getOngoingPowerTrayEntries(actor) : [];
     const ongoingById = new Map(ongoingEntries.map(entry=>[entry.id,entry]));
-    const statuses = actor ? [...new Set([...__mmrpg_actorStatusIds(actor), ...elementalById.keys(), ...ongoingById.keys()])].sort() : [];
+    const emotionById = new Map((actor ? listEmotionTrayEntries(actor) : []).map(entry=>[entry.id,entry]));
+    const lot40ById = new Map((actor ? listLot40TrayEntries(actor) : []).map(entry=>[entry.id,entry]));
+    const shootDodgeById = new Map((actor ? listShootDodgeTrayEntries(actor,this.selectedToken) : []).map(entry=>[entry.id,entry]));
+    const statuses = actor ? [...new Set([...__mmrpg_actorStatusIds(actor), ...elementalById.keys(), ...ongoingById.keys(), ...emotionById.keys(), ...lot40ById.keys(), ...shootDodgeById.keys()])].sort() : [];
     const actorOwnedByUser = !!actor && (game.user?.isGM ||
       !!actor.testUserPermission?.(game.user, CONST.DOCUMENT_OWNERSHIP_LEVELS?.OWNER ?? 3));
     const signature = `${actor?.uuid ?? "none"}|${game.user?.isGM ? "gm" : "player"}|${actorOwnedByUser}|${statuses.join("|")}`;
@@ -430,13 +440,13 @@ class ConditionTray {
 
     const byId = Object.fromEntries((CONDITION_DATA.conditions || []).map((c) => [c.id, c]));
     for (const sid of statuses) {
-      const c = byId[sid] ?? elementalById.get(sid) ?? ongoingById.get(sid) ?? __mmrpg_transientCondition(actor, sid);
+      const c = byId[sid] ?? elementalById.get(sid) ?? ongoingById.get(sid) ?? emotionById.get(sid) ?? lot40ById.get(sid) ?? shootDodgeById.get(sid) ?? __mmrpg_transientCondition(actor, sid);
       if (!c) continue;
       const pill = document.createElement("div");
       pill.className = "mmrpg-cond-pill";
       const mayRemove = game.user?.isGM ||
-        (actorOwnedByUser && isRemovableConcentrationStatusId(sid));
-      const playerRemoveTitle = String(sid).startsWith("mmrpg.concentration-power.")
+        (actorOwnedByUser && (isRemovableConcentrationStatusId(sid) || mayRemoveLot40TrayEffect(actor,sid) || mayRemoveShootDodge(actor,sid)));
+      const playerRemoveTitle = (lot40ById.has(sid)||shootDodgeById.has(sid)) ? "Remover efeito" : String(sid).startsWith("mmrpg.concentration-power.")
         ? "Encerrar a Concentração neste Power" : "Encerrar todas as Concentrações";
       pill.innerHTML = `
         <img src="${__mmrpg_iconPath(c.icon)}" loading="lazy" decoding="async" />
@@ -478,7 +488,12 @@ class ConditionTray {
     if (isRemovableConcentrationStatusId(condId)) {
       return requestRemoveConcentrationStatus(actor, condId);
     }
+    // Shape-Shift and any remaining legacy Partial Phase marker are removable
+    // by the selected Actor owner, as well as the GM.
+    if(String(condId).startsWith(SHOOT_DODGE_TRAY_PREFIX))return removeShootDodgeTrayEffect(actor,condId);
+    if(String(condId).startsWith(LOT40_TRAY_PREFIX))return removeLot40TrayEffect(actor,condId);
     if (!game.user?.isGM) return;
+    if (String(condId).startsWith(EMOTION_TRAY_PREFIX)) return gmRemoveEmotionTrayEffect(actor,condId);
     if (String(condId).startsWith(ELEMENTAL_TRAY_PREFIX)) {
       // Only the corresponding temporary Elemental Fantastic effect is removed.
       // This preserves manually added conditions and effects from other powers.
@@ -502,6 +517,11 @@ class ConditionTray {
         console.error(`[${MODULE_ID}] Falha ao remover Active Effect transitório`, error);
       }
       return;
+    }
+    if(Array.from(actor.effects??[]).some(effect=>d616Flag(effect,LOAN)?.kind==='status'&&__mmrpg_effectStatusIds(effect).includes(condId))){
+      // The swap keeps disabled originals for later return. Avoid native
+      // status toggling selecting one of those or deleting the wrong record.
+      return removeSpecificCondition(actor,condId);
     }
     try {
       if (actor?.toggleStatusEffect) return await actor.toggleStatusEffect(condId, { active: false });
@@ -705,7 +725,8 @@ Hooks.on("renderTokenHUD", (_hud, html) => {
 });
 
 // Key change: only updateCombat; use combat.previous.turn safely
-Hooks.on("updateCombat",(combat, changed)=>{
+Hooks.on("updateCombat",(combat, changed, options)=>{
+  if(options?.m616BubbleTransition)return;
   if(("turn" in changed) || ("round" in changed)) {
     applyEndTurnDamageFromCombat(combat, "updateCombat");
     maybePromptRecoveryOnTurnStart(combat, changed);
@@ -716,8 +737,8 @@ Hooks.on("updateCombat",(combat, changed)=>{
  * Recovery prompt (KARMA)
  *  - If the active combatant is INCAPACITATED or DEMORALIZED, prompt to spend 1 KARMA
  *    to attempt a recovery roll.
- *  - INCAPACITATED: RESILIENCE check. On success, set HEALTH to 1.
- *  - DEMORALIZED: VIGILANCE check. On success, set FOCUS to 1.
+ *  - INCAPACITATED: RESILIENCE check. On success, recover Health using the shared Karma calculation.
+ *  - DEMORALIZED: VIGILANCE check. On success, recover Focus using the shared Karma calculation.
  *  - If both are present, INCAPACITATED is prompted first.
  *  - If no KARMA, a chat message informs that recovery can't be attempted.
  *
@@ -730,10 +751,6 @@ const RECOVERY_STATUS = {
   demoralized: "mmrpg.demoralized",
 };
 
-const RECOVERY_ABILITY = {
-  incapacitated: "res", // Resilience
-  demoralized: "vig",   // Vigilance
-};
 
 function _mmrpgHasStatus(actorOrToken, statusId){
   try {
@@ -828,6 +845,7 @@ async function maybePromptRecoveryOnTurnStart(combat, changed){
 
     await ChatMessage.create({
       whisper,
+      flags:{[SYS_ID]:{nativeKarmaLegacyPrompt:{actorUuid:actor.uuid,mode:mode==='incapacitated'?'health':'focus',turnKey:`${combat.id}:${combat.round}:${combat.turn}:${comb.id}`}}},
       content: `<div class="mmrpg-recovery" data-actor-uuid="${actor.uuid}" data-mode="${mode}">
         <p><b>${actor.name}</b> está <b>${labelPt}</b>. Gastar <b>1 KARMA</b> para tentar Recuperação? (Teste de <b>${abilityLabelPt}</b>)</p>
         <div class="mmrpg-recovery__buttons" style="display:flex; gap:6px; margin-top:6px;">
@@ -839,57 +857,6 @@ async function maybePromptRecoveryOnTurnStart(combat, changed){
   } catch(e){
     console.warn("[multiverse-d616] recovery prompt error", e);
   }
-}
-
-async function _mmrpgSpendKarma(actor, amount=1){
-  const cur = Number(actor.system?.karma?.value ?? 0) || 0;
-  const next = Math.max(cur - amount, 0);
-  await actor.update({ "system.karma.value": next });
-  return { cur, next };
-}
-
-async function _mmrpgRecoveryRoll(actor, mode){
-  const abilityKey = RECOVERY_ABILITY[mode];
-  if (!abilityKey) throw new Error(`Unknown recovery mode: ${mode}`);
-
-  const formula = `{1d6,1dm,1d6}+@abilities.${abilityKey}.value`;
-  const label = (mode === "incapacitated") ? "Recuperação (Incapacitado)" : "Recuperação (Desmoralizado)";
-
-  const roll = new CONFIG.Dice.MarvelMultiverseRoll(formula, actor.getRollData());
-  await roll.evaluate({});
-  const messageMode = game.settings.get("core", "messageMode");
-  await roll.toMessage(
-    {
-      speaker: ChatMessage.getSpeaker({ actor }),
-      flavor: label,
-      title: label,
-    },
-    { messageMode }
-  );
-  return roll;
-}
-
-async function _mmrpgApplyRecoverySuccess(actor, mode, amount){
-  const amt = Math.max(Number(amount ?? 0) || 0, 0);
-  if (!amt) return 0;
-
-  if (mode === "incapacitated") {
-    const cur = Number(actor.system?.health?.value ?? 0) || 0;
-    const max = Number(actor.system?.health?.max ?? cur) || 0;
-    const next = Math.min(cur + amt, max || (cur + amt));
-    await actor.update({ "system.health.value": next });
-    return next - cur;
-  }
-
-  if (mode === "demoralized") {
-    const cur = Number(actor.system?.focus?.value ?? 0) || 0;
-    const max = Number(actor.system?.focus?.max ?? cur) || 0;
-    const next = Math.min(cur + amt, max || (cur + amt));
-    await actor.update({ "system.focus.value": next });
-    return next - cur;
-  }
-
-  return 0;
 }
 
 document.addEventListener("click", async (ev) => {
@@ -935,41 +902,11 @@ document.addEventListener("click", async (ev) => {
       return;
     }
 
-    await _mmrpgSpendKarma(actor, 1);
-    const roll = await _mmrpgRecoveryRoll(actor, mode);
-
-    const whisper = _mmrpgRecoveryWhisperRecipients(actor);
-
-    const total = Number(roll?.total ?? 0) || 0;
-    const success = total >= 10;
-
-    if (success) {
-      // Recovery amount rule:
-      // If total >= 10, recover (Marvel Die value) × (Rank).
-      // On Fantastic, the Marvel die counts as 6 (roll.dice[1].total).
-      const marvelDie = Number(roll?.dice?.[1]?.total ?? roll?.dice?.[1]?.result ?? 0) || 0;
-      const rank = Number(actor.system?.attributes?.rank?.value ?? 1) || 1;
-      const amount = Math.max(marvelDie, 0) * Math.max(rank, 1);
-
-      const recovered = await _mmrpgApplyRecoverySuccess(actor, mode, amount);
-      const poolLabel = (mode === "incapacitated") ? "Vida" : "Focus";
-
-      const extra = recovered > 0
-        ? `Recuperou <b>${recovered}</b> de ${poolLabel}.` 
-        : `Nenhuma recuperação (já está no máximo).`;
-
-      await ChatMessage.create({
-        whisper,
-        content: `<div class="mmrpg-recovery-result"><b>${actor.name}</b>: <b>SUCESSO</b> na Recuperação. ${extra} <span style="opacity:0.8">(M=${marvelDie} × Rank=${rank})</span></div>`
-      });
-    } else {
-      await ChatMessage.create({
-        whisper,
-        content: `<div class="mmrpg-recovery-result"><b>${actor.name}</b>: falhou na Recuperação.</div>`
-      });
-    }
+    await submitKarma(actor, mode === 'incapacitated' ? 'health' : 'focus', {promptId:root.closest?.('[data-message-id]')?.dataset?.messageId??null});
   } catch(e){
     console.error("[multiverse-d616] recovery click error", e);
+    ui.notifications?.warn?.(e.message??String(e));
+    for (const b of root.querySelectorAll?.(".mmrpg-recovery-btn") || []) b.disabled = false;
   }
 }, false);
 
@@ -977,7 +914,7 @@ document.addEventListener("click", async (ev) => {
 const __MMRPG_FU2 = globalThis.foundry?.utils ?? { getProperty: (o,p)=>p.split(".").reduce((a,k)=>a?.[k],o) };
 
 function __mmrpg_isPrimaryGM() {
-  const gm = game.users?.find?.((user) => user.active && user.isGM);
+  const gm = game.users?.activeGM ?? game.users?.find?.((user) => user.active && user.isGM);
   return gm ? gm.id === game.user?.id : !!game.user?.isGM;
 }
 
@@ -1034,10 +971,12 @@ async function __mmrpg_applyFromStats2(actor) {
   // Ready hooks are not awaited by Foundry. Ensure the exclusive palette has
   // finished loading before automatic KO/Demoralized statuses are evaluated.
   await installConditions();
-  const hp = Number(__MMRPG_FU2.getProperty(actor, "system.health.value")) || 0;
-  const fp = Number(__MMRPG_FU2.getProperty(actor, "system.focus.value")) || 0;
-  await __mmrpg_ensureStatus2(actor, "mmrpg.incapacitated", hp <= 0 && !activeZeroRescue(actor,"health"));
-  await __mmrpg_ensureStatus2(actor, "mmrpg.demoralized",  fp <= 0 && !activeZeroRescue(actor,"focus"));
+  await withActorEffectWrite(actor,async()=>{
+    const hp = Number(__MMRPG_FU2.getProperty(actor, "system.health.value")) || 0;
+    await __mmrpg_ensureStatus2(actor, "mmrpg.incapacitated", hp <= 0 && !activeZeroRescue(actor,"health"));
+    const fp = Number(__MMRPG_FU2.getProperty(actor, "system.focus.value")) || 0;
+    await __mmrpg_ensureStatus2(actor, "mmrpg.demoralized",  fp <= 0 && !activeZeroRescue(actor,"focus"));
+  });
 }
 
 function __mmrpg_statsChanged(changes) {

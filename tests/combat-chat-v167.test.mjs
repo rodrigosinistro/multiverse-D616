@@ -25,9 +25,9 @@ test('v167 elemental Fantastic preview is never shown before actual damage; fina
   assert.match(main,/messageContent\.appendChild\(summary\)/);
   assert.doesNotMatch(main,/m616-v167-special/);
   assert.match(damage,/eligibleElementalDamageResults\(receipt,action\)/);
-  assert.match(damage,/await postConfirmation\(results, action\)/);
+  assert.match(damage,/await postConfirmation\(results, action, message\)/);
   assert.match(damage,/await postElementalFantasticConfirmation\(message,elementalApplied\)/);
-  assert.ok(damage.indexOf('await postConfirmation(results, action)')<damage.indexOf('await postElementalFantasticConfirmation(message,elementalApplied)'));
+  assert.ok(damage.indexOf('await postConfirmation(results, action, message)')<damage.indexOf('await postElementalFantasticConfirmation(message,elementalApplied)'));
 });
 
 test('v167 only targets with actual positive non-healing damage receive elemental special',()=>{

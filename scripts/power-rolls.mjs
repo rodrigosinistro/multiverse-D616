@@ -41,6 +41,8 @@ const POWER_ROLLS = Object.freeze({
   'Leech Life': { ability: 'ego', attackTarget: 'res', attack: true, damageType: 'health' },
   // Dispel Spell is an opposed Ego check, never a damage roll.
   'Dispel Spell': { ability: 'ego', attackTarget: 'ego', checkOnly: true },
+  'Blink Defense': {ability:'ego',checkOnly:true,edgeMode:'edge'},
+  'Molecular Destabilization': {ability:'mle',attackTarget:'mle',checkOnly:true},
   'Dampen Power': { ability: 'ego', attackTarget: 'ego', checkOnly: true },
   // Quick Toss is a ranged Agility attack. Only the struck target rolls
   // against Agility; the thrown creature takes normal damage even on a miss.
@@ -135,13 +137,19 @@ export function resolvePowerRoll(item) {
   // manually customized values under the Narrator's control.
   const legacyCrimson=isPower && item.name==='Crimson Bands of Cyttorak' &&
     normalizeRollAbility(data.ability)==='log' && normalizeRollAbility(data.attackTarget)==='log';
-  const ability = legacyCrimson ? 'ego' : normalizeRollAbility(data.ability) ?? normalizeRollAbility(mapped?.ability);
+  // Lote 42: the original Whirling Frenzy was shipped as Agility vs Agility.
+  // Repair that exact legacy pair at roll time (including owned/copied Items).
+  // Mixed or otherwise customized values and other power sets stay untouched.
+  const legacyWhirling=isPower && item.name==='Whirling Frenzy' && data.powerSet==='Melee Weapons' &&
+    normalizeRollAbility(data.ability)==='agl' && normalizeRollAbility(data.attackTarget)==='agl';
+  const ability = legacyCrimson ? 'ego' : legacyWhirling ? 'mle' :
+    normalizeRollAbility(data.ability) ?? normalizeRollAbility(mapped?.ability);
   // Covering Fire was shipped with an incorrect Agility defense; its
   // actual source rule is Agility vs Vigilance. Leave a custom defense in
   // an edited Actor Item untouched unless it matches the broken default.
   const legacyCover=isPower && item.name==='Covering Fire' &&
     normalizeRollAbility(data.attackTarget)==='agl';
-  const attackTarget = legacyCrimson ? 'mle' : legacyCover ? 'vig' :
+  const attackTarget = legacyCrimson || legacyWhirling ? 'mle' : legacyCover ? 'vig' :
     normalizeRollAbility(data.attackTarget) ?? normalizeRollAbility(mapped?.attackTarget);
   const targetNumber = Math.max(0, Number(data.rollTargetNumber ?? mapped?.targetNumber ?? 0) || 0);
   const checkOnly = isPower && (Boolean(data.powerCheck) || Boolean(mapped?.checkOnly));
@@ -194,4 +202,16 @@ export function powerDamageReductionCategory(powerName, damageType) {
   if(['Suppressive Fire','Covering Fire','Return Fire'].includes(name) &&
       String(damageType??'').trim().toLowerCase()==='focus')return 'health';
   return String(damageType??'').trim().toLowerCase()==='focus'?'focus':'health';
+}
+
+/** Lote 42 — the successful Disrupt Person Health hit ignores all DR.
+ * The value is local to this damage entry, never written to the target.
+ * Shields/barriers and reactive protections still resolve independently.
+ */
+export function disruptPersonHealthDr(item,dr,{outcome,category}={}) {
+  const applies=item?.type==='power' && item.name==='Disrupt Person' &&
+    item.system?.powerSet==='Phasing' && category==='health' && outcome?.success===true &&
+    !outcome.pending;
+  return applies ? {effectiveDr:0,ignored:Math.max(0,Number(dr)||0),bypass:true} :
+    {effectiveDr:dr,ignored:0,bypass:false};
 }

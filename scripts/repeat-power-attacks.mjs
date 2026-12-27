@@ -158,7 +158,7 @@ export function movementStepCheck(chain,token,state,scene,grid){
 }
 async function makeRoll(item,source,targets,{ability='mle',defense='mle',label='',extras={},damageType='health'}={}){
  const actor=item.actor;
- const edges=resolveConditionEdges({actor,targetActors:targets.map(t=>t.actor),ability,attack:true,
+ const edges=resolveConditionEdges({actor,targetActors:targets.map(t=>t.actor),targetTokens:targets,attackTarget:defense,ability,attack:true,
    kind:ability==='mle'?'close':'ranged',action:'standard',targeted:true,baseMode:0});
  // One attack roll remains shared; when targets have different net modifiers,
  // preserve per-target snapshots for the existing GM adjudication workflow.
@@ -174,7 +174,7 @@ async function makeRoll(item,source,targets,{ability='mle',defense='mle',label='
  if(edges.ambiguousTargets||edges.targetSourcesDiffer){
    const separate={};
    for(const token of targets){
-     const each=resolveConditionEdges({actor,targetActors:[token.actor],ability,attack:true,
+     const each=resolveConditionEdges({actor,targetActors:[token.actor],targetTokens:[token],attackTarget:defense,ability,attack:true,
        kind:ability==='mle'?'close':'ranged',action:'standard',targeted:true,baseMode:0});
      separate[token.uuid]={net:each.net,sources:each.sources,edgeMode:each.edgeMode};
    }

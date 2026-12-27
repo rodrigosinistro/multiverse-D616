@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {dispatchNativeSupportPower,findCasterToken,isCasterToken,inspectSupportRequest}
   from '../scripts/native-power-support.mjs';
 
-const catalog=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url),'utf8')).items;
+const catalog=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items;
 let seq=0;
 function actor({focus=60,health=50,vig=5,rank=4,status=[]}={}){
   const id=`p${++seq}`;

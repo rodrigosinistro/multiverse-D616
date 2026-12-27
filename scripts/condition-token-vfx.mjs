@@ -34,8 +34,8 @@ export function activeConditionIds(actor){
   for(const id of actor?.statuses??[])ids.add(id);
   return ids;
 }
-export async function syncConditionTokenVfx(token){
-  if(!activeGM()||!token?.document||!token?.actor)return false;
+export async function syncConditionTokenVfx(token,{isCurrent=()=>true}={}){
+  if(!isCurrent()||!activeGM()||!token?.document||!token?.actor)return false;
   const Sequencer=globalThis.Sequencer,Sequence=globalThis.Sequence;
   if(!Sequencer?.EffectManager||typeof Sequence!=='function')return false;
   const active=activeConditionIds(token.actor);
@@ -51,10 +51,12 @@ export async function syncConditionTokenVfx(token){
     // Recreate it with the CURRENT scale instead of assuming its visuals match.
     const already=Sequencer.EffectManager.getEffects?.({name:key,object:token})??[];
     if(playing.has(key)||already.length)await Sequencer.EffectManager.endEffects({name:key,object:token});
+    if(!isCurrent())return false;
     try{
       await new Sequence().effect().file(cfg.path).attachTo(token).persist().name(key).scaleToObject(cfg.scale??1).play();
+      if(!isCurrent())return false;
       playing.set(key,configuredSignature);
-    }catch(error){playing.delete(key);console.warn(`[D616] VFX da condição ${cfg.status}`,error);}
+    }catch(error){if(!isCurrent())return false;playing.delete(key);console.warn(`[D616] VFX da condição ${cfg.status}`,error);}
   }
   const prefix=`d616-status:${token.document.uuid}:`;
   // Also remove effects Sequencer restored after a reload, not only local cache.
@@ -63,29 +65,69 @@ export async function syncConditionTokenVfx(token){
   for(const effect of orphans){const name=registeredName(effect);if(name.startsWith(prefix))tracked.add(name);}
   for(const key of tracked){
     if(wanted.has(key))continue;
-    await Sequencer.EffectManager.endEffects({name:key,object:token});playing.delete(key);
+    await Sequencer.EffectManager.endEffects({name:key,object:token});
+    if(!isCurrent())return false;
+    playing.delete(key);
   }
   return true;
 }
 export function registerConditionTokenVfx(){
+  // Only the elected GM can operate Sequencer. Avoid walking the scene on
+  // every player client (or when Sequencer is not available at all).
+  const canSync=()=>activeGM()&&!!globalThis.Sequencer?.EffectManager&&typeof globalThis.Sequence==='function';
+  const queued=new Map();
+  const queue=token=>{
+    if(!token?.document||!token?.actor||!canSync())return;
+    const existing=queued.get(token);
+    if(existing){existing.dirty=true;return;}
+    const entry={dirty:true,cancelled:false};
+    queued.set(token,entry);
+    // Multiple document hooks in one operation coalesce before the first
+    // sync. Updates during an async Sequencer call trigger one follow-up
+    // against the latest statuses, never a concurrent play/end for this token.
+    void Promise.resolve().then(async()=>{
+      try{
+        while(entry.dirty&&!entry.cancelled&&canSync()){
+          entry.dirty=false;
+          try{await syncConditionTokenVfx(token,{isCurrent:()=>!entry.cancelled});}
+          catch(error){console.warn('[D616] VFX por condição',error);}
+        }
+      }finally{if(queued.get(token)===entry)queued.delete(token);}
+    });
+  };
+  const refreshScene=()=>{
+    if(!canSync())return;
+    for(const token of globalThis.canvas?.tokens?.placeables??[])queue(token);
+  };
   Hooks.once('init',()=>game.settings.register(SYSTEM,CONDITION_VFX_SETTING,{
     name:'Animações por condição (Central)',hint:'Arquivos Sequencer persistentes para condições ativas. Edite pela Central de Automações.',
     scope:'world',config:false,type:Array,default:[],
-    onChange:()=>{for(const token of canvas?.tokens?.placeables??[])void syncConditionTokenVfx(token);},
+    onChange:refreshScene,
   }));
-  const queue=token=>{if(token)void Promise.resolve().then(()=>syncConditionTokenVfx(token)).catch(error=>console.warn('[D616] VFX por condição',error));};
   const refreshActor=actor=>{
-    if(!actor)return;
-    for(const token of canvas?.tokens?.placeables??[]){
+    if(!actor||!canSync())return;
+    for(const token of globalThis.canvas?.tokens?.placeables??[]){
       if(token.actor===actor||token.actor?.id===actor.id)queue(token);
     }
   };
-  Hooks.on('drawToken',queue);Hooks.on('canvasReady',()=>{for(const token of canvas?.tokens?.placeables??[])queue(token);});
-  Hooks.on('canvasTearDown',()=>playing.clear());
+  Hooks.on('drawToken',queue);Hooks.on('canvasReady',refreshScene);
+  Hooks.on('canvasTearDown',()=>{
+    for(const entry of queued.values())entry.cancelled=true;
+    queued.clear();playing.clear();
+  });
   Hooks.on('createActiveEffect',effect=>refreshActor(effect?.parent?.actor??effect?.parent));
   Hooks.on('updateActiveEffect',effect=>refreshActor(effect?.parent?.actor??effect?.parent));
   Hooks.on('deleteActiveEffect',effect=>refreshActor(effect?.parent?.actor??effect?.parent));
   Hooks.on('updateActor',refreshActor);
-  Hooks.on('deleteToken',token=>{const sceneId=token.parent?.id;for(const key of [...playing.keys()])if(key.includes(`Scene.${sceneId}.Token.${token.id}:`))playing.delete(key);});
+  Hooks.on('deleteToken',token=>{
+    const sceneId=token.parent?.id;
+    for(const [object,entry] of queued){
+      const doc=object.document;
+      if(doc===token||(doc?.id===token.id&&doc?.parent?.id===sceneId)){
+        entry.cancelled=true;queued.delete(object);
+      }
+    }
+    for(const key of [...playing.keys()])if(key.includes(`Scene.${sceneId}.Token.${token.id}:`))playing.delete(key);
+  });
 }
 if(globalThis.Hooks?.on)registerConditionTokenVfx();

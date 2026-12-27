@@ -5,7 +5,7 @@ import { ricoOriginalContext,ricoEligibility,ricoTargetCheck,confirmRicoShieldDa
   useRicoShieldBounce,isRicochetPower } from '../scripts/rico-shield-chain.mjs';
 import { resolvePowerRoll } from '../scripts/power-rolls.mjs';
 import { rollSignature } from '../scripts/multi-target-combat.mjs';
-const powers=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url),'utf8')).items;
+const powers=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items;
 function fixturePower(name){return powers.find(i=>i.name===name);}
 const face=(n)=>({results:[{active:true,result:n}]});
 function dice(total=21,marvel=1){

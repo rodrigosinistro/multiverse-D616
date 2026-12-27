@@ -118,6 +118,6 @@ test('v209: GM tracker persists ordered ledger, resets, and limits generic HUD s
   assert.match(src,/order\.slice\(0,Math\.max\(0,next\.reactionUsed\)\)/);
   assert.match(src,/next\.scopedReactionUsed=nativeReactionUsage\(next\.reactionSpendOrder\)/);
   assert.match(src,/itemId:payload\.itemId,genericMax:genericReactionMaximum\(actor\)/);
-  assert.match(src,/waitForAck:resources\.includes\('reaction'\)/);
+  assert.match(src,/waitForAck:preferredResource!=null\|\|resources\.includes\('reaction'\)/);
   assert.match(src,/scopedReactionUsed:\[\],reactionSpendOrder:\[\]/);
 });

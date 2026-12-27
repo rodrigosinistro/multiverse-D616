@@ -7,6 +7,8 @@ import {normalizeCustomRule, CUSTOM_EFFECTS, CUSTOM_TRIGGERS,
 import {CUSTOM_LIBRARY_KEY} from './automation-library.mjs';
 import {AUTOMATION_GROUPS, AUTOMATION_POWERS_KEY, POWER_SCOPED_AUTOMATIONS} from './automation-settings.mjs';
 
+import {CATALOG_IDENTITIES} from "./catalog-integrity.mjs";
+
 const SYSTEM='multiverse-d616';
 const PACK_NAMES=['powers','traits','tags','origins','occupations','items'];
 const MAX_FINDINGS=300;
@@ -120,14 +122,11 @@ export function inspectDependencyModules(modules,rules=[]){
   return findings;
 }
 
-/** Fetch only bundled catalog metadata (not user files); injectable for unit tests. */
+/** Generated identity-only release manifest, independent of the live index.
+ * No second rules catalog and no HTTP fetch. Preserve missing/renamed-ID checks.
+ */
 export async function loadBundledPowerCatalog(){
-  const url=`systems/${SYSTEM}/apps/charactermancer/data/powers.json`;
-  const response=await fetch(url,{cache:'no-store'});
-  if(!response.ok)throw new Error(`HTTP ${response.status}`);
-  const payload=await response.json();
-  if(!Array.isArray(payload?.items))throw new Error('Catálogo não possui lista items.');
-  return payload.items;
+  return CATALOG_IDENTITIES.powers.map(([_id,name,type])=>({_id,name,type}));
 }
 
 export async function runSystemDiagnostic({game:g=globalThis.game,loadCatalog=loadBundledPowerCatalog}={}){

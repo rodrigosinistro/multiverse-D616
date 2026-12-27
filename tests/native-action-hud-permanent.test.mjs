@@ -15,13 +15,14 @@ globalThis.game = {
 
 const { isPermanentPower, isPowerAvailableForHud, NativeActionHud } =
   await import('../scripts/native-action-hud.mjs');
-const items = JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json', import.meta.url), 'utf8')).items;
+const items = JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json', import.meta.url), 'utf8')).items;
 const permanent = items.filter(isPermanentPower);
 const makePower = (name, duration = 'Permanent', type = 'power') => ({
   type, name, id: `test-${name}`, img: 'icons/test.svg', system: { duration },
 });
 
 const permitted = [
+  'Power Slider',
   'Charmed Life',
   'Disguise',
   'Domination',
@@ -41,8 +42,8 @@ const permittedSet = new Set(permitted);
 // The power names and durations come directly from the shipped Charactermancer
 // catalog, not from invented fixture data only.
 test('audit identifies actionable Permanent powers in the shipped catalog', () => {
-  assert.equal(items.length, 398);
-  assert.equal(permanent.length, 88);
+  assert.equal(items.length, 400);
+  assert.equal(permanent.length, 90);
   const permanentNames = new Set(permanent.map(x => x.name));
   for (const name of permitted) {
     assert.ok(permanentNames.has(name), `Missing or nonpermanent catalog power: ${name}`);
@@ -81,15 +82,15 @@ test('passive powers, false matches and nonpower items do not become actions', (
   assert.equal(isPowerAvailableForHud(makePower('Shield 1', 'Concentration')), true);
 });
 
-test('only 13 additional Permanent catalog powers plus Grow/Shrink are included', () => {
+test('only 14 additional Permanent catalog powers plus Grow/Shrink are included', () => {
   const extra = permanent
     .filter(i => isPowerAvailableForHud(i))
     .filter(i => !/^Grow [1-4]$|^Shrink [1-4]$/.test(i.name));
   assert.deepEqual(new Set(extra.map(i => i.name)), permittedSet);
   assert.equal(extra.length, permitted.length);
   const all = permanent.filter(isPowerAvailableForHud);
-  assert.equal(all.length, 21);
-  assert.equal(permanent.length - all.length, 67);
+  assert.equal(all.length, 22);
+  assert.equal(permanent.length - all.length, 68);
 });
 
 test('the HUD renders Resize and other choices but hides passive bonuses', () => {

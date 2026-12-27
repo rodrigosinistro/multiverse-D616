@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 const events=new Map();
 function on(event, callback){events.set(event,[...(events.get(event)||[]), callback]);}
 function emit(event,...args){for(const fn of events.get(event)||[])fn(...args);}
-let positionReads=0;
+let positionReads=0,frames=0;
 const dom=new Map();
 const settings={compactCombatHUD:true,compactInitiativePosition:{left:90,top:35}};
 class FakeStrip {
@@ -28,7 +28,7 @@ globalThis.canvas={scene:{id:'scene1'}};
 globalThis.window={innerWidth:1200,innerHeight:800,addEventListener:(_event,fn)=>on('resize',fn)};
 globalThis.document={getElementById:id=>dom.get(id)??null,createElement:tag=>new FakeStrip(),
   body:{appendChild:element=>{dom.set(element.id,element);}}};
-globalThis.requestAnimationFrame=fn=>fn();
+globalThis.requestAnimationFrame=fn=>{frames++;fn();};
 await import('../scripts/combat/compact-combat-display.mjs');
 
 test('v137 compact initiative position is not remeasured on unrelated canvas events',()=>{
@@ -54,4 +54,51 @@ test('v137 compact initiative position is not remeasured on unrelated canvas eve
   emit('createCombat');
   assert.equal(strip.hidden,false);
   assert.equal(positionReads,initial+3,'showing a new combat reclamps strip');
+});
+
+test('stage 3: GM initiative skips hover, pan, movement, unrelated actors and irrelevant resource changes',()=>{
+  const actor={id:'a',uuid:'Actor.a',name:'A'};
+  const token={id:'tok',parent:{id:'scene1'},texture:{src:'a.webp'},actor};
+  const member={id:'a',name:'A',tokenId:'tok',actor,token,initiative:18,hidden:false,defeated:false};
+  game.combat={id:'c3',round:1,turn:0,started:true,scene:{id:'scene1'},turns:[member],combatant:member};
+  emit('createCombat');
+  const strip=dom.get('m616-compact-initiative'),initial=frames;
+  for(let i=0;i<20;i++){
+    emit('hoverToken',{document:token});emit('canvasPan');
+    emit('updateToken',token,{x:i,y:i});
+    emit('updateToken',{id:'outside',parent:{id:'scene1'}},{name:'Unrelated'});
+    emit('refreshToken',{document:{id:'outside',parent:{id:'scene1'}}});
+    emit('updateActor',actor,{'system.health.value':30});
+    emit('updateActor',{id:'other',uuid:'Actor.other'},{name:'Other'});
+  }
+  assert.equal(frames,initial,'140 irrelevant events must not schedule a strip render');
+  member.name='Updated';
+  emit('updateToken',token,{name:'Updated'});
+  assert.match(strip.innerHTML,/Updated/);
+  token.texture.src='new.webp';
+  emit('refreshToken',{document:token});
+  assert.match(strip.innerHTML,/new.webp/);
+  member.defeated=true;
+  emit('updateCombatant',member,{defeated:true});
+  assert.match(strip.innerHTML,/is-defeated/);
+  assert.equal(frames,initial+3);
+  game.user.isGM=false;
+  emit('updateCombat');
+  assert.doesNotMatch(strip.innerHTML,/m616-compact-controls/);
+  member.visible=false;
+  emit('refreshToken',{document:token});
+  assert.doesNotMatch(strip.innerHTML,/Updated/);
+  member.visible=true;
+  emit('refreshToken',{document:token});
+  assert.match(strip.innerHTML,/Updated/);
+  member.hidden=true;
+  emit('updateToken',token,{hidden:true});
+  assert.doesNotMatch(strip.innerHTML,/Updated/);
+  game.user.isGM=true;
+  game.combat=null;emit('deleteCombat');
+  assert.equal(strip.hidden,true);
+  const end=frames;
+  emit('refreshToken',{document:token});
+  emit('updateActor',actor,{name:'Another'});
+  assert.equal(frames,end);
 });

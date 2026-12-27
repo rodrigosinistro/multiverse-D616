@@ -5,7 +5,7 @@ import {resolvePowerRoll} from '../scripts/power-rolls.mjs';
 import { confirmFaltineDamage, FLAME_DAMAGE,hasFaltineFlames,hasHealingFactor,
   healingAmount,nextHealingHealth,damageFromFaltine,getOngoingPowerTrayEntries,
   gmRemoveFlames,combatAdvanceInfo,processRecurringPowerTurn,extinguishFaltine,healOutsideCombat } from '../scripts/ongoing-power-effects.mjs';
-const catalog=JSON.parse(fs.readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url),'utf8')).items;
+const catalog=JSON.parse(fs.readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items;
 const power=n=>catalog.find(p=>p.name===n);
 const gm={id:'gm',isGM:true};
 const makeRoll=(fantastic=true,total=23)=>{

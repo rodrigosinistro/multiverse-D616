@@ -78,7 +78,7 @@ test('v111: event effects stay available; impossible turn Edge and post-die M Ed
 
 test('v111: all regular conditions in catalog accessible, but internal control states remain excluded',()=>{
   const catalogue=JSON.parse(readFileSync(new URL('../data/conditions.json',import.meta.url),'utf8'));
-  const blocked=new Set(['mmrpg.grabbed','mmrpg.power-grabbed','mmrpg.shield-thrown']);
+  const blocked=new Set(['mmrpg.grabbed','mmrpg.power-grabbed','mmrpg.shield-thrown','mmrpg.possessed','mmrpg.time-out-tag','mmrpg.intangible','mmrpg.jinx','mmrpg.elemental-dispersed','mmrpg.telepathic-command','mmrpg.telepathic-orders']);
   const ordinary=catalogue.conditions.filter(x=>!x.id.startsWith('mmrpg.concentration.')&&!blocked.has(x.id));
   assert.equal(ordinary.length,24);
   for(const c of ordinary)assert.ok(CUSTOM_STATUSES[c.id],c.id);
@@ -108,5 +108,5 @@ test('v111: builder has power example, all power effects and per-roll resolver u
   assert.match(engine,/attack: isAttackItem\(this\),\s*item: this/);
   assert.match(engine,/item:this,kind:this\.system\.attackKind/);
   const manifest=JSON.parse(readFileSync(new URL('../system.json',import.meta.url),'utf8'));
-  assert.equal(manifest.version,'0.2.237');
+  assert.equal(manifest.version,'0.3.0');
 });

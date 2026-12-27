@@ -6,7 +6,7 @@ const {isGroupFlight,isGroupLevitation,isGroupInvisibility,isGroupLot7,groupLimi
  validateGroupSelection,validateGroupMove,groupTargetEffectData,groupMoveIsForced,applyGroupMovement,
  syncGroupEffects,applyGroupActivation,GROUP_FLAG,TARGET_FLAG}=await import('../scripts/native-priority-lot7.mjs');
 const S='multiverse-d616';
-const entries=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url))).items;
+const entries=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url))).items;
 const get=(name,set)=>({...entries.find(p=>p.name===name&&p.system.powerSet===set),id:entries.find(p=>p.name===name&&p.system.powerSet===set)._id});
 const flight=get('Group Flight','Basic'),lev=get('Group Levitation','Telekinesis'),inv=get('Group Invisibility','Illusion');
 const caster={id:'a',uuid:'Actor.a',system:{attributes:{rank:{value:3}},abilities:{ego:{value:4,defense:13}},size:'average',movement:{flight:{value:12},run:{value:6}}},items:new Map()};

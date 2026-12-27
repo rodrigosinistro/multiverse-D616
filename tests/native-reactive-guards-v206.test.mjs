@@ -4,6 +4,7 @@ import {REGISTERED_AUTOMATIONS} from '../scripts/native-power-registry-data.mjs'
 import {resolveNativePowerAutomation} from '../scripts/native-power-automations.mjs';
 import {isNativeReactiveDodge} from '../scripts/native-power-spider-defenses.mjs';
 import {nativeSupportRule} from '../scripts/native-power-support.mjs';
+import {shieldUnavailable} from '../scripts/secret-wars-rules.mjs';
 import {nativeGuardReactionRule,checkNativeGuardReaction,nativeGuardReactionCard,
   declareNativeGuardReaction} from '../scripts/native-power-reactive-guards.mjs';
 const cases=[
@@ -14,7 +15,9 @@ const cases=[
   ['Shield Bearer','Brace for Impact','brace',5],
   ['Martial Arts','Brace for Impact','brace',5],
 ];
-const actor=(id='a')=>({id,uuid:`Actor.${id}`,
+const actor=(id='a')=>({id,uuid:`Actor.${id}`,effects:[],
+  async createEmbeddedDocuments(type,data){assert.equal(type,'ActiveEffect');const docs=data.map((d,i)=>({...d,id:'thrown'+i,parent:this}));this.effects.push(...docs);return docs;},
+  async deleteEmbeddedDocuments(type,ids){assert.equal(type,'ActiveEffect');this.effects=this.effects.filter(e=>!ids.includes(e.id));},
   system:{attributes:{rank:{value:4}},focus:{value:20,max:30}},
   async update(patch){this.system.focus.value=patch['system.focus.value'];this.updates.push(patch);},updates:[]});
 const item=(set,name,a=actor())=>({type:'power',id:'someitem',name,actor:a,img:`${name}.svg`,
@@ -81,6 +84,9 @@ test('v206 Hurled Shield Deflection costs exactly 5 Focus and one Reaction',asyn
   assert.equal(e.a.system.focus.value,15);
   assert.deepEqual([e.metrics.take,e.metrics.refund,e.metrics.card.length],[1,0,1]);
   assert.match(e.metrics.card[0].content,/5\. <strong>Reação/);
+  assert.equal(shieldUnavailable(e.a),true);
+  assert.match(e.metrics.card[0].content,/TROUBLE.*próximo turno/);
+  assert.equal(checkNativeGuardReaction(e.a,p,{combat:e.c,tracker:e.tracker}).ok,false);
 });
 test('v207 Hurled Shield Block is no longer a purely descriptive guard',()=>{
   const e=fixture(),p=item('Shield Bearer','Hurled Shield Block',e.a);
@@ -138,6 +144,7 @@ test('v206 failed chat restores both own Focus and Reaction',async()=>{
   await assert.rejects(declareNativeGuardReaction(p,e.options),/Chat failure/);
   assert.equal(e.a.system.focus.value,20);
   assert.deepEqual([e.metrics.take,e.metrics.refund,e.metrics.focusUpdates,e.metrics.card.length],[1,1,2,0]);
+  assert.equal(shieldUnavailable(e.a),false);
 });
 test('v206 in-flight duplicate click is rejected, without consuming twice',async()=>{
   const e=fixture(),p=item('Shield Bearer','Brace for Impact',e.a);

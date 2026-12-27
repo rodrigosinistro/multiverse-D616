@@ -1,3 +1,4 @@
+import {powerSuppressed} from './power-control-rules.mjs';
 /** Multiverse-D616 v0.2.203 — Charmed Life, one chosen action check/round.
  * Player arms this permanent power from HUD/sheet, then performs the chosen
  * action check. No automatic die rerolls and no Action/Focus charges.
@@ -7,7 +8,7 @@ import {nativePowerResultMessage} from './native-power-chat.mjs';
 const NS='multiverse-d616',FLAG='nativeCharmedLife';
 const NAME='Charmed Life';
 const own=actor=>Array.from(actor?.items?.contents??actor?.items?.values?.()??actor?.items??[])
-  .some(p=>p.type==='power'&&p.name===NAME&&p.system?.powerSet==='Luck');
+  .some(p=>p.type==='power'&&!powerSuppressed(p)&&p.name===NAME&&p.system?.powerSet==='Luck');
 export const isCharmedLife=item=>item?.type==='power'&&item.name===NAME&&item.system?.powerSet==='Luck';
 const state=actor=>actor?.flags?.[NS]?.[FLAG];
 export function charmedLifeAvailable(actor,combat=globalThis.game?.combat){

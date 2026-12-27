@@ -9,7 +9,7 @@ import {wallDocuments} from '../scripts/elemental-wall-geometry.mjs';
 import {getPowerDamageFactor} from '../scripts/power-fantastic-damage.mjs';
 const root=resolve(fileURLToPath(new URL('../',import.meta.url)));
 const manifest=JSON.parse(readFileSync(resolve(root,'system.json'),'utf8'));
-const catalog=JSON.parse(readFileSync(resolve(root,'apps/charactermancer/data/powers.json'),'utf8')).items;
+const catalog=JSON.parse(readFileSync(resolve(root,'tests/fixtures/catalog-v302/powers.json'),'utf8')).items;
 const byName=name=>catalog.find(item=>item.name===name);
 const normal={success:true,fantastic:false},fantastic={success:true,fantastic:true};
 test('v0.2.68: Banging Heads aplica Caído apenas após confirmar dano no alvo correto',()=>{
@@ -49,7 +49,7 @@ test('v0.2.68: paredes usam constantes de sentidos v14, sem modificar geometria 
  } finally{if(old===undefined)delete globalThis.CONST;else globalThis.CONST=old;}
 });
 test('v0.2.68: manifesto GitHub e referências a artefatos internos prontos para release',()=>{
- assert.equal(manifest.id,'multiverse-d616');assert.equal(manifest.version,'0.2.237');
+ assert.equal(manifest.id,'multiverse-d616');assert.equal(manifest.version,'0.3.0');
  assert.equal(manifest.download,`https://github.com/rodrigosinistro/multiverse-D616/releases/download/v${manifest.version}/multiverse-d616-v${manifest.version}.zip`);
  assert.ok(manifest.manifest.endsWith('/main/system.json'));
  const refs=[...manifest.esmodules,...manifest.styles,...manifest.languages.map(l=>l.path),...manifest.packs.map(p=>p.path),manifest.background,manifest.readme,manifest.license,manifest.changelog];

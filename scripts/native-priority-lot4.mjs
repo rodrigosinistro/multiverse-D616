@@ -184,7 +184,7 @@ export function registerNativePriorityLot4Hooks({hooks=globalThis.Hooks}={}){
   if(!globalThis.game?.user?.isGM)return;
   if(message?.getFlag?.(S,'nativeDispelSpell')?.version!==1||message.getFlag(S,'nativeDispelSpellResolved'))return;
   const parent=html?.querySelector?.('.message-content');if(!parent)return;
-  const button=document.createElement('button');button.type='button';button.textContent='Dispel Spell — resolver (Mestre)';
+  const button=document.createElement('button');button.type='button';button.textContent='Dispel Spell — resolver (Mestre)';button.classList.add("m616-gm-confirm");
   button.addEventListener('click',()=>void resolveDispelWithDialog(message));
   parent.append(button);
  });

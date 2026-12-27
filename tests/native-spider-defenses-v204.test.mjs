@@ -110,8 +110,8 @@ test('v205: no longer injects Trouble into an already-published attack or create
  });
  assert.deepEqual(e.a.effects,[obsolete]);
  const source=readFileSync(new URL('../multiverse-d616.mjs',import.meta.url),'utf8');
- assert.ok(source.indexOf('if(isNativeReactiveDodge(this))')<source.indexOf('if (!powerControlSelection && (isDispelSpell(this)||shouldPromptForTargets(this,resolvePowerRoll(this))))'));
- assert.ok(source.indexOf('if(isNativeReactiveDodge(this))')<source.indexOf('const preFocus = await mmPreSpendFocusForPowerUse'));
+ assert.ok(source.indexOf('if(isNativeReactiveDodge(this))')<source.indexOf('if (!lot14Counter && !isMolecular(this) && !powerControlSelection && (isDispelSpell(this)||shouldPromptForTargets(this,resolvePowerRoll(this))))'));
+ assert.ok(source.indexOf('if(isNativeReactiveDodge(this))')<source.indexOf('const preFocus = isAmplificationPower(this)?'));
  assert.match(source,/await declareNativeReactiveDodge\(this/);
  assert.doesNotMatch(source,/nativeEffect\?\.kind==='prepared-dodge'/);
 });

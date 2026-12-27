@@ -6,7 +6,7 @@ import { POWER_CONDITIONS, conditionsForOutcome, mustConfirmPowerDamage,
 import { resolvePowerRoll, powerDamageReductionCategory } from '../scripts/power-rolls.mjs';
 import { calculatePowerDamage } from '../scripts/power-fantastic-damage.mjs';
 
-const catalog=JSON.parse(fs.readFileSync(new URL('../apps/charactermancer/data/powers.json', import.meta.url),'utf8')).items;
+const catalog=JSON.parse(fs.readFileSync(new URL('./fixtures/catalog-v302/powers.json', import.meta.url),'utf8')).items;
 const originals=name=>catalog.filter(x=>x.name===name);
 const names=['Crushing Grip','Telekinetic Crush','Suppressive Fire','Covering Fire','Return Fire'];
 const focusNames=['Suppressive Fire','Covering Fire','Return Fire'];

@@ -9,7 +9,7 @@ import {
   VERIFIED_POWER_IDS
 } from '../apps/charactermancer/scripts/utils/mmc-power-catalog.mjs';
 
-const catalog=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url),'utf8')).items;
+const catalog=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items;
 const fixList=[
   ['Energy Absorption','Basic','Rank 4'],
   ['Blazing Fast Fists','Super-Speed','Rank 2'],
@@ -58,7 +58,7 @@ function getCompendiumRecords(){
 }
 
 test('v165: sete registros oficiais de requisito protegidos no catálogo sem perder poderes',()=>{
-  assert.equal(catalog.length,398);
+  assert.equal(catalog.length,400);
   assert.equal(Object.keys(VERIFIED_POWER_PREREQUISITES).length,7);
   assert.equal(Object.keys(VERIFIED_POWER_IDS).length,7);
   for(const [name,set,prereq] of fixList){
@@ -69,7 +69,7 @@ test('v165: sete registros oficiais de requisito protegidos no catálogo sem per
   }
 });
 
-test('v165: compêndio persistido corresponde ao catálogo de 398 poderes (incluindo pré-requisitos)',()=>{
+test('v165: compêndio persistido corresponde ao catálogo de 400 poderes (incluindo pré-requisitos)',()=>{
   const items=getCompendiumRecords();
   assert.equal([...items.keys()].filter(k=>k.startsWith('!items!')).length,catalog.length);
   const differences=[];

@@ -66,17 +66,17 @@ function findTokenAtPoint(point,scene){
   return null;
 }
 /** Selection overlays make direct map clicks work even on top of tokens. */
-export function pickTokensOnMap(scene,initialIds=[]){
+export function pickTokensOnMap(scene,initialIds=[],{maxTargets=Infinity}={}){
   return new Promise(resolve=>{
     if(!canUseCanvas()||canvas.scene.id!==scene.id){resolve(null);return;}
-    const ids=new Set(filterValidTargetIds(initialIds,scene));
+    const ids=new Set(filterValidTargetIds(initialIds,scene).slice(0,maxTargets));
     const banner=document.createElement('div');banner.className='m616-smart-target-picker';
     const info=document.createElement('span');info.className='m616-smart-target-picker__label';
     const actions=document.createElement('div');actions.className='m616-smart-target-picker__actions';
-    const done=document.createElement('button');done.type='button';done.className='m616-smart-target-picker__confirm';done.textContent='Confirmar alvos';
+    const done=document.createElement('button');done.type='button';done.className='m616-smart-target-picker__confirm';done.textContent=maxTargets===1?'Confirmar alvo':'Confirmar alvos';
     const cancel=document.createElement('button');cancel.type='button';cancel.className='m616-smart-target-picker__cancel';cancel.textContent='Cancelar';
     actions.append(done,cancel);banner.append(info,actions);document.body.append(banner);
-    const render=()=>{info.textContent=`Clique nos tokens para marcar/desmarcar: ${targetNames([...ids],scene)||'nenhum selecionado'}`;};render();
+    const render=()=>{info.textContent=`${maxTargets===1?'Clique em um token para selecionar:':'Clique nos tokens para marcar/desmarcar:'} ${targetNames([...ids],scene)||'nenhum selecionado'}`;};render();
     let disposed=false,downId=null,tearDownHook=null;
     const view=canvas.app.view,stage=canvas.stage,renderer=canvas.app.renderer;
     const stop=e=>{e.preventDefault?.();e.stopImmediatePropagation?.();};
@@ -89,7 +89,7 @@ export function pickTokensOnMap(scene,initialIds=[]){
     const finish=value=>{cleanup();resolve(value);};
     const onDown=e=>{if(e.button!==0||!onCanvas(e))return;stop(e);downId=e.pointerId;
       const p=canvasPointerPosition(e,{view,stage,renderer});const doc=p?findTokenAtPoint(p,scene):null;
-      if(doc){if(ids.has(doc.id))ids.delete(doc.id);else ids.add(doc.id);render();}
+      if(doc){if(ids.has(doc.id))ids.delete(doc.id);else {if(ids.size>=maxTargets){if(maxTargets===1)ids.clear();else return;}ids.add(doc.id);}render();}
     };
     const onUp=e=>{if(downId!==e.pointerId)return;stop(e);downId=null;};
     const onContext=e=>{if(!onCanvas(e))return;stop(e);finish(null);};
@@ -100,9 +100,9 @@ export function pickTokensOnMap(scene,initialIds=[]){
     tearDownHook=Hooks.on('canvasTearDown',()=>finish(null));
   });
 }
-async function chooseTargetAction({item,marked,scene,requireTargets=false}){
+async function chooseTargetAction({item,marked,scene,requireTargets=false,maxTargets=Infinity}){
   const buttons=[];
-  if(marked.length)buttons.push({action:'marked',label:'Usar alvos marcados',value:{type:'marked'}});
+  if(marked.length&&marked.length<=maxTargets)buttons.push({action:'marked',label:'Usar alvos marcados',value:{type:'marked'}});
   buttons.push({action:'new',label:'Selecionar no mapa',value:{type:'map'}});
   if(!requireTargets)buttons.push({action:'none',label:'Sem alvo',value:{type:'none'}});
   buttons.push({action:'cancel',label:'Cancelar',value:null});
@@ -111,11 +111,11 @@ async function chooseTargetAction({item,marked,scene,requireTargets=false}){
     content:`<div class="m616-smart-target-prompt">
       <p class="m616-smart-target-prompt__eyebrow">SELEÇÃO DE ALVOS</p>
       <div class="m616-smart-target-prompt__current"><span>Alvos marcados no Foundry</span><strong>${summary}</strong></div>
-      <p class="m616-smart-target-prompt__hint">${requireTargets?'Escolha um ou mais alvos para utilizar este poder.':'Use os alvos já marcados, selecione diretamente no mapa ou continue sem alvo.'}</p>
+      <p class="m616-smart-target-prompt__hint">${maxTargets===1?'Escolha exatamente um alvo para utilizar este poder.':requireTargets?'Escolha um ou mais alvos para utilizar este poder.':'Use os alvos já marcados, selecione diretamente no mapa ou continue sem alvo.'}</p>
     </div>`,
-    buttons,defaultAction:marked.length?'marked':'new',width:410,className:'m616-smart-target-dialog'});
+    buttons,defaultAction:marked.length&&marked.length<=maxTargets?'marked':'new',width:410,className:'m616-smart-target-dialog'});
 }
-export async function chooseSmartTargets(item,{force=false,requireTargets=false}={}){
+export async function chooseSmartTargets(item,{force=false,requireTargets=false,maxTargets=Infinity}={}){
   const scene=canvas?.scene;
   if(!scene||!game.user)return true; // Theatre of mind: preserve original flow.
   let mode='manual';try{mode=game.settings.get(SYSTEM,SETTING);}catch{}
@@ -123,21 +123,30 @@ export async function chooseSmartTargets(item,{force=false,requireTargets=false}
   if(!force&&mode!=='confirm')return true;
   if(!item?.actor)return true;
   const marked=currentIds(scene);
-  const result=await chooseTargetAction({item,marked,scene,requireTargets});
+  const result=await chooseTargetAction({item,marked,scene,requireTargets,maxTargets});
   if(!result)return false;
   let chosen;
   if(result.type==='marked')chosen=marked;
   else if(result.type==='none')chosen=[];
-  else if(result.type==='map')chosen=await pickTokensOnMap(scene,[]);
+  else if(result.type==='map')chosen=await pickTokensOnMap(scene,[],{maxTargets});
   if(chosen===null||chosen===undefined)return false;
   const valid=filterValidTargetIds(chosen,scene);
   // A target-required power must not silently clear valid Foundry targets or
   // continue with an empty selection. Cancellation leaves them unchanged.
-  if(requireTargets&&!valid.length)return false;
+  if((requireTargets&&!valid.length)||valid.length>maxTargets)return false;
   // Foundry targets change only after confirming the entire dialog.
-  if(typeof game.user.updateTokenTargets==='function')await game.user.updateTokenTargets(valid);
-  else for(const token of canvas.tokens?.placeables??[]){
-    token.setTarget?.(valid.includes(token.document.id),{user:game.user,releaseOthers:false});
+  await setSmartTargetIds(valid);
+  return true;
+}
+
+/** Foundry v14 no longer guarantees User.updateTokenTargets. Use the same
+ * target API for counterattacks and the regular smart targeting dialog. */
+export async function setSmartTargetIds(ids,{user=globalThis.game?.user,placeables=globalThis.canvas?.tokens?.placeables??[]}={}){
+  if(!user)throw Error('Usuário indisponível para seleção de alvos.');
+  const wanted=new Set(ids);
+  if(typeof user.updateTokenTargets==='function')await user.updateTokenTargets([...wanted]);
+  else for(const token of placeables){
+    if(typeof token.setTarget==='function')await token.setTarget(wanted.has((token.document??token).id),{user,releaseOthers:false});
   }
   return true;
 }

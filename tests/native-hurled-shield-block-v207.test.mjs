@@ -3,14 +3,17 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {nativeSupportRule,inspectSupportRequest,executeNativeSupportTransaction} from '../scripts/native-power-support.mjs';
 import {nativeGuardReactionRule} from '../scripts/native-power-reactive-guards.mjs';
+import {shieldUnavailable} from '../scripts/secret-wars-rules.mjs';
 import {sourceShieldLevel,pendingHurledShield,inspectHurledShieldBlock,
   hurledShieldDamageForEntry,consumeHurledShield,isHurledShieldExpired} from '../scripts/native-power-hurled-shield.mjs';
-const powers=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url),'utf8')).items;
+const powers=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items;
 const official=powers.find(p=>p.name==='Hurled Shield Block'&&p.system.powerSet==='Shield Bearer');
 assert.ok(official);
 function setup({shield=2, focus=30,otherDR=0}={}){
   const caster={id:'caster',uuid:'Actor.caster',name:'Zima',effects:[],
     system:{attributes:{rank:{value:3}},focus:{value:focus,max:40}},items:{contents:[]},
+    async createEmbeddedDocuments(type,data){assert.equal(type,'ActiveEffect');const docs=data.map((d,i)=>({...d,id:'throw'+i,parent:this}));this.effects.push(...docs);return docs;},
+    async deleteEmbeddedDocuments(type,ids){assert.equal(type,'ActiveEffect');this.effects=this.effects.filter(e=>!ids.includes(e.id));},
     async update(p){this.system.focus.value=p['system.focus.value'];}};
   const shieldItem={id:'shield',uuid:'Actor.caster.Item.shield',type:'power',name:`Shield ${shield}`,system:{powerSet:'Shield Bearer'}};
   const power={...official,actor:caster,id:'shield-block'};
@@ -69,6 +72,8 @@ test('v207 as GM and player path, one reaction and 5 Focus create one real token
     assert.match(e.events[0].content,/Thermal Prime/);
     assert.equal(shield(e).targetTokenId,'ally-token');
     assert.equal(shield(e).sourceCombatantId,'ct');
+    assert.equal(shieldUnavailable(e.caster),true);
+    assert.match(e.events[0].content,/início do próximo turno/);
   }finally{e.restore();}
 });
 test('v207 after card was rolled, RD is applied at damage confirmation and never stacks with own RD',async()=>{
@@ -85,6 +90,7 @@ test('v207 after card was rolled, RD is applied at damage confirmation and never
     assert.equal(calc(e,attack({DR:0}),{tokenId:'another-linked-token'}),null,'other token not protected');
     await consumeHurledShield(e.target,shield(e));
     assert.equal(shield(e),null,'one use is consumed after resolving target damage');
+    assert.equal(shieldUnavailable(e.caster),true,'consuming allied protection must not return the shield early');
     assert.equal(calc(e,attack()),null,'next attack has no shield RD');
     assert.equal(e.caster.system.focus.value,25);
   }finally{e.restore();}
@@ -103,10 +109,10 @@ test('v207 only one pending marker; cancel/missing target and invalid range cons
   const e=setup();try{
     await executeNativeSupportTransaction(e.params);
     const again=inspectSupportRequest(e.params);
-    assert.equal(again.ok,false);assert.match(again.reason,/já possui/);
-    await assert.rejects(executeNativeSupportTransaction(e.params),/já possui/);
+    assert.equal(again.ok,false);assert.match(again.reason,/sem o escudo/);
+    await assert.rejects(executeNativeSupportTransaction(e.params),/sem o escudo/);
     assert.equal(e.tracker.takes,1);
-    e.ally.x=20000;
+    e.caster.effects=e.caster.effects.filter(x=>!x.statuses?.includes('mmrpg.shield-thrown'));e.ally.x=20000;
     assert.match(inspectSupportRequest({...e.params,targetTokens:[e.ally]}).reason,/fora do alcance/);
     assert.equal(e.caster.system.focus.value,25);
   }finally{e.restore();}
@@ -131,6 +137,7 @@ test('v207 no reaction, chat failure and target-write failure refund exactly wha
       assert.equal(e.caster.system.focus.value,30,failure);
       assert.equal(e.target.effects.length,0,failure);
       assert.equal(e.tracker.used,0,failure==='reaction'? 'no spend':'refunded');
+      assert.equal(shieldUnavailable(e.caster),false,failure);
       assert.equal(e.tracker.refunds,failure==='reaction'?0:1);
     }finally{e.restore();}
   }
@@ -150,5 +157,18 @@ test('v207 damage confirmation stays GM-only and consumes shield after applicati
   assert.match(s,/if\(oneShield\?\.guard\)await consumeHurledShield\(actor,oneShield.guard\)/);
   assert.ok(s.indexOf('await applyDelta({actor,category:entry.category,delta,heal})')<s.indexOf('await consumeHurledShield(actor,oneShield.guard)'));
   const primary=readFileSync(new URL('../multiverse-d616.mjs',import.meta.url),'utf8');
-  assert.ok(primary.indexOf('if(nativeGuardReactionRule(this))')<primary.indexOf('if(nativeSupportRule(this))'));
+  assert.ok(primary.indexOf('if(nativeGuardReactionRule(this)&&!isLot14Counter(this))')<primary.indexOf('if(nativeSupportRule(this))'));
+});
+
+test('L42 Disrupt Person keeps the reaction marker/consumption but does not reinstate Health DR',async()=>{
+  const e=setup({shield:3,otherDR:4});try{
+    await executeNativeSupportTransaction(e.params);
+    const original=attack({DR:0,damage:28});
+    const bypass={...original,disruptPersonHealthBypass:true};
+    const r=calc(e,bypass);
+    assert.equal(r.damage,28);assert.equal(r.mitigated,0);assert.ok(r.guard);
+    assert.equal(calc(e,original).damage,8,'ordinary attacks still use the existing shield and team RD');
+    await consumeHurledShield(e.target,r.guard);
+    assert.equal(shield(e),null);assert.equal(shieldUnavailable(e.caster),true);
+  }finally{e.restore();}
 });

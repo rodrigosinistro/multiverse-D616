@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const packFile = new URL('../packs/mmc-powers-v0186/000002.log', import.meta.url);
-const catalogFile = new URL('../apps/charactermancer/data/powers.json', import.meta.url);
+const catalogFile = new URL('./fixtures/catalog-v302/powers.json', import.meta.url);
 
 const crcTable = Array.from({ length: 256 }, (_, start) => {
   let crc = start;

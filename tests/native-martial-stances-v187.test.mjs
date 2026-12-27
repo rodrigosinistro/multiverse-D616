@@ -9,7 +9,7 @@ import {resolveConditionEdges} from '../scripts/condition-edge.mjs';
 import {REGISTERED_AUTOMATIONS} from '../scripts/native-power-registry-data.mjs';
 import {calculateD616Damage} from '../scripts/damage-calculation.js';
 const SYS='multiverse-d616';
-const catalog=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url))).items;
+const catalog=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url))).items;
 const power=(name,set='Martial Arts')=>{
  const item=catalog.find(row=>row.name===name&&row.system.powerSet===set);
  assert.ok(item,`${name}/${set}`);

@@ -33,8 +33,8 @@ export function remainingSpaces(available, used, proposed = 0) {
   return Math.max(0, (Number(available) || 0) - (Number(used) || 0) - (Number(proposed) || 0));
 }
 
-export function distanceStatus({actor, action, used = 0, proposal = 0}) {
-  const {mode, maximum} = actorMovementForAction(actor, action);
+export function distanceStatus({actor, action, token=null, used = 0, proposal = 0}) {
+  const {mode, maximum} = actorMovementForAction(actor, action, token);
   const left = remainingSpaces(maximum, used, proposal);
   return {mode, maximum, used, proposal, remaining:left, exceeds: used + proposal > maximum + 1e-6};
 }

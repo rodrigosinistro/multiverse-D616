@@ -8,6 +8,11 @@ const active=e=>!e?.disabled&&e?.duration?.expired!==true;
 export function isNativeBlur(item){
   return item?.type==='power'&&item.name==='Blur'&&item.system?.powerSet==='Super-Speed';
 }
+export function isBlinkBarrage(item){return item?.type==='power'&&item.name==='Blink Barrage'&&item.system?.powerSet==='Teleportation';}
+export function blinkBarrageExpiration(combat,actor){
+ if(!blurExpiration(combat,actor))return null;
+ return {combatId:combat.id,expiresRound:Number(combat.round)+1,expiresTurn:Number(combat.turn)};
+}
 export function blurExpiration(combat,actor){
   if(!combat?.started||!actor)return null;
   const turns=list(combat.turns);
@@ -22,26 +27,29 @@ export function blurExpired(flag,combat){
     (Number(combat.round)===Number(flag.expiresRound)&&Number(combat.turn)>=Number(flag.expiresTurn));
 }
 export function checkNativeBlurUse(actor,item,combat=globalThis.game?.combat){
-  if(!isNativeBlur(item))return {ok:true};
-  return blurExpiration(combat,actor)?{ok:true}:{ok:false,reason:'Blur requer combate ativo com o personagem na iniciativa para controlar a duração de 1 rodada.'};
+  if(!isNativeBlur(item)&&!isBlinkBarrage(item))return {ok:true};
+  return blurExpiration(combat,actor)?{ok:true}:{ok:false,reason:`${item.name} requer combate ativo com o personagem na iniciativa para controlar a duração de 1 rodada.`};
 }
 export async function applyNativeBlur(actor,item,spent,{combat=globalThis.game?.combat}={}){
-  if(!isNativeBlur(item))return null;
+  if(!isNativeBlur(item)&&!isBlinkBarrage(item))return null;
   if(Number(spent)!==5)throw new Error('Blur exige 5 Focus.');
-  const expire=blurExpiration(combat,actor);
+  const expire=isBlinkBarrage(item)?blinkBarrageExpiration(combat,actor):blurExpiration(combat,actor);
   if(!expire||!actor?.createEmbeddedDocuments)throw new Error('Blur: combate ou personagem inválido.');
-  const old=list(actor.effects).filter(e=>e.flags?.[NS]?.nativeBlur?.version===1).map(e=>e.id).filter(Boolean);
+  const existing=list(actor.effects).filter(e=>e.flags?.[NS]?.nativeBlur?.version===1);
+  if(existing.some(e=>active(e)&&!blurExpired(e.flags[NS].nativeBlur,combat)&& (Number(e.flags[NS].nativeBlur.expiresRound)>expire.expiresRound||(Number(e.flags[NS].nativeBlur.expiresRound)===expire.expiresRound&&Number(e.flags[NS].nativeBlur.expiresTurn)>=expire.expiresTurn))))return {kind:'native-blur',...expire,powerName:item.name};
+  const old=existing.map(e=>e.id).filter(Boolean);
   // Only the named Blur effect is replaced; Concentration and other buffs remain.
   if(old.length)await actor.deleteEmbeddedDocuments('ActiveEffect',old);
-  await actor.createEmbeddedDocuments('ActiveEffect',[{name:'Blur — defesa veloz',img:item.img,
-    disabled:false,transfer:false,changes:[],flags:{[NS]:{nativeBlur:{version:1,...expire}}}}]);
-  return {kind:'native-blur',...expire};
+  await actor.createEmbeddedDocuments('ActiveEffect',[{name:`${item.name} — defesa veloz`,img:item.img,
+    disabled:false,transfer:false,changes:[],flags:{[NS]:{nativeBlur:{version:1,...expire,powerName:item.name}}}}]);
+  return {kind:'native-blur',...expire,powerName:item.name};
 }
 export function blurTargetModifier(actor,{attack=false,targeted=false,combat=globalThis.game?.combat}={}){
   if(!attack||!targeted||!combat?.started)return null;
-  if(!list(actor?.effects).some(e=>active(e)&&e.flags?.[NS]?.nativeBlur?.version===1&&
-    !blurExpired(e.flags[NS].nativeBlur,combat)))return null;
-  return {source:'Alvo: Blur',reason:'1 Trouble em ataques contra Blur durante uma rodada',sign:-1};
+  const effect=list(actor?.effects).find(e=>active(e)&&e.flags?.[NS]?.nativeBlur?.version===1&&!blurExpired(e.flags[NS].nativeBlur,combat));
+  if(!effect)return null;
+  const name=effect.flags[NS].nativeBlur.powerName??'Blur';
+  return {source:`Alvo: ${name}`,reason:`1 Trouble em ataques contra ${name} durante uma rodada`,sign:-1};
 }
 export function registerNativeBlurHooks(){
   const primary=()=>globalThis.game?.user?.isGM&&
@@ -55,7 +63,8 @@ export function registerNativeBlurHooks(){
       if(ids.length)void actor.deleteEmbeddedDocuments('ActiveEffect',ids).catch(error=>console.warn('[D616] Blur:',error));
     }
   };
-  Hooks.on('updateCombat',(combat,change)=>{
+  Hooks.on('updateCombat',(combat,change,options)=>{
+    if(options?.m616BubbleTransition)return;
     if(primary()&&(Object.hasOwn(change??{},'round')||Object.hasOwn(change??{},'turn')))clear(combat);
   });
   Hooks.on('deleteCombat',combat=>{if(primary())clear(null);});

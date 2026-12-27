@@ -497,7 +497,8 @@ export function registerNativeSupportRequestHooks(){
  * primary GM removes the effects; disabled/expired effects never grant Edge.
  */
 export function registerNativeSupportExpiryHooks(){
-  Hooks.on('updateCombat',(combat,changed)=>{
+  Hooks.on('updateCombat',(combat,changed,options)=>{
+    if(options?.m616BubbleTransition)return;
     if(!activeGM()||!combat?.started||(!Object.hasOwn(changed??{},'turn')&&!Object.hasOwn(changed??{},'round')))return;
     const current=combat.combatant?.actor?.uuid;
     if(!current)return;

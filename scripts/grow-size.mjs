@@ -30,7 +30,7 @@ function effectChanges(effect) { return effect?.system?.changes ?? effect?.chang
 export function isGrowthEffect(effect) { return effect?.flags?.[SYSTEM_ID]?.[FLAG] === true; }
 /** Growth and shrinking are mutually exclusive: only one temporary Resize choice can be active. */
 export function isResizeChoiceEffect(effect) {
-  return isGrowthEffect(effect) || effect?.flags?.[SYSTEM_ID]?.shrinkChoice === true || effect?.flags?.[SYSTEM_ID]?.resizeOtherChoice === true;
+  return isGrowthEffect(effect) || effect?.flags?.[SYSTEM_ID]?.shrinkChoice === true || effect?.flags?.[SYSTEM_ID]?.resizeOtherChoice === true || effect?.flags?.[SYSTEM_ID]?.nativeLot40Shape?.version === 1;
 }
 function isNaturalSizeEffect(effect) {
   if (isResizeChoiceEffect(effect)) return false;

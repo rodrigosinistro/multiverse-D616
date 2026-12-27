@@ -1,0 +1,173 @@
+{
+  "base": "0.2.251",
+  "release": "0.2.252",
+  "total": 398,
+  "classification": {
+    "Narrativa": 65,
+    "Completa": 33,
+    "Assistida": 154,
+    "Parcial": 146
+  },
+  "bySet": {
+    "Animal Control": {
+      "Narrativa": 4
+    },
+    "Basic": {
+      "Completa": 28,
+      "Assistida": 11,
+      "Narrativa": 2,
+      "Parcial": 7
+    },
+    "Elemental Control": {
+      "Assistida": 17,
+      "Parcial": 1
+    },
+    "Healing": {
+      "Parcial": 3,
+      "Assistida": 4
+    },
+    "Illusion": {
+      "Narrativa": 3,
+      "Assistida": 10,
+      "Parcial": 1
+    },
+    "Luck": {
+      "Parcial": 7,
+      "Assistida": 2
+    },
+    "Magic": {
+      "Assistida": 17,
+      "Parcial": 8,
+      "Narrativa": 3
+    },
+    "Martial Arts": {
+      "Assistida": 4,
+      "Completa": 3,
+      "Parcial": 13
+    },
+    "Melee Weapons": {
+      "Assistida": 2,
+      "Parcial": 7
+    },
+    "Narrative": {
+      "Parcial": 1,
+      "Narrativa": 2
+    },
+    "Omniversal Travel": {
+      "Narrativa": 16,
+      "Assistida": 2,
+      "Parcial": 2
+    },
+    "Phasing": {
+      "Assistida": 3,
+      "Parcial": 6
+    },
+    "Plasticity": {
+      "Assistida": 6,
+      "Parcial": 6,
+      "Narrativa": 1
+    },
+    "Power Control": {
+      "Assistida": 5,
+      "Parcial": 8
+    },
+    "Ranged Weapons": {
+      "Parcial": 11,
+      "Assistida": 4
+    },
+    "Resize": {
+      "Assistida": 10,
+      "Parcial": 2,
+      "Narrativa": 2
+    },
+    "Shield Bearer": {
+      "Assistida": 8,
+      "Completa": 1,
+      "Parcial": 5
+    },
+    "Sixth Sense": {
+      "Narrativa": 12,
+      "Assistida": 1
+    },
+    "Spider-Powers": {
+      "Assistida": 15,
+      "Parcial": 5
+    },
+    "Super-Speed": {
+      "Completa": 1,
+      "Parcial": 2,
+      "Assistida": 7
+    },
+    "Super-Strength": {
+      "Parcial": 6,
+      "Assistida": 5
+    },
+    "Tactics": {
+      "Assistida": 1,
+      "Parcial": 10
+    },
+    "Telekinesis": {
+      "Assistida": 10,
+      "Parcial": 4
+    },
+    "Telepathy": {
+      "Narrativa": 11,
+      "Assistida": 3,
+      "Parcial": 17
+    },
+    "Teleportation": {
+      "Assistida": 6,
+      "Parcial": 8
+    },
+    "Translation": {
+      "Narrativa": 7,
+      "Parcial": 1
+    },
+    "Weather Control": {
+      "Assistida": 1,
+      "Parcial": 5,
+      "Narrativa": 2
+    }
+  },
+  "registry": {
+    "reference-existing": 97,
+    "native-active": 14,
+    "requires-configuration": 2,
+    "native-partial": 49
+  },
+  "runtime": {
+    "totals": {
+      "records": 398,
+      "powerSets": 27,
+      "attacks": 74,
+      "nonDamagingChecks": 55,
+      "otherRolls": 15,
+      "noRoll": 254
+    },
+    "findings": [
+      {
+        "severity": "review",
+        "code": "description",
+        "power": "Iconic Weapon",
+        "powerSet": "Basic",
+        "detail": "Missing short description"
+      },
+      {
+        "severity": "review",
+        "code": "duration",
+        "power": "Environmental Protection",
+        "powerSet": "Basic",
+        "detail": "Permanent action label and Instant duration need manual confirmation"
+      }
+    ]
+  },
+  "divergentRecords": 4,
+  "reviewBasis": {
+    "Revisão direcionada": 257,
+    "Registro nativo + revisão estática": 47,
+    "Registro nativo": 39,
+    "Mapeamento executável": 40,
+    "Triagem conservadora": 14,
+    "Metadados executáveis": 1
+  }
+}

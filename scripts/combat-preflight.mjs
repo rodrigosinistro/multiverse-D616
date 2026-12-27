@@ -1,3 +1,5 @@
+import {requestRangeApproval,rangeSnapshot,registerRangeApprovalHooks} from './combat-preflight-approval.mjs';
+import {weatherRange,weatherSources} from './lot29-weather-rules.mjs';
 import {dampenFactor,halveKnownRange} from './power-control-rules.mjs';
 /**
  * Multiverse-D616 v0.2.24 — conservative, non-blocking pre-attack validation.
@@ -143,7 +145,9 @@ export function evaluateAttackTargets({item,actor,source,targets,scene,grid,poly
     const dist=range.type==='reach'
       ?tokenGapInSpaces(source,doc,grid?.size??scene?.grid?.size)
       :centerDistanceInSpaces(source,doc,scene,grid);
-    const limit=range.type==='reach'?(Number.isFinite(reach)&&reach>=0?reach:null):range.spaces;
+    const base=range.type==='reach'?(Number.isFinite(reach)&&reach>=0?reach:null):range.spaces;
+    const factor=weatherRange(scene,source,doc);
+    const limit=Number.isFinite(base)?base*factor:base;
     const outOfRange=Number.isFinite(dist)&&Number.isFinite(limit)&&dist>limit+1e-6;
     // Only test a sight wall for ranged attacks. Melee/touch through a wall is
     // a Narrator judgement, rather than claiming the wall is always opaque.
@@ -151,7 +155,7 @@ export function evaluateAttackTargets({item,actor,source,targets,scene,grid,poly
     const ranged=kind==='ranged'||(kind!=='close'&&range.type!=='reach'&&Boolean(item?.system?.attackTarget));
     const sight=ranged?sightCollision({source,target:doc,scene,polygonClass}):'not-checked';
     const warning=[];
-    if(outOfRange)warning.push(`fora do alcance (${dec(dist)} de ${dec(limit)} espaços)`);
+    if(outOfRange)warning.push(`fora do alcance (${dec(dist)} de ${dec(limit)} espaços)${factor<1?' — Control Weather':''}`);
     if(item?.type==='power'&&item?.name==='Sniping'&&item?.system?.powerSet==='Ranged Weapons'&&Number.isFinite(dist)&&dist<20-1e-6)
       warning.push(`Sniping exige alvo a pelo menos 20 espaços (${dec(dist)} espaços)`);
     if(sight==='blocked')warning.push('possível bloqueio de linha de visão');
@@ -190,8 +194,8 @@ export async function askCombatPreflight(title,content){
 }
 
 /** Warn only on concrete violations. Continue is GM/player override, never an auto block. */
-export async function confirmAttackPreflight(item,rollInfo){
-  if(combatIntelligenceDisabled()&&dampenFactor(item)===1)return {ok:true,results:[],overridden:[]};
+export async function confirmAttackPreflight(item,rollInfo,{requestApproval=requestRangeApproval}={}){
+  if(combatIntelligenceDisabled()&&dampenFactor(item)===1&&!weatherSources(globalThis.canvas?.scene).length)return {ok:true,results:[],overridden:[]};
   if(!usableCanvas()||!item?.actor)return {ok:true,results:[],overridden:[]};
   if(item.type!=='weapon'&&!(rollInfo?.attackTarget||rollInfo?.attack))return {ok:true,results:[],overridden:[]};
   const scene=canvas.scene;
@@ -206,8 +210,15 @@ export async function confirmAttackPreflight(item,rollInfo){
   const polygonClass=globalThis.foundry?.canvas?.geometry?.PointSourcePolygon??null;
   for(let attempt=0;attempt<4;attempt++){
     const results=evaluateAttackTargets({item,actor:item.actor,source:from,targets:selectedTokens(scene),scene,grid:canvas.grid,polygonClass});
-    const flagged=summarizePreflight(results);
+    const flagged=summarizePreflight(results).map(r=>({...r,warning:combatIntelligenceDisabled()&&dampenFactor(item)===1?r.warning.filter(w=>w.includes('Control Weather')):r.warning})).filter(r=>r.warning.length);
     if(!flagged.length)return {ok:true,results,overridden:[]};
+    // Real non-GM clients cannot override a concrete range violation themselves.
+    if(game.user?.isGM===false&&flagged.some(r=>r.warning.some(w=>w.startsWith('fora do alcance')))){
+      const targets=selectedTokens(scene),snapshot=rangeSnapshot(scene,from,targets,item);
+      const approved=await requestApproval({item,scene,source:from,targets});
+      const unchanged=canvas.scene?.id===scene.id&&rangeSnapshot(scene,from,selectedTokens(scene),item)===snapshot;
+      return {ok:approved&&unchanged,results:[],overridden:[],gmApproved:approved&&unchanged};
+    }
     const rows=flagged.map(r=>`<li><strong>${htmlEscape(r.name)}</strong>: ${r.warning.map(htmlEscape).join('; ')}</li>`).join('');
     const decision=await askCombatPreflight(`${item.name} — Verificação de combate`,
       `<div class="m616-combat-preflight"><p>O sistema identificou situações que precisam de atenção:</p><ul>${rows}</ul><p>A análise é um aviso: o Mestre pode autorizar o ataque mesmo assim. Nenhum Focus foi gasto.</p></div>`);
@@ -221,3 +232,5 @@ export async function confirmAttackPreflight(item,rollInfo){
   globalThis.ui?.notifications?.warn?.('Revise os alvos e tente novamente.');
   return {ok:false,results:[],overridden:[]};
 }
+
+export function registerCombatRangeApproval(hooks=globalThis.Hooks){registerRangeApprovalHooks(evaluateAttackTargets,hooks);}

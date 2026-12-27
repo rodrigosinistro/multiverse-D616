@@ -1539,3 +1539,13 @@ body:has(#mmrpg-native-action-hud.is-persistent:not(.is-collapsed)) #players {
 #mmrpg-native-action-hud.is-persistent .mmrpg-native-action-hud__hud4-chip img {
   width: 23px; height: 23px;
 }
+
+/* Karma utility alongside Equipe in both HUD layouts. */
+#mmrpg-native-action-hud .mmrpg-native-action-hud__karma {
+ order:-1; flex:0 0 auto; min-height:27px; margin:0; padding:3px 7px;
+ border:1px solid #70b9f6; border-radius:6px; background:#174d82; color:#e5f3ff;
+ font-size:11px; font-weight:700; line-height:1; white-space:nowrap; cursor:pointer;
+}
+#mmrpg-native-action-hud .mmrpg-native-action-hud__karma:hover,
+#mmrpg-native-action-hud .mmrpg-native-action-hud__karma:focus-visible {background:#2469a9;color:white;outline:1px solid #9bd3ff;}
+#mmrpg-native-action-hud.is-persistent .mmrpg-native-action-hud__karma {font-size:10px;padding:3px 6px;}

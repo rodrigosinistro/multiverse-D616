@@ -67,5 +67,5 @@ test('Offensive 3: actual-die force and Fantastic label wired into items and HUD
  assert.match(main,/Total efetivo: \$\{total\+\(teamFantastic\.delta\?\?0\)\}/);
  assert.match(styles,/m616-team-offensive3-note/);
  const config=JSON.parse(readFileSync(new URL('../system.json',import.meta.url),'utf8'));
- assert.equal(config.version,'0.2.237');
+ assert.equal(config.version,'0.3.0');
 });

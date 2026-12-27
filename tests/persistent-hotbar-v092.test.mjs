@@ -73,5 +73,15 @@ test('v0.2.92: layout keeps classic HUD CSS untouched and uses native action han
  assert.match(js,/await item\.roll\(\)/);
  assert.match(js,/await activateAttachedPower\(carrier,actionButton\.dataset\.powerId,actor\)/);
  assert.match(js,/const persistent = persistentMode\(\)/);
- assert.equal(manifest.version,'0.2.237');
+ assert.equal(manifest.version,'0.3.0');
+});
+
+test('v283: temporary link resistance is first among power shortcuts and keeps its tooltip, none discarded',()=>{
+ const a=element('mmrpg-native-action-hud__action power','AAA'),m=element('mmrpg-native-action-hud__action power','Resistir: Telepathic Link'),z=element('mmrpg-native-action-hud__action power','ZZZ');
+ m.dataset.linkResistance='true';m.dataset.mmhtTitle='Resistir: Telepathic Link';m.title='Logic TN 15 — Ação Padrão';
+ const ordered=[];
+ const body={dataset:{},style:{setProperty(){}},querySelectorAll:s=>s==='.mmrpg-native-action-hud__action'?[a,z,m]:[],appendChild:b=>ordered.push(b)};
+ const previous=document.createElement;document.createElement=()=>element('');
+ try{new NativeActionHud().decoratePersistentHotbar(body)}finally{document.createElement=previous;}
+ assert.deepEqual(ordered,[m,a,z]);assert.equal(m.title,'Logic TN 15 — Ação Padrão');assert.equal(body.dataset.shortcuts,'3');
 });

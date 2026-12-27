@@ -11,7 +11,7 @@ const {
  isIllumination,isAreaLot6,areaMaxRadiusSpaces,
  validateEnvironmentalSelection,environmentalRegionData,applyEnvironmentalRequest
 }=await import('../scripts/native-priority-lot6.mjs');
-const items=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url))).items;
+const items=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url))).items;
 const power=(name,set)=>{const p=items.find(p=>p.name===name&&p.system.powerSet===set);return {...p,id:p._id};};
 const extend=power('Extend Invisibility','Illusion'),illumination=power('Illumination','Illusion');
 const flight=power('Group Flight','Basic');

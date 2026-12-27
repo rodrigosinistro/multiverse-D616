@@ -7,7 +7,7 @@ import {executeNativeSupportTransaction,nativeSupportRule} from '../scripts/nati
 const NS='multiverse-d616';
 const id='c2t2WUvH8Bx4Qnzi';
 let seq=0;
-const data=(n='Jinx You')=>JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url),'utf8')).items.find(x=>x.name===n&&x.system.powerSet==='Luck');
+const data=(n='Jinx You')=>JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items.find(x=>x.name===n&&x.system.powerSet==='Luck');
 const user={id:'player',isGM:false},gm={id:'gm',isGM:true};
 function fixture(total=10,{fantastic=false}={}){
  const scene={id:'scene-198',grid:{size:100}};

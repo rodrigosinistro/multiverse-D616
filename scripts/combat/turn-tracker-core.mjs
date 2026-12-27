@@ -1,3 +1,6 @@
+import {weatherForActor,weatherReaction} from '../lot29-weather-rules.mjs';
+import {phaseWalkActive} from '../lot24-state.mjs';
+import {dampenFactor} from '../power-control-rules.mjs';
 export const TURN_TRACKER_RESOURCES = Object.freeze([
   "action",
   "reaction",
@@ -44,6 +47,7 @@ export function classifyItemAction(item) {
     return { kind: "none", resources: [], source: "" };
   }
 
+  if(weatherReaction(item))return {kind:"choice",resources:["action","reaction"],source:"Control Weather 3"};
   const source = normalizeActionText(
     item?.system?.action?.value ?? item?.system?.action ?? ""
   );
@@ -101,9 +105,9 @@ export function teleportPowerGrant(item) {
   const rank = actorRankForMovement(item?.actor);
   if (!rank) return null;
   if (/^teleport(?:e)?\s*[12]$/.test(lower) || /^teleport blind$/.test(lower))
-    return {powerName:name, maximum:10*rank};
-  if (lower === 'blink' || lower === 'piscar')
-    return {powerName:name, maximum:rank};
+    return {powerName:name, maximum:10*rank*dampenFactor(item)};
+  if (lower === 'blink' || lower === 'piscar' || (lower==='blink barrage'&&item.system?.powerSet==='Teleportation'))
+    return {powerName:name, maximum:rank*dampenFactor(item)};
   return null;
 }
 
@@ -134,7 +138,7 @@ export const MOVEMENT_ACTION_TO_D616 = Object.freeze({
   swim: 'swim', swimming: 'swim', natacao: 'swim',
   climb: 'climb', climbing: 'climb', escalada: 'climb',
   jump: 'jump', jumping: 'jump', salto: 'jump',
-  burrow: 'run', burrowing: 'run', excavation: 'run',
+  burrow: 'burrow', burrowing: 'burrow', excavation: 'burrow',
   crawl: 'run', crawling: 'run', rastejar: 'run',
   glide: 'glide', gliding: 'glide',
   swing: 'swingline', swinging: 'swingline', swingline: 'swingline',
@@ -147,8 +151,13 @@ export function movementModeForAction(action) {
   return MOVEMENT_ACTION_TO_D616[normalized] || 'run';
 }
 
-export function actorMovementForAction(actor, action) {
+export function actorMovementForAction(actor, action,token=null) {
+  const base=baseMovementForAction(actor,action),weather=weatherForActor(actor,token);
+  return {...base,maximum:base.mode==='flight'&&!weather.flight?0:base.maximum*weather.speed};
+}
+function baseMovementForAction(actor, action) {
   const mode = movementModeForAction(action);
+  if(mode!=='teleport'&&phaseWalkActive(actor))return {mode,maximum:actorMovementMaximum(actor)};
   // Teleport is a separate power, not spendable movement.
   if (mode === 'teleport') return { mode, maximum: 0 };
   // Authoritative combat movement check even before a sheet re-render:
@@ -170,7 +179,7 @@ export function combatantMovementInfo(combatant) {
   const actor = combatant?.actor ?? token?.actor ?? null;
   // null (Foundry automatic) is equivalent to its default mode, i.e. walking.
   const action = token?.movementAction ?? 'walk';
-  return actorMovementForAction(actor, action);
+  return actorMovementForAction(actor, action,token);
 }
 
 export function combatantMovementMaximum(combatant) {

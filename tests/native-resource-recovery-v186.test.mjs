@@ -7,7 +7,7 @@ import {REGISTERED_AUTOMATIONS} from '../scripts/native-power-registry-data.mjs'
 import {resolveNativePowerAutomation,checkNativePowerUse,commitNativePowerAfterFocus,planNativePowerDispatch} from '../scripts/native-power-automations.mjs';
 import {classifyItemAction} from '../scripts/combat/turn-tracker-core.mjs';
 
-const source=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url))).items;
+const source=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url))).items;
 const p=(name,set)=>{
  const item=source.find(i=>i.name===name&&i.system?.powerSet===set);
  assert.ok(item,`${name}/${set}`);
@@ -126,7 +126,7 @@ test('v186: Reinforced Skeleton and Speed Run references reuse established engin
  const pre=main.indexOf('checkNativePowerUse(this.actor,this)');
  const paid=main.indexOf('mmCommitFocusForPowerUse(this.actor, preFocus)');
  const applied=main.indexOf('commitNativePowerAfterFocus(this.actor,this,');
- const tracked=main.lastIndexOf('turnTracker?.trackItemUse?.(this)');
+ const tracked=main.lastIndexOf('turnTracker?.trackItemUse?.(this,isTelespot(this)?lot13Context.resource:null)');
  assert.ok(pre>0&&pre<paid&&paid<applied&&applied<tracked);
  assert.match(main,/nativeEffect\?\.kind==='native-recovery'/);
 });

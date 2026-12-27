@@ -5,7 +5,7 @@ import { originalRepeatContext, repeatEligibility, movementStepCheck,
   heldFollowUpEligibility, repeatAreaAttack, useHeldFollowUp,confirmRepeatedAttackDamage,confirmHeldHellfireHealthDamage } from '../scripts/repeat-power-attacks.mjs';
 import { rollSignature } from '../scripts/multi-target-combat.mjs';
 import { getPowerDamageFactor, calculatePowerDamage } from '../scripts/power-fantastic-damage.mjs';
-const powers=JSON.parse(fs.readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url),'utf8')).items;
+const powers=JSON.parse(fs.readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items;
 const power=n=>powers.find(x=>x.name===n);
 const names=['Unstoppable Assault','Unrelenting Smash','Hellfire Chains','Coiling Crush'];
 const SYS='multiverse-d616';

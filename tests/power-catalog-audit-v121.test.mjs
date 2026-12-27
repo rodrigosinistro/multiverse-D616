@@ -4,14 +4,14 @@ import {readFileSync} from 'node:fs';
 import {auditPowerCatalog} from '../scripts/power-catalog-audit.mjs';
 import {resolvePowerRoll} from '../scripts/power-rolls.mjs';
 
-const catalog=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url),'utf8')).items;
+const catalog=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items;
 const names=['Control Emotion','Control Group Emotion','Sense Emotion','Sway Emotion'];
 
-test('auditoria cobre todo o catálogo de 398 poderes e não encontra ataque sem defesa',()=>{
+test('auditoria cobre todo o catálogo de 400 poderes e não encontra ataque sem defesa',()=>{
   const {totals,findings}=auditPowerCatalog(catalog);
-  assert.equal(totals.records,398);
+  assert.equal(totals.records,400);
   assert.ok(totals.powerSets>=20);
-  assert.equal(totals.attacks+totals.nonDamagingChecks+totals.otherRolls+totals.noRoll,398);
+  assert.equal(totals.attacks+totals.nonDamagingChecks+totals.otherRolls+totals.noRoll,400);
   assert.equal(findings.filter(f=>f.severity==='high').length,0,JSON.stringify(findings.filter(f=>f.severity==='high')));
   assert.equal(findings.filter(f=>f.code==='attack-target').length,0);
 });

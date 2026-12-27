@@ -5,7 +5,7 @@ import {resolvePowerRoll, POWER_ROLL_RULES} from '../scripts/power-rolls.mjs';
 import {getPowerDamageFactor, calculatePowerDamage} from '../scripts/power-fantastic-damage.mjs';
 import {auditPowerCatalog} from '../scripts/power-catalog-audit.mjs';
 import {mayCreateBangingHeadsDamage} from '../scripts/power-target-rules.mjs';
-const items=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url),'utf8')).items;
+const items=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items;
 const item=(n,set)=>items.find(i=>i.name===n&&(!set||i.system.powerSet===set));
 
 test('v0.2.123: 8 opposed checks are non-damaging, including situational animal commands',()=>{
@@ -64,9 +64,9 @@ test('v0.2.123: both Banging Heads are damaging and retain their 1x Fantastic ru
 });
 
 test('v0.2.123: resolved classifications clear the 12-candidate review queue, source unchanged',()=>{
- assert.equal(Object.keys(POWER_ROLL_RULES).length,72);
+ assert.equal(Object.keys(POWER_ROLL_RULES).length,74);
  const {totals,findings}=auditPowerCatalog(items);
- assert.equal(totals.records,398);
+ assert.equal(totals.records,400);
  assert.equal(findings.filter(f=>f.code==='attack-kind').length,0);
  assert.equal(findings.filter(f=>f.severity==='high').length,0);
  assert.ok(findings.some(f=>f.power==='Environmental Protection'&&f.code==='duration'));

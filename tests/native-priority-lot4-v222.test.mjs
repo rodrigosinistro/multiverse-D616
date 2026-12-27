@@ -8,7 +8,7 @@ globalThis.Hooks ??= {once(){},on(){}};
 const {isLeechLife,isDispelSpell,leechLifeRecovery,cappedHealthRecovery,confirmLeechLife,
  activeConcentrationPowers,magicalConcentrationPowers,dispelSpellEligibility,dispelFromRoll} = await import('../scripts/native-priority-lot4.mjs');
 const S='multiverse-d616';
-const catalog=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url))).items;
+const catalog=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url))).items;
 function power(name,set){const p=catalog.find(p=>p.name===name&&p.system.powerSet===set);assert.ok(p);return {...p,id:p._id};}
 const leech=power('Leech Life','Magic'),quick=power('Quick Phase','Phasing'),dispel=power('Dispel Spell','Magic');
 const phase=power('Phase Self','Phasing');
@@ -120,5 +120,5 @@ test('v222: wiring is additive; compendiums and README not edited',()=>{
  assert.match(main,/nativeDispelSpell:/);
  assert.match(main,/if\(chatMessage\.getFlag\(M616_SYSTEM_ID,'nativeDispelSpellResolved'\)\|\|chatMessage\.getFlag\(M616_SYSTEM_ID,'nativePowerControlResolved'\)\)/);
  assert.match(mmdr,/confirmLeechLife\(\{damageMessage:message,action,results:receipt\}\)/);
- assert.equal(JSON.parse(readFileSync(new URL('../system.json',import.meta.url))).version,'0.2.237');
+ assert.equal(JSON.parse(readFileSync(new URL('../system.json',import.meta.url))).version,'0.3.0');
 });

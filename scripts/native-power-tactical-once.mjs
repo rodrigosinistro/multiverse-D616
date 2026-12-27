@@ -94,7 +94,8 @@ export function registerTacticalOnceExpiryHooks(){
       catch(error){console.warn('[D616] Expiração tática:',error);}
     }
   };
-  Hooks.on('updateCombat',(combat,changed)=>{
+  Hooks.on('updateCombat',(combat,changed,options)=>{
+    if(options?.m616BubbleTransition)return;
     if(Object.hasOwn(changed??{},'round')||Object.hasOwn(changed??{},'turn'))void clear(combat);
   });
   Hooks.on('deleteCombat',combat=>void clear({...combat,started:false}));

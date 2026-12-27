@@ -1,3 +1,4 @@
+import {powerSuppressed} from '../power-control-rules.mjs';
 /**
  * D616 v0.2.209 — correct allocation of extra Reactions by Power Set.
  *
@@ -18,7 +19,7 @@ const list=c=>Array.from(c?.contents??c?.values?.()??c??[]);
 export function nativeReactionScopes(actor){
   const result=[];
   for(const [powerSet,name] of Object.entries(RULES)){
-    if(list(actor?.items).some(item=>item?.type==='power'&&item.name===name&&item.system?.powerSet===powerSet))
+    if(list(actor?.items).some(item=>item?.type==='power'&&!powerSuppressed(item)&&item.name===name&&item.system?.powerSet===powerSet))
       result.push(powerSet);
   }
   return result;

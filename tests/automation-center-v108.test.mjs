@@ -23,11 +23,11 @@ const source=file=>readFileSync(new URL(file,import.meta.url),'utf8');
 
 test('v108: catalog only exposes engine-backed powers, automatic elemental consequences and recurring conditions',()=>{
   const catalog=automationCatalog();
-  assert.equal(catalog.extraAttacks.length,6);
-  assert.deepEqual(new Set(catalog.extraAttacks.map(e=>e.power)),new Set(['Unstoppable Assault','Unrelenting Smash','Hellfire Chains','Coiling Crush','Rico-Shield','Elemental Ricochet']));
+  assert.equal(catalog.extraAttacks.length,10);
+  assert.deepEqual(new Set(catalog.extraAttacks.map(e=>e.power)),new Set(['Unstoppable Assault','Unrelenting Smash','Hellfire Chains','Coiling Crush','Rico-Shield','Elemental Ricochet','Chain Strikes','Fast Attacks','Weapons Blazing','Slow-Motion Shoot-Dodge']));
   assert.equal(catalog.elementalEffects.length,Object.values(ELEMENTAL_FANTASTIC_RULES).filter(x=>!x.noteOnly).length);
   assert.equal(catalog.elementalEffects.some(e=>e.power==='element:hellfire'),false,'only automated rules can be disabled');
-  assert.equal(catalog.ongoingConditions.length,6);
+  assert.equal(catalog.ongoingConditions.length,7);
   assert.equal(catalog.conditionRecovery[0].power,'mmrpg.bleeding');
   assert.equal(catalog.concentration.length,0,'focus upkeep cannot be independently bypassed');
   assert.equal(catalog.turnActions.length,0,'action/movement accounting remains one coherent unit');
@@ -125,8 +125,8 @@ test('v108: condition recovery and end-turn damage connect individual toggles wi
   assert.match(source('../scripts/ongoing-power-effects.mjs'),/automationEnabled\('ongoingConditions',undefined,'Flames of the Faltine'\)/);
   assert.match(source('../scripts/ongoing-power-effects.mjs'),/automationEnabled\('ongoingConditions',undefined,'Healing Factor'\)/);
   const manifest=JSON.parse(source('../system.json'));
-  assert.equal(manifest.version,'0.2.237');
-  assert.match(source('../CHANGELOG.md'),/^## v0\.2\.237/);
+  assert.equal(manifest.version,'0.3.0');
+  assert.match(source('../CHANGELOG.md'),/^## v0\.3\.0/);
   assert.match(source('../README.md'),/Condições automáticas de Powers em Concentração/);
 });
 

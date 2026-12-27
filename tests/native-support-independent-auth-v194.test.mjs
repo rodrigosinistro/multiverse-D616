@@ -8,7 +8,7 @@ import {resolveSupportGMContext,executeNativeSupportTransaction,registerNativeSu
 // the authenticated request had an ID different from the GM token's actorId.
 // Transport identity is NOT an authority to control a token. The token's
 // effective Actor permission and the registered embedded power are authority.
-const items=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url),'utf8')).items;
+const items=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items;
 let sequence=0;
 const set=(obj,path,value)=>{
   const parts=path.split('.');let p=obj;

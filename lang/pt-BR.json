@@ -50,6 +50,7 @@
     "attrCapWarn": "Você atingiu o limite de atributo para este Rank."
   },
   "MULTIVERSE_D616": {
+    "Movement": {"Burrow": "Escavação"},
     "hit": "ACERTOU",
     "miss": "ERROU",
     "target": "ALVO",

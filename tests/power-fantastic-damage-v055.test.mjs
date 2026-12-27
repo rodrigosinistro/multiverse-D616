@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { HALF_TO_FULL_POWERS, POWER_DAMAGE_FACTORS, getPowerDamageFactor, calculatePowerDamage } from '../scripts/power-fantastic-damage.mjs';
-const catalog=JSON.parse(fs.readFileSync(new URL('../apps/charactermancer/data/powers.json', import.meta.url),'utf8')).items;
+const catalog=JSON.parse(fs.readFileSync(new URL('./fixtures/catalog-v302/powers.json', import.meta.url),'utf8')).items;
 const items=new Map(catalog.map(i=>[i.name,i]));
 const opts={marvelDie:6,damageMultiplier:4,damageReduction:2,ability:3,bonus:0}; // normal 6*2+3=15, raw=27
 
 test('v0.2.55: every override names a real power and avoids free-form guessing',()=>{
- assert.equal(catalog.length,398);
+ assert.equal(catalog.length,400);
  for(const name of Object.keys(POWER_DAMAGE_FACTORS))assert.ok(items.has(name),name);
  assert.equal(getPowerDamageFactor('Poder caseiro',{fantastic:true,enabled:true}),2);
  assert.equal(getPowerDamageFactor('Poder caseiro',{fantastic:false,enabled:true}),1);

@@ -1,10 +1,11 @@
+import {powerSuppressed} from './power-control-rules.mjs';
 /** v0.2.198 — strictly scoped automatic passive Edge/Trouble sources.
  * No resources or ActiveEffects are created here; the passive is live only
  * while its ORIGINAL official power is possessed. All rerolls remain manual.
  * Situational perception, escape and narration checks are never assumed.
  */
 const list=c=>Array.from(c?.contents??c?.values?.()??c??[]);
-const owns=(actor,powerSet,name)=>list(actor?.items).some(i=>i?.type==='power'&&
+const owns=(actor,powerSet,name)=>list(actor?.items).some(i=>i?.type==='power'&&!powerSuppressed(i)&&
   i?.name===name&&i?.system?.powerSet===powerSet);
 const descriptor=(name,reason,sign)=>({source:`Poder: ${name}`,reason,sign});
 const abCode=v=>({melee:'mle',agility:'agl',vigilance:'vig'})[String(v??'').toLowerCase()]??String(v??'').toLowerCase();

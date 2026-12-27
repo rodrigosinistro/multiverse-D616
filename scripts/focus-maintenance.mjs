@@ -169,7 +169,8 @@ export async function endFocusMaintenance(actor, effectId) {
 
 export function registerFocusMaintenanceHooks() {
   Hooks.on('combatStart', combat => { void processFocusMaintenanceTurn(combat); });
-  Hooks.on('updateCombat', (combat, changed) => {
+  Hooks.on('updateCombat', (combat, changed, options) => {
+    if(options?.m616BubbleTransition)return;
     if ('turn' in changed || 'round' in changed || 'started' in changed) {
       void processFocusMaintenanceTurn(combat);
     }

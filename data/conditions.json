@@ -1,6 +1,41 @@
 {
   "conditions": [
     {
+      "id": "mmrpg.elemental-dispersed",
+      "name": "Forma Elemental — Dispersa",
+      "icon": "icons/four-elements.svg",
+      "description": "O corpo elemental perdeu coesão ao atingir Health igual ou inferior a zero. O personagem permanece representado pelo token enquanto recupera Health.",
+      "remove": "Ao recuperar pelo menos 1 Health, a forma se recompõe automaticamente."
+    },
+    {
+      "id": "mmrpg.jinx",
+      "name": "Jinx",
+      "icon": "icons/statuses/jinx.svg",
+      "description": "Maldição que impõe Trouble em todos os testes de ação enquanto o conjurador mantém a concentração.",
+      "remove": "Encerre a concentração de Jinx no conjurador. A perda de ação de um sucesso Fantástico é independente."
+    },
+    {
+      "id": "mmrpg.intangible",
+      "name": "Intangível (Phase Other)",
+      "icon": "icons/phasing.svg",
+      "description": "Intangibilidade enquanto mantiver contato com a cadeia de Phase Other. Dano de disrupção em material sólido é arbitrado pelo Mestre.",
+      "remove": "Romper contato ou encerrar a concentração vinculada."
+    },
+    {
+      "id": "mmrpg.possessed",
+      "name": "Possuído (Possessed)",
+      "icon": "icons/m.svg",
+      "description": "Corpo sob possessão. O Mestre controla a possessão e os testes de fuga conforme o poder.",
+      "remove": "Encerrar a concentração da possessão, escapar ou aplicar Exorcism."
+    },
+    {
+      "id": "mmrpg.time-out-tag",
+      "name": "Time-Out Tag",
+      "icon": "icons/m.svg",
+      "description": "Congelado no tempo: sem turno, ação, reação ou movimento voluntário enquanto durar o poder.",
+      "remove": "Automaticamente ao final das rodadas contratadas ou pelo Mestre no card do poder."
+    },
+    {
       "id": "mmrpg.ablaze",
       "name": "Em Chamas (Ablaze)",
       "icon": "icons/m.svg",
@@ -81,6 +116,18 @@
       "name": "Encantado (Charmed)",
       "icon": "icons/m.svg",
       "description": "Você vê o causador como aliado."
+    },
+    {
+      "id": "mmrpg.telepathic-command",
+      "name": "Comando (Command)",
+      "icon": "icons/m.svg",
+      "description": "Uma ordem executável em uma ação, válida por uma rodada. O Mestre orienta sua resolução."
+    },
+    {
+      "id": "mmrpg.telepathic-orders",
+      "name": "Ordens (Orders)",
+      "icon": "icons/m.svg",
+      "description": "Uma ordem cuja execução cabe em até uma hora. O Mestre encerra quando concluída."
     },
     {
       "id": "mmrpg.dominated",

@@ -9,7 +9,7 @@ import {
   D616DiagnosticCenter,registerDiagnosticCenterMenu,diagnosticReportJSON,diagnosticReportFilename,
 } from '../scripts/diagnostic-center.mjs';
 
-const catalog=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url),'utf8')).items;
+const catalog=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items;
 const testRule={id:'r1',name:'Teste de duração',trigger:'targetHit',powerName:'Fast Attacks',
   enabled:true,hitOutcome:'fantastic',requiresStatus:'',effects:[{
     effectType:'condition',effectStatus:'mmrpg.confused',conditionDurationMode:'turns',conditionDurationCount:2,
@@ -75,7 +75,7 @@ test('v125: full diagnostics report is read only and scans six indexes, characte
   const report=await runSystemDiagnostic({game,loadCatalog:async()=>catalog});
   assert.equal(report.format,'multiverse-d616.diagnostic');
   assert.equal(report.checks.powerComparison.status,'ok');
-  assert.equal(report.checks.powerComparison.expected,398);
+  assert.equal(report.checks.powerComparison.expected,400);
   assert.equal(report.checks.actors.count,1);
   assert.equal(report.checks.automations.rules,1);
   assert.equal(report.summary.errors,0);
@@ -90,7 +90,7 @@ test('v125: missing pack is reported and power comparison is safely skipped',asy
   assert.equal(report.findings.some(f=>f.code==='pack-missing'&&f.severity==='error'),true);
 });
 
-test('v126: a totally empty compendium is one pack-wide error, not 398 power errors',async()=>{
+test('v126: a totally empty compendium is one pack-wide error, not 400 power errors',async()=>{
   const report=await runSystemDiagnostic({game:mockGame({packs:'empty-powers'}),loadCatalog:async()=>catalog});
   assert.equal(report.checks.pack_powers.status,'empty');
   assert.equal(report.checks.powerComparison.status,'skipped');
@@ -106,7 +106,7 @@ test('v126: all six empty packs are reported individually as missing pack data',
   assert.equal(report.summary.errors,6);
 });
 
-test('v125: catalog loader failure is honestly reported, not falsely marked 398/398',async()=>{
+test('v125: catalog loader failure is honestly reported, not falsely marked 400/400',async()=>{
   const report=await runSystemDiagnostic({game:mockGame(),loadCatalog:async()=>{throw Error('offline');}});
   assert.equal(report.checks.catalog.status,'unavailable');
   assert.equal(report.checks.powerComparison.status,'skipped');
@@ -130,7 +130,7 @@ test('v125: release registers menu, stylesheet and includes no write APIs in sca
   const manifest=JSON.parse(readFileSync(new URL('../system.json',import.meta.url),'utf8'));
   const main=readFileSync(new URL('../multiverse-d616.mjs',import.meta.url),'utf8');
   const source=readFileSync(new URL('../scripts/system-diagnostics.mjs',import.meta.url),'utf8');
-  assert.equal(manifest.version,'0.2.237');
+  assert.equal(manifest.version,'0.3.0');
   assert.ok(manifest.styles.includes('styles/diagnostic-center.css'));
   assert.match(main,/registerDiagnosticCenterMenu\(\);/);
   assert.doesNotMatch(source,/\.update\(|\.delete\(|\.createEmbeddedDocuments\(|\.setFlag\(|settings\.set\(/);

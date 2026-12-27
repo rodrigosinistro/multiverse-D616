@@ -1,3 +1,13 @@
+import {hudResourceOnlyChange} from './hud-refresh-scope.mjs';
+import {listNetworkResistanceShortcuts,useNetworkResistanceShortcut,RESIST39} from './native-priority-lot39.mjs';
+import {listMemoryRecoveryShortcuts,useMemoryRecoveryShortcut} from './native-priority-lot37.mjs';
+import {listEmotionResistanceShortcuts,useEmotionResistanceShortcut} from './native-priority-lot36.mjs';
+import {listLinkResistanceShortcuts,useLinkResistanceShortcut,invalidateLinkResistanceHudIndex,linkResistanceDay} from './native-priority-lot35.mjs';
+import {loanOriginal} from './lot32-state.mjs';
+import {possessionForActor,owner as possessionOwner} from './lot30-vehicle-rules.mjs';
+import {openPossessedVehicleCommand} from './native-priority-lot30.mjs';
+import {isPowerSlider} from './power-control-rules.mjs';
+import { openKarmaDialog } from "./karma-hud.mjs";
 import {isEnergyAbsorptionPower,pendingAbsorption,activeAbsorption,absorbedFocusCredit} from './energy-absorption-custom.mjs';
 import { resolveConditionEdges, resolveConditionReroll } from "./condition-edge.mjs";
 import { hudResourceState } from "./combat/hud-resource-state.mjs";
@@ -19,7 +29,7 @@ import { growPowerLevel } from "./grow-size.mjs";
 import { shrinkPowerLevel } from "./shrink-size.mjs";
 import { listPowerEscapes, choosePowerEscape } from "./power-escapes.mjs";
 import { listConditionRecoveryActions, attemptConditionRecovery } from "./condition-actions.mjs";
-import { hasFaltineFlames, extinguishFaltine, hasHealingFactor, nextHealingHealth, healOutsideCombat } from "./ongoing-power-effects.mjs";
+import { hasFaltineFlames, extinguishFaltine, hasHealingFactor, nextHealingHealth, healOutsideCombat, hasRestoringFactor, nextRestoringFocus, restoreOutsideCombat } from "./ongoing-power-effects.mjs";
 import { availableHeldPowers, useHeldFollowUp } from "./repeat-power-attacks.mjs";
 import { getAttachedPowers, attachedPowerUsable, activateAttachedPower } from "./item-attached-powers.mjs";
 
@@ -186,9 +196,9 @@ function updatePowerCellWidth(body) {
 function getActorItems(actor) {
   if (!actor?.items) return [];
   if (typeof actor.items.filter === "function") {
-    return actor.items.filter(() => true);
+    return actor.items.filter(i=>!loanOriginal(i));
   }
-  return Array.from(actor.items);
+  return Array.from(actor.items).filter(i=>!loanOriginal(i));
 }
 
 function normalizeText(value) {
@@ -265,7 +275,7 @@ function isEquippedWeaponForHud(item) {
 /** Only explicitly actionable Permanent powers bypass the standard filter. */
 function isPowerAvailableForHud(item) {
   if (item?.type !== "power") return false;
-  if (!isPermanentPower(item)) return true;
+  if (!isPermanentPower(item)||isPowerSlider(item)) return true;
   return growPowerLevel(item) > 0 || shrinkPowerLevel(item) > 0 ||
     ACTIONABLE_PERMANENT_POWERS.has(canonicalPowerName(item.name));
 }
@@ -373,6 +383,7 @@ async function rollAbility(actor, abilityKey) {
       flavor: `ability: ${label}`,
       title: mode === 'noncom' ? `${label} (Non-Combat)` : label,
       flags:{'multiverse-d616':{conditionEdges,
+        ...(meleeAttack?{nativeLot13BasicAttack:true}:{}),
         ...(meleeAttack && teamAttackSnapshot(actor) ? {teamAttackBenefits:teamAttackSnapshot(actor)} : {})}},
     },
     { messageMode }
@@ -428,10 +439,21 @@ class NativeActionHud {
         this.scheduleRender(this.isSelectedActor(parent?.actor ?? parent));
       });
     }
-    Hooks.on('updateChatMessage', () => this.scheduleRender(false));
+    Hooks.on('updateChatMessage', m => {
+      if(m)invalidateLinkResistanceHudIndex(m);
+      this.scheduleRender(false);
+    });
+    for(const hook of ['createChatMessage','deleteChatMessage']){
+      Hooks.on(hook,m=>{if(m&&(invalidateLinkResistanceHudIndex(m)||m.flags?.[SYSTEM_ID]?.[RESIST39]))this.scheduleRender(false);});
+    }
+    let lastLinkDay=globalThis.game?linkResistanceDay():null;
+    Hooks.on('updateWorldTime',()=>{
+      const current=linkResistanceDay();if(current===lastLinkDay)return;
+      lastLinkDay=current;this.scheduleRender(false);
+    });
     Hooks.on("canvasTearDown", () => this.remove());
-    Hooks.on("updateActor", (actor) => {
-      if (this.isSelectedActor(actor)) this.scheduleRender(true);
+    Hooks.on("updateActor", (actor, changes) => {
+      if (this.isSelectedActor(actor)) this.scheduleRender(!hudResourceOnlyChange(changes));
     });
     Hooks.on("createItem", (item) => this.onItemChange(item));
     Hooks.on("updateItem", (item) => this.onItemChange(item));
@@ -451,7 +473,14 @@ class NativeActionHud {
         }
         this._lastVehicleMemberTokenId=null;
       }
-      if (this.isSelectedToken(token) || crewChanged) this.scheduleRender(true);
+      if (crewChanged) this.scheduleRender(true);
+      else if (this.isSelectedToken(token)) {
+        // Position-only updates still refresh movement/status counters, but
+        // do not force replacement of the shortcut grid on every step.
+        const keys = Object.keys(changes ?? {});
+        const positionOnly = keys.length > 0 && keys.every(key => key === 'x' || key === 'y');
+        this.scheduleRender(!positionOnly);
+      }
     });
     Hooks.on("updateSetting", (changed) => {
       if (String(changed?.key ?? "").startsWith(`${SYSTEM_ID}.nativeActionHud`)) {
@@ -462,7 +491,10 @@ class NativeActionHud {
   }
 
   get selectedToken() {
-    return canvas?.tokens?.controlled?.[0] ?? null;
+    const selected=canvas?.tokens?.controlled?.[0]??null;
+    const avatar=selected?.document?.getFlag?.(SYSTEM_ID,'astralAvatar');
+    // The avatar is a representation, not an extra resource bank or character.
+    return avatar?(canvas?.tokens?.get?.(avatar.sourceId)??selected):selected;
   }
 
   get vehicleHudContext() {
@@ -479,7 +511,17 @@ class NativeActionHud {
         isOwner:Boolean(context.characterActor?.isOwner || game.user?.isGM),
       };
     }
-    return this.selectedToken;
+    if (this.selectedToken) return this.selectedToken;
+    // Persistent player HUD uses the assigned character even with no selection.
+    // Resolve its own combat token (never another player's token or hover target).
+    if (!persistentMode() || game.user?.isGM) return null;
+    const actor=game.user?.character;
+    if (!userCanUseActor(actor)) return null;
+    const tokens=Array.from(canvas?.tokens?.placeables??[]).filter(t=>
+      t.actor?.id===actor.id && (t.isOwner||t.actor?.isOwner) && !t.document?.getFlag?.(SYSTEM_ID,'astralAvatar'));
+    const combat=game.combat;
+    const participants=tokens.filter(t=>Array.from(combat?.combatants?.values?.()??[]).some(c=>c.tokenId===t.id));
+    return participants.find(t=>t.id===combat?.combatant?.tokenId)??participants[0]??tokens[0]??null;
   }
 
   get selectedActor() {
@@ -490,7 +532,7 @@ class NativeActionHud {
       // This allows native Foundry hotbar macros when no token is controlled.
       // Players retain their assigned-character fallback as before.
       if (game.user?.isGM) return this.selectedToken?.actor ?? null;
-      return this.selectedToken?.actor ?? (userCanUseActor(game.user?.character) ? game.user.character : null);
+      return this.selectedToken?.actor ?? (userCanUseActor(game.user?.character) ? (this.hudActionToken?.actor??game.user.character) : null);
     }
     return this.selectedToken?.actor ?? null;
   }
@@ -504,7 +546,7 @@ class NativeActionHud {
   }
 
   isSelectedToken(tokenDocument) {
-    const selected = this.selectedToken?.document;
+    const selected = this.hudActionToken?.document;
     return Boolean(
       tokenDocument && selected &&
       (tokenDocument === selected ||
@@ -535,6 +577,8 @@ class NativeActionHud {
     this.root?.remove?.();
     document.body?.style?.removeProperty?.('--mmrpg-d616-player-offset');
     this.root = null;
+    this._persistentFlow = null;
+    this._persistentSizeCache = null;
     this._lastSignature = "";
   }
 
@@ -638,12 +682,37 @@ class NativeActionHud {
     return root;
   }
 
-  signature(actor, tab, collapsed) {
+  // A single, short-lived snapshot per render. Never retain Foundry documents
+  // or permissions across renders: resistance/escape entries stay current.
+  readShortcutSnapshot(actor) {
+    const items = getActorItems(actor);
+    const hasEnergyPower = items.some(isEnergyAbsorptionPower);
+    const energyPending = hasEnergyPower && !!pendingAbsorption(actor);
+    const energyCredit = hasEnergyPower && !energyPending ? absorbedFocusCredit(actor) : 0;
+    const energyActive = energyCredit > 0;
+    return {
+      items, possession: possessionForActor(actor),
+      escapes: listPowerEscapes(actor), recoveries: listConditionRecoveryActions(actor),
+      linkResistances: listLinkResistanceShortcuts(actor),
+      networkResistances: listNetworkResistanceShortcuts(actor),
+      emotionResistances: listEmotionResistanceShortcuts(actor),
+      memoryRecoveries: listMemoryRecoveryShortcuts(actor),
+      heldPowers: availableHeldPowers(actor),
+      naturalHealing: !game.combat?.started &&
+        nextHealingHealth(actor) > Number(actor.system?.health?.value ?? 0) && hasHealingFactor(actor),
+      restoring: !game.combat?.started &&
+        nextRestoringFocus(actor) > Number(actor.system?.focus?.value ?? 0) && hasRestoringFactor(actor),
+      burning: hasFaltineFlames(actor),
+      energyPending, energyActive, energyCredit,
+    };
+  }
+
+  signature(actor, tab, collapsed, snapshot = this.readShortcutSnapshot(actor), vehicle = this.vehicleHudContext) {
     const abilities = ABILITY_ORDER.map((key) => {
       const ability = actor.system?.abilities?.[key];
       return [key, ability?.label ?? "", ability?.value ?? null, ability?.noncom ?? null];
     });
-    const powers = getActorItems(actor)
+    const powers = snapshot.items
       .filter((item) => item?.type === "power")
       .map((item) => [
         item.id ?? item._id,
@@ -659,17 +728,25 @@ class NativeActionHud {
       collapsed,
       userCanUseActor(actor),
       abilityHudMode(),
-      this.vehicleHudContext ? [this.vehicleHudContext.ship.id,this.vehicleHudContext.member.tokenId,this._vehicleView] : null,
+      vehicle ? [vehicle.ship.id,vehicle.member.tokenId,this._vehicleView] : null,
+      snapshot.possession.map(c=>[c.st.messageId,c.ship.id]),
       abilities,
       powers,
-      getActorItems(actor)
+      snapshot.items
         .filter((item) => item?.type === "weapon")
         .map((item) => [item.id ?? item._id, item.name, item.img, item.system?.equipped === true,
           getAttachedPowers(item).map(p=>[p.id,p.name,p.img,p.data?.name,p.data?.system?.duration])]),
-      getActorItems(actor).filter(item=>item?.type==='item' && getAttachedPowers(item).length)
+      snapshot.items.filter(item=>item?.type==='item' && getAttachedPowers(item).length)
         .map(item=>[item.id??item._id,item.name,getAttachedPowers(item).map(p=>[p.id,p.name,p.img,p.data?.name,p.data?.system?.duration])]),
-      listPowerEscapes(actor).map(e=>e.id),
-      availableHeldPowers(actor),
+      snapshot.escapes.map(e=>[e.id,e.power,e.tn]),
+      snapshot.recoveries,
+      snapshot.linkResistances,
+      snapshot.networkResistances,
+      snapshot.emotionResistances,
+      snapshot.memoryRecoveries,
+      snapshot.heldPowers,
+      snapshot.naturalHealing, snapshot.restoring, snapshot.burning,
+      snapshot.energyPending, snapshot.energyActive, snapshot.energyCredit,
     ]);
   }
 
@@ -709,13 +786,20 @@ class NativeActionHud {
     // The classic HUD still uses the saved tab, unchanged.
     const tab = persistent ? "powers" : (this._activeTab ?? (tabSetting === "powers" ? "powers" : "abilities"));
     const collapsed = Boolean(setting(SETTING_COLLAPSED, false));
-    const signature = this.signature(actor, tab, collapsed);
+    const snapshot = this.readShortcutSnapshot(actor);
+    const signature = this.signature(actor, tab, collapsed, snapshot, currentVehicle);
     if (!force && signature === this._lastSignature && this.root?.isConnected) {
       if (persistent) {
         this.updatePersistentProfile(this.root, actor);
         this.updateHud3Status(this.root, actor);
-        this.applyPersistentSize();
-        this.reflowPersistentHotbar(this.root.querySelector(".mmrpg-native-action-hud__body"));
+        // Full renders, resize, and size settings already repack the grid.
+        // Detect any external width change without touching every shortcut.
+        const body = this.root.querySelector(".mmrpg-native-action-hud__body");
+        const resized = this.applyPersistentSize(body);
+        const width = body?.clientWidth;
+        if (body && (resized || this._persistentFlow?.body !== body || this._persistentFlow.width !== width || !width)) {
+          this.reflowPersistentHotbar(body);
+        }
       } else {
         this.updatePortraitTurnResources(this.root, actor, true);
         this.updateHud3Status(this.root, actor);
@@ -770,7 +854,7 @@ class NativeActionHud {
     body.dataset.currentTab = tab;
     this._currentTab = tab;
     if (tab === "powers") {
-      this.renderPowers(body, actor);
+      this.renderPowers(body, actor, snapshot);
       this.decorateFavoriteShortcuts(body, actor);
       this._powerCellWidth = updatePowerCellWidth(body);
       // Even if a saved width is wider, a one-column list fits tightly around
@@ -798,15 +882,20 @@ class NativeActionHud {
   /** Read-only HUD 3.0 indicators. No ActiveEffect changes or turn mutations. */
   updateHud3Status(root, actor) {
     const combat = game.combat?.started ? game.combat : null;
-    const conditions = hudConditionSnapshot(actor, combat);
-    const activeEffects = hudActiveEffectSnapshot(actor, combat, {displayedConditions:conditions});
+    const controlled=canvas?.tokens?.controlled?.[0];
+    const projection=controlled?.document?.getFlag?.(SYSTEM_ID,'astralAvatar')?controlled:null;
+    const statusActor=projection?.actor??actor;
+    const conditions = projection ? hudConditionSnapshot(statusActor, combat) : hudConditionSnapshot(actor, combat);
+    const activeEffects = projection ? hudActiveEffectSnapshot(statusActor, combat, {displayedConditions:conditions}) : hudActiveEffectSnapshot(actor, combat, {displayedConditions:conditions});
     const concentration = hudConcentrationSnapshot(actor);
-    const movement = hudMovementSnapshot(actor, this.hudActionToken, game.combat);
+    const movement = hudMovementSnapshot(statusActor, projection??this.hudActionToken, game.combat);
     const canPrepareTeamManeuver = actor?.type === 'character' && userCanUseActor(actor);
     const registry = Array.from(root.querySelectorAll?.('.mmrpg-native-action-hud__hud3-status') ?? []);
     const renderSignature = JSON.stringify([
       actor?.uuid ?? actor?.id ?? null,
       canPrepareTeamManeuver,
+      actor?.system?.karma?.value,
+      userCanUseActor(actor),
       [concentration.used, concentration.maximum, concentration.names],
       movement ? [movement.label, movement.icon, movement.img ?? null] : null,
       conditions.map(status => [status.id, status.label, status.icon, status.duration, status.removal]),
@@ -836,6 +925,14 @@ class NativeActionHud {
         name.textContent = 'Equipe';
         team.append(icon, name);
         panel.appendChild(team);
+      }
+      if (actor?.type !== 'vehicle' && userCanUseActor(actor)) {
+        const karma = document.createElement('button');
+        karma.type='button'; karma.className='mmrpg-native-action-hud__karma';
+        karma.dataset.action='karma'; karma.textContent='Karma';
+        karma.title=`Gastar Karma — ${actor.system?.karma?.value ?? 0} disponível`;
+        karma.setAttribute('aria-label',karma.title);
+        panel.appendChild(karma);
       }
       // Fixed order: team maneuver → concentration → selected movement → conditions.
       if (concentration.maximum) {
@@ -967,6 +1064,9 @@ class NativeActionHud {
     // Category headings cannot remain attached to a reordered list. The HUD
     // already identifies Powers and the shortcut type remains in its tooltip.
     for (const heading of body.querySelectorAll('.mmrpg-native-action-hud__group-title')) heading.remove();
+    // Temporary resistance is easy to find at the front of the power grid.
+    // Keep vehicle command priority and the relative ordering of all other slots.
+    buttons.sort((left,right)=>Number(right.dataset.linkResistance==='true')-Number(left.dataset.linkResistance==='true')||Number(right.dataset.emotionResistance==='true')-Number(left.dataset.emotionResistance==='true')||Number(right.dataset.memoryRecovery==='true')-Number(left.dataset.memoryRecovery==='true'));
     buttons.sort((left,right)=>Number(right.dataset.vehicleCommand==='true')-Number(left.dataset.vehicleCommand==='true'));
     for (const button of buttons) body.appendChild(button);
   }
@@ -1050,20 +1150,25 @@ class NativeActionHud {
     if (!profile) return;
     this.updatePortraitTurnResources(profile,actor);
     const portrait = profile.querySelector(".mmrpg-native-action-hud__portrait img");
-    portrait.src = actor?.img || `systems/${SYSTEM_ID}/icons/m.svg`;
-    portrait.alt = actor?.name ?? "Sem personagem";
-    profile.querySelector(".mmrpg-native-action-hud__profile-name").textContent = actor?.name ?? "Nenhum personagem";
-    profile.querySelector(".mmrpg-native-action-hud__profile-rank").textContent = actor
-      ? `RANK ${actor.system?.attributes?.rank?.value ?? "—"}` : "Selecione um token";
+    const src = actor?.img || `systems/${SYSTEM_ID}/icons/m.svg`;
+    const alt = actor?.name ?? "Sem personagem";
+    if ((portrait.getAttribute?.('src') ?? portrait.src) !== src) portrait.src = src;
+    if (portrait.alt !== alt) portrait.alt = alt;
+    const setText = (element, value) => { if (element.textContent !== value) element.textContent = value; };
+    setText(profile.querySelector(".mmrpg-native-action-hud__profile-name"), actor?.name ?? "Nenhum personagem");
+    setText(profile.querySelector(".mmrpg-native-action-hud__profile-rank"), actor
+      ? `RANK ${actor.system?.attributes?.rank?.value ?? "—"}` : "Selecione um token");
     for (const resource of ["health", "focus"]) {
       const current = Math.max(0, Number(actor?.system?.[resource]?.value ?? 0) || 0);
       const maximum = Math.max(0, Number(actor?.system?.[resource]?.max ?? 0) || 0);
       const element = profile.querySelector(`.mmrpg-native-action-hud__resource.${resource}`);
-      element.querySelector("b").textContent = `${current} / ${maximum}`;
-      element.querySelector(".fill").style.width = `${maximum ? Math.max(0, Math.min(100, 100 * current / maximum)) : 0}%`;
+      setText(element.querySelector("b"), `${current} / ${maximum}`);
+      const fill = element.querySelector(".fill");
+      const width = `${maximum ? Math.max(0, Math.min(100, 100 * current / maximum)) : 0}%`;
+      if (fill.style.width !== width) fill.style.width = width;
     }
-    profile.querySelector(".mmrpg-native-action-hud__profile-karma").textContent =
-      `Karma ${actor?.system?.karma?.value ?? "—"}`;
+    setText(profile.querySelector(".mmrpg-native-action-hud__profile-karma"),
+      `Karma ${actor?.system?.karma?.value ?? "—"}`);
     const quick = profile.querySelector(".mmrpg-native-action-hud__quick-abilities");
     if (quick) {
       const existing = Array.from(quick.children ?? []);
@@ -1097,7 +1202,7 @@ class NativeActionHud {
         const text = abilityHudText(actor, key);
         if (label.textContent !== ABILITY_LABELS[key]) label.textContent = ABILITY_LABELS[key];
         if (value.textContent !== text) value.textContent = text;
-        chip.disabled = !canUse;
+        if (chip.disabled !== !canUse) chip.disabled = !canUse;
         const title = `Rolar ${ABILITY_LABELS[key]} (${modeLabel}: ${text})`;
         if (chip.title !== title) {
           chip.title = title;
@@ -1127,6 +1232,9 @@ class NativeActionHud {
     buttons.sort((left, right) =>
       Number(favorites.has(right.dataset.favoriteKey)) - Number(favorites.has(left.dataset.favoriteKey)) ||
       compareNames(getLabel(left), getLabel(right)));
+    // Temporary resistance is easy to find at the front of the power grid.
+    // Keep vehicle command priority and the relative ordering of all other slots.
+    buttons.sort((left,right)=>Number(right.dataset.linkResistance==='true')-Number(left.dataset.linkResistance==='true')||Number(right.dataset.emotionResistance==='true')-Number(left.dataset.emotionResistance==='true')||Number(right.dataset.memoryRecovery==='true')-Number(left.dataset.memoryRecovery==='true'));
     buttons.sort((left,right)=>Number(right.dataset.vehicleCommand==='true')-Number(left.dataset.vehicleCommand==='true'));
     for (const button of buttons) {
       button.classList.add("is-hotbar-slot");
@@ -1184,11 +1292,15 @@ class NativeActionHud {
     };
   }
 
-  applyPersistentSize() {
-    if (!this.root || !persistentMode() || this._persistentResize) return;
-    const count = Number(this.root.querySelector('.mmrpg-native-action-hud__body')?.dataset.shortcuts ?? 0);
-    const naturalCols = Math.max(1, Math.ceil(count / 5));
+  applyPersistentSize(body = this.root?.querySelector('.mmrpg-native-action-hud__body')) {
+    if (!this.root || !persistentMode() || this._persistentResize) return false;
+    const count = Number(body?.dataset.shortcuts ?? 0);
     const saved = setting(SETTING_PERSISTENT_SIZE, {});
+    // Read settings even on a lightweight refresh: a client-side size change
+    // may not emit a world Document hook. Only write CSS if inputs differ.
+    const key = JSON.stringify([count, saved?.width, saved?.height, window.innerWidth, window.innerHeight]);
+    if (this._persistentSizeCache?.root === this.root && this._persistentSizeCache.key === key) return false;
+    const naturalCols = Math.max(1, Math.ceil(count / 5));
     const constraints = this.persistentSizeLimit();
     const defaultWidth = PERSISTENT_PROFILE_WIDTH +
       naturalCols * PERSISTENT_SLOT + (naturalCols - 1) * PERSISTENT_GAP + PERSISTENT_CHROME;
@@ -1197,10 +1309,13 @@ class NativeActionHud {
     const width = Math.max(constraints.minWidth, Math.min(constraints.maxWidth, Math.round(rawWidth)));
     const height = Math.max(constraints.minHeight, Math.min(constraints.maxHeight, Math.round(rawHeight)));
     this.setPersistentSize(width, height);
+    this._persistentSizeCache = {root: this.root, key};
+    return true;
   }
 
   setPersistentSize(width, height) {
     if (!this.root) return;
+    this._persistentSizeCache = null;
     this.root.style.setProperty('--mmrpg-persistent-user-width', `${width}px`);
     this.root.style.setProperty('--mmrpg-persistent-user-height', `${height}px`);
     document.body?.style?.setProperty?.('--mmrpg-d616-player-offset', `${height + 23}px`);
@@ -1212,9 +1327,13 @@ class NativeActionHud {
   reflowPersistentHotbar(body) {
     if (!body || !this.root) return;
     const buttons = [...body.querySelectorAll('.mmrpg-native-action-hud__action')];
-    const rootWidth = this.root.getBoundingClientRect?.().width ?? 0;
-    const profileWidth = this.root.querySelector('.mmrpg-native-action-hud__profile')?.getBoundingClientRect?.().width ?? PERSISTENT_PROFILE_WIDTH;
-    const bodyWidth = body.clientWidth || Math.max(0, rootWidth - profileWidth);
+    const measuredWidth = body.clientWidth;
+    let bodyWidth = measuredWidth;
+    if (!bodyWidth) {
+      const rootWidth = this.root.getBoundingClientRect?.().width ?? 0;
+      const profileWidth = this.root.querySelector('.mmrpg-native-action-hud__profile')?.getBoundingClientRect?.().width ?? PERSISTENT_PROFILE_WIDTH;
+      bodyWidth = Math.max(0, rootWidth - profileWidth);
+    }
     const cols = Math.max(1, Math.floor((bodyWidth - PERSISTENT_CHROME + PERSISTENT_GAP) / (PERSISTENT_SLOT + PERSISTENT_GAP)));
     // Column-major alphabetic order: top-to-bottom, then next column.
     // Available width controls the number of columns; extra rows scroll.
@@ -1229,6 +1348,7 @@ class NativeActionHud {
     body.style.setProperty('--mmrpg-persistent-body-rows', String(rows));
     body.dataset.visibleColumns = String(cols);
     body.dataset.visibleRows = String(rows);
+    this._persistentFlow = {body, width: measuredWidth};
   }
 
   /** Resize from the header's top-right corner; bottom-left stays anchored. */
@@ -1338,25 +1458,89 @@ class NativeActionHud {
     }
   }
 
-  renderPowers(body, actor) {
+  renderPowers(body, actor, snapshot = this.readShortcutSnapshot(actor)) {
     body.classList.remove("is-abilities");
     body.classList.add("is-powers");
     this.renderVehicleCommands(body);
+    if(possessionOwner(actor,game.user)&&snapshot.possession.length){
+      const b=document.createElement("button");b.type="button";b.className="mmrpg-native-action-hud__action power is-vehicle-command";b.dataset.action="possessed-vehicle";b.dataset.vehicleCommand="true";b.title="Possess Vehicle — ordens de movimento e testes de operação";const icon=document.createElement("i");icon.className="fa-solid fa-fire";const name=document.createElement("span");name.className="name";name.textContent="Veículo possuído";b.append(icon,name);body.appendChild(b);
+    }
     const canUse = userCanUseActor(actor);
     const favorites = this.getFavoriteKeys(actor);
-    const powers = withFavoriteFirst(getActorItems(actor)
+    const powers = withFavoriteFirst(snapshot.items
       .filter(isPowerAvailableForHud), item => favoriteItemKey('power', item.id ?? item._id),
       favorites, (left, right) => compareNames(left.name, right.name));
-    const weapons = withFavoriteFirst(getActorItems(actor)
+    const weapons = withFavoriteFirst(snapshot.items
       .filter(isEquippedWeaponForHud), item => favoriteItemKey('weapon', item.id ?? item._id),
       favorites, (left, right) => compareNames(left.name, right.name));
-    const itemPowers = getActorItems(actor)
+    const itemPowers = snapshot.items
       .filter(item=>item?.type==='item' && actionableAttachedPowers(item).length)
       .sort((a,b)=>compareNames(a.name,b.name));
-    const escapes=listPowerEscapes(actor);
-    const recoveries=listConditionRecoveryActions(actor);
-    const naturalHealing=hasHealingFactor(actor)&&!game.combat?.started &&
-      nextHealingHealth(actor)>Number(actor.system?.health?.value??0);
+    const escapes=snapshot.escapes;
+    const recoveries=snapshot.recoveries;
+    const linkResistances=snapshot.linkResistances;
+    for(const entry of linkResistances){
+      const button=document.createElement('button');button.type='button';
+      button.className='mmrpg-native-action-hud__action power';
+      button.dataset.action='link-resistance';button.dataset.messageId=entry.id;
+      button.dataset.linkResistance='true';
+      button.disabled=!canUse||!!entry.reason;
+      const img=document.createElement('img');img.src=`systems/${SYSTEM_ID}/icons/m.svg`;img.alt='';
+      const label=document.createElement('span');label.className='name';label.textContent='Resistir: Telepathic Link';
+      if(linkResistances.length>1)label.textContent+=` (${entry.sourceName})`;
+      const description=`Vínculo de ${entry.sourceName} · Logic TN ${entry.tn} · Ação Padrão · 0 Focus.`;
+      button.title=`${label.textContent} — ${description}${entry.reason?' '+entry.reason:''}`;
+      button.dataset.mmhtType='Power';button.dataset.mmhtTitle=label.textContent;
+      button.dataset.mmhtDesc=description;button.dataset.mmhtEffect=entry.reason??'Solicitar resistência ao Mestre. Sucesso rompe o vínculo; falha mantém o vínculo.';
+      button.append(img,label);body.appendChild(button);
+    }
+    const networkResistances=snapshot.networkResistances;
+    for(const entry of networkResistances){
+      const button=document.createElement('button');button.type='button';
+      button.className='mmrpg-native-action-hud__action power';
+      button.dataset.action='network-resistance';button.dataset.effectId=entry.id;
+      button.dataset.linkResistance='true';
+      button.disabled=!canUse||!!entry.reason;
+      const img=document.createElement('img');img.src=`systems/${SYSTEM_ID}/icons/m.svg`;img.alt='';
+      const label=document.createElement('span');label.className='name';label.textContent='Resistir: Telepathic Network';
+      if(networkResistances.length>1)label.textContent+=` (${entry.sourceName})`;
+      const description=`Rede de ${entry.sourceName} · Logic TN ${entry.tn} · Ação Padrão · 0 Focus.`;
+      button.title=`${label.textContent} — ${description}${entry.reason?' '+entry.reason:''}`;
+      button.dataset.mmhtType='Power';button.dataset.mmhtTitle=label.textContent;
+      button.dataset.mmhtDesc=description;button.dataset.mmhtEffect=entry.reason??'Solicitar resistência ao Mestre. Sucesso desliga apenas este participante da rede.';
+      button.append(img,label);body.appendChild(button);
+    }
+    const emotionResistances=snapshot.emotionResistances;
+    for(const entry of emotionResistances){
+      const button=document.createElement('button');button.type='button';
+      button.className='mmrpg-native-action-hud__action power';
+      button.dataset.action='emotion-resistance';button.dataset.effectId=entry.id;
+      button.dataset.emotionResistance='true';
+      button.disabled=!canUse||!!entry.reason;
+      const img=document.createElement('img');img.src=`systems/${SYSTEM_ID}/icons/m.svg`;img.alt='';
+      const label=document.createElement('span');label.className='name';label.textContent='Resistir: '+entry.name;
+      const description='Ego vs defesa de Ego do telepata · sem gasto de ação ou Focus.';
+      button.title=`${label.textContent} — ${description}${entry.reason?' '+entry.reason:''}`;
+      button.dataset.mmhtType='Power';button.dataset.mmhtTitle=label.textContent;
+      button.dataset.mmhtDesc=description;button.dataset.mmhtEffect=entry.reason??'O Mestre confirma se a emoção pode induzir uma ação normalmente repreensível. Sucesso encerra a influência; Fantástico concede imunidade emocional por 24h.';
+      button.append(img,label);body.appendChild(button);
+    }
+    const memoryRecoveries=snapshot.memoryRecoveries;
+    for(const entry of memoryRecoveries){
+      const button=document.createElement('button');button.type='button';
+      button.className='mmrpg-native-action-hud__action power';
+      button.dataset.action='memory-recovery';button.dataset.effectId=entry.id;
+      button.dataset.memoryRecovery='true';button.disabled=!canUse||!!entry.reason;
+      const img=document.createElement('img');img.src=`systems/${SYSTEM_ID}/icons/m.svg`;img.alt='';
+      const label=document.createElement('span');label.className='name';
+      label.textContent=game.user?.isGM?'Questionar: '+entry.name:entry.name;
+      const description='Logic · TN definido pelo Mestre · sem gasto de ação ou Focus.'+(entry.detail?' '+entry.detail:'');
+      button.title=`${label.textContent} — ${description}${entry.reason?' '+entry.reason:''}`;
+      button.dataset.mmhtType='Power';button.dataset.mmhtTitle=label.textContent;
+      button.dataset.mmhtDesc=description;button.dataset.mmhtEffect=entry.reason??'Quando houver uma boa razão narrativa, o Mestre autoriza a tentativa de recuperar a memória.';
+      button.append(img,label);body.appendChild(button);
+    }
+    const naturalHealing=snapshot.naturalHealing;
     if(naturalHealing){
       const button=document.createElement('button');button.type='button';
       button.className='mmrpg-native-action-hud__action power';
@@ -1367,7 +1551,17 @@ class NativeActionHud {
       button.title='Fora de combate: recuperar Health igual a Resilience por turno narrativo, sob controle do Mestre.';
       button.append(img,label);body.appendChild(button);
     }
-    const burning=hasFaltineFlames(actor);
+    if(snapshot.restoring){
+      const button=document.createElement('button');button.type='button';
+      button.className='mmrpg-native-action-hud__action power';
+      button.dataset.action='restoring-factor-outside';button.disabled=!canUse;
+      const img=document.createElement('img');img.src=`systems/${SYSTEM_ID}/icons/m.svg`;img.alt='';
+      const label=document.createElement('span');label.className='name';
+      label.textContent='Restoring Factor: recuperar';
+      button.title='Fora de combate: recuperar Focus igual a Vigilance por turno narrativo, sob controle do Mestre.';
+      button.append(img,label);body.appendChild(button);
+    }
+    const burning=snapshot.burning;
     if(burning){
       const button=document.createElement('button');button.type='button';
       button.className='mmrpg-native-action-hud__action power';
@@ -1377,7 +1571,7 @@ class NativeActionHud {
       button.title='Ação Padrão para apagar as chamas. Fora de combate, o Mestre define o tempo necessário.';
       button.append(img,label);body.appendChild(button);
     }
-    for(const name of availableHeldPowers(actor)){
+    for(const name of snapshot.heldPowers){
       const button=document.createElement('button');button.type='button';
       button.className='mmrpg-native-action-hud__action power';
       button.dataset.action='held-follow-up';button.dataset.powerName=name;button.disabled=!canUse;
@@ -1411,7 +1605,7 @@ class NativeActionHud {
       button.title=`Ação Padrão — ${recovery.abilityLabel} TN ${recovery.tn}`;
       button.append(img,label);body.appendChild(button);
     }
-    if (!powers.length && !weapons.length && !itemPowers.length && !escapes.length && !recoveries.length && !burning && !naturalHealing && !availableHeldPowers(actor).length) {
+    if (!powers.length && !weapons.length && !itemPowers.length && !escapes.length && !recoveries.length && !linkResistances.length && !networkResistances.length && !emotionResistances.length && !memoryRecoveries.length && !burning && !naturalHealing && !snapshot.heldPowers.length) {
       const empty = document.createElement("p");
       empty.className = "mmrpg-native-action-hud__empty";
       empty.textContent = localize("MULTIVERSE_D616.ActionHud.NoPowers");
@@ -1425,7 +1619,7 @@ class NativeActionHud {
       button.className = "mmrpg-native-action-hud__action power";
       button.dataset.action = "power";
       button.dataset.itemId = itemId;
-      const energyBlocked=isEnergyAbsorptionPower(item)&&(!!pendingAbsorption(actor)||activeAbsorption(actor));
+      const energyBlocked=isEnergyAbsorptionPower(item)&&(snapshot.energyPending||snapshot.energyActive);
       button.disabled = !canUse || energyBlocked;
       const image = document.createElement("img");
       image.src = item.img || `systems/${SYSTEM_ID}/icons/super-powers.svg`;
@@ -1436,8 +1630,8 @@ class NativeActionHud {
       button.append(image, name);
       applyPowerTooltip(button, item);
       if(energyBlocked){
-        const reason=pendingAbsorption(actor)?'Reação já preparada; aguardando dano Health confirmado.'
-          :`Energy Absorption ativo: gaste ${absorbedFocusCredit(actor)} Focus absorvido antes de usar novamente.`;
+        const reason=snapshot.energyPending?'Reação já preparada; aguardando dano Health confirmado.'
+          :`Energy Absorption ativo: gaste ${snapshot.energyCredit} Focus absorvido antes de usar novamente.`;
         button.title=reason;button.dataset.mmhtTitle=reason;
       }
       body.appendChild(button);
@@ -1547,12 +1741,21 @@ class NativeActionHud {
       return;
     }
 
+    const karmaButton=event.target.closest?.('[data-action="karma"]');
+    if(karmaButton && !karmaButton.disabled){
+      karmaButton.disabled=true;
+      try{await openKarmaDialog(this.selectedActor,this.hudActionToken);}catch(e){ui.notifications?.warn?.(e.message??String(e));}
+      finally{karmaButton.disabled=false;}
+      return;
+    }
     const maneuverButton=event.target.closest?.('[data-action="team-maneuver"]');
     if(maneuverButton && !maneuverButton.disabled) {
       const actor=this.selectedActor;
       if(actor?.type==='character' && userCanUseActor(actor)) await openTeamManeuverDialog(actor);
       return;
     }
+    const possessionButton=event.target.closest?.('[data-action="possessed-vehicle"]');
+    if(possessionButton&&!possessionButton.disabled){possessionButton.disabled=true;try{await openPossessedVehicleCommand(this.selectedActor);}catch(e){ui.notifications?.warn?.(e.message);}finally{possessionButton.disabled=false;}return;}
     const vehicleButton=event.target.closest?.('[data-action="vehicle-switch"], [data-action="vehicle-disembark"]');
     if(vehicleButton && !vehicleButton.disabled) {
       const context=this.vehicleHudContext;
@@ -1572,10 +1775,11 @@ class NativeActionHud {
       }
       return;
     }
-    const actionButton = event.target.closest?.("[data-action='ability'], [data-action='power'], [data-action='weapon'], [data-action='attached-power'], [data-action='escape'], [data-action='condition-recovery'], [data-action='extinguish-faltine'], [data-action='healing-factor-outside'], [data-action='held-follow-up']");
+    const actionButton = event.target.closest?.("[data-action='ability'], [data-action='power'], [data-action='weapon'], [data-action='attached-power'], [data-action='escape'], [data-action='link-resistance'], [data-action='emotion-resistance'], [data-action='memory-recovery'], [data-action='condition-recovery'], [data-action='extinguish-faltine'], [data-action='healing-factor-outside'], [data-action='restoring-factor-outside'], [data-action='held-follow-up']");
     if (!actionButton || actionButton.disabled) return;
     const actor = this.selectedActor;
     if (!actor) return;
+    if(game.multiverseD616?.turnTracker?.canActDuringTimeOut?.(actor)===false){ui.notifications?.warn?.('Time-Out: personagem congelado.');return;}
     // Keep D616's existing item.roll() and automated combat engine. Resolve the
     // pinned actor to its real token when one is present on the current scene.
     if (persistentMode() && actor !== this.selectedToken?.actor) {
@@ -1591,12 +1795,22 @@ class NativeActionHud {
         await rollAbility(actor, actionButton.dataset.ability);
       } else if(actionButton.dataset.action === 'escape') {
         await choosePowerEscape(actor,actionButton.dataset.escapeId);
+      } else if(actionButton.dataset.action === 'link-resistance') {
+        await useLinkResistanceShortcut(actor,actionButton.dataset.messageId);
+      } else if(actionButton.dataset.action === 'network-resistance') {
+        await useNetworkResistanceShortcut(actor,actionButton.dataset.effectId);
+      } else if(actionButton.dataset.action === 'emotion-resistance') {
+        await useEmotionResistanceShortcut(actor,actionButton.dataset.effectId);
+      } else if(actionButton.dataset.action === 'memory-recovery') {
+        await useMemoryRecoveryShortcut(actor,actionButton.dataset.effectId);
       } else if(actionButton.dataset.action === 'condition-recovery') {
         await attemptConditionRecovery(actor,actionButton.dataset.conditionId);
       } else if(actionButton.dataset.action === 'extinguish-faltine') {
         await extinguishFaltine(actor);
       } else if(actionButton.dataset.action === 'healing-factor-outside') {
         await healOutsideCombat(actor);
+      } else if(actionButton.dataset.action === 'restoring-factor-outside') {
+        await restoreOutsideCombat(actor);
       } else if(actionButton.dataset.action === 'held-follow-up') {
         await useHeldFollowUp(actor,actionButton.dataset.powerName);
       } else if(actionButton.dataset.action === 'attached-power') {
@@ -1614,7 +1828,23 @@ class NativeActionHud {
       ui.notifications.error(error?.message ?? "Falha ao executar a ação.");
     } finally {
       actionButton.classList.remove("is-busy");
-      if(actionButton.dataset.action==='attached-power') {
+      if(actionButton.dataset.action==='link-resistance') {
+        const entry=listLinkResistanceShortcuts(actor).find(x=>x.id===actionButton.dataset.messageId);
+        actionButton.disabled=!userCanUseActor(actor)||!entry||!!entry.reason;
+        this.scheduleRender(false);
+      } else if(actionButton.dataset.action==='network-resistance') {
+        const entry=listNetworkResistanceShortcuts(actor).find(x=>x.id===actionButton.dataset.effectId);
+        actionButton.disabled=!userCanUseActor(actor)||!entry||!!entry.reason;
+        this.scheduleRender(false);
+      } else if(actionButton.dataset.action==='emotion-resistance') {
+        const entry=listEmotionResistanceShortcuts(actor).find(x=>x.id===actionButton.dataset.effectId);
+        actionButton.disabled=!userCanUseActor(actor)||!entry||!!entry.reason;
+        this.scheduleRender(false);
+      } else if(actionButton.dataset.action==='memory-recovery') {
+        const entry=listMemoryRecoveryShortcuts(actor).find(x=>x.id===actionButton.dataset.effectId);
+        actionButton.disabled=!userCanUseActor(actor)||!entry||!!entry.reason;
+        this.scheduleRender(false);
+      } else if(actionButton.dataset.action==='attached-power') {
         const carrier=actor.items?.get?.(actionButton.dataset.itemId);
         actionButton.disabled=!userCanUseActor(actor)||!attachedPowerUsable(carrier,actor)||
           !actionableAttachedPowers(carrier).some(entry=>entry.id===actionButton.dataset.powerId);

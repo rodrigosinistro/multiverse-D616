@@ -169,7 +169,8 @@ export async function clearFortuneDependents(effect){
   return removed;
 }
 export function registerFortuneCleanupHooks(){
-  Hooks.on('updateCombat',(combat,changes)=>{
+  Hooks.on('updateCombat',(combat,changes,options)=>{
+    if(options?.m616BubbleTransition)return;
     if(!game.user?.isGM||game.users?.activeGM?.id&&game.user.id!==game.users.activeGM.id)return;
     if(!Object.hasOwn(changes??{},'turn')&&!Object.hasOwn(changes??{},'round'))return;
     const actors=[...arr(game.actors),...arr(game.scenes).flatMap(s=>tokens(s).map(t=>t.actor))];

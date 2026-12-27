@@ -7,7 +7,7 @@ const {isDarkness,isSilenceArea,isControlFog,isAreaLot6,areaMaxRadiusSpaces,
  fogAdjustedRange,fogVisionLimit}=await import('../scripts/native-priority-lot6.mjs');
 const {fogSightBlocked}=await import('../scripts/elemental-area-geometry.mjs');
 const S='multiverse-d616';
-const powers=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url))).items;
+const powers=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url))).items;
 const p=(n,set)=>{const raw=powers.find(i=>i.name===n&&i.system.powerSet===set);assert.ok(raw);return {...raw,id:raw._id};};
 const dark=p('Darkness','Illusion'),silence=p('Silence Area','Illusion'),fog=p('Control Fog','Weather Control');
 const rank=3;

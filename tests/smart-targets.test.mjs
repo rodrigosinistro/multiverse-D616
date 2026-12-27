@@ -97,7 +97,7 @@ test('seletor fica antes do gasto de Focus e CSS foi registrado no manifesto',()
  assert.match(code,/document\.removeEventListener\('pointerdown',onDown,true\)/);
  assert.doesNotMatch(code,/smartTargetHistory|options\.last|type==='last'/);
  const manifest=JSON.parse(readFileSync(new URL('../system.json',import.meta.url),'utf8'));
- assert.equal(manifest.version,'0.2.237');
+ assert.equal(manifest.version,'0.3.0');
  assert.ok(manifest.styles.includes('styles/smart-targets.css'));
  assert.ok(manifest.styles.includes('styles/dialog-v14.css'));
  const css=readFileSync(new URL('../styles/smart-targets.css',import.meta.url),'utf8');
@@ -137,6 +137,44 @@ test('seleção por clique no mapa suporta múltiplos tokens e limpa listeners',
  }
  windowHub.emit('keydown',{key:'Enter',preventDefault(){}});
  assert.deepEqual(await run,['t1','t2']);
+ assert.equal(documentHub.handlers.get('pointerdown').length,0);
+ assert.equal(documentHub.body.children[0].isRemoved,true);
+ assert.equal(hooks.size,0);
+ delete globalThis.document;delete globalThis.window;delete globalThis.Hooks;
+});
+
+ test('Resurrect forces standard target dialog in manual mode, with exactly one target',async()=>{
+ const m=setup({mode:'manual',marked:['t2'],response:'marked'});
+ assert.equal(await chooseSmartTargets({...item,name:'Resurrect'},{force:true,requireTargets:true,maxTargets:1}),true);
+ assert.deepEqual(m.selected,['t2']);assert.equal(m.dialogCalls,1);
+ assert.deepEqual(m.dialogData.buttons.map(b=>b.action),['marked','new','cancel']);
+ const multi=setup({mode:'manual',marked:['t1','t2'],response:'cancel'});
+ assert.equal(await chooseSmartTargets({...item,name:'Resurrect'},{force:true,requireTargets:true,maxTargets:1}),false);
+ assert.deepEqual(multi.dialogData.buttons.map(b=>b.action),['new','cancel']);assert.deepEqual(multi.selected,['t1','t2']);assert.equal(multi.updates,0);
+});
+
+test('Resurrect permite apenas um token por clique no mapa e limpa listeners',async()=>{
+ const {pickTokensOnMap}=await import('../scripts/smart-targets.mjs');
+ const view=new FakeNode(),documentHub=new FakeNode(),windowHub=new FakeNode();
+ const t1={id:'t1',name:'Sentinela',parent:{id:'scene'},x:0,y:0,width:1,height:1},
+       t2={id:'t2',name:'Hydra',parent:{id:'scene'},x:100,y:0,width:1,height:1};
+ const scene={id:'scene',grid:{size:100},tokens:new Map([['t1',t1],['t2',t2]])};
+ globalThis.game={user:{id:'u1',isGM:false}};
+ globalThis.canvas={ready:true,scene,grid:{size:100},app:{view,renderer:{screen:{width:400,height:400}}},
+  stage:{toLocal:p=>p},tokens:{placeables:[{document:t1,visible:true},{document:t2,visible:true}]}};
+ documentHub.createElement=()=>new FakeNode();documentHub.body=new FakeNode();
+ globalThis.document=documentHub;globalThis.window=windowHub;
+ const hooks=new Map();globalThis.Hooks={on:(n,fn)=>{hooks.set(n,fn);return 1;},off:(n)=>hooks.delete(n)};
+ const run=pickTokensOnMap(scene,[],{maxTargets:1});
+ const event=(x,y)=>({button:0,pointerId:3,clientX:x,clientY:y,target:view,composedPath:()=>[view],
+  preventDefault(){this.prevented=true;},stopImmediatePropagation(){this.stopped=true;}});
+ for(const xy of [[40,40],[150,40]]){
+   const down=event(...xy),up=event(...xy);
+   documentHub.emit('pointerdown',down);documentHub.emit('pointerup',up);
+   assert.equal(down.prevented,true);assert.equal(down.stopped,true);
+ }
+ windowHub.emit('keydown',{key:'Enter',preventDefault(){}});
+ assert.deepEqual(await run,['t2']);
  assert.equal(documentHub.handlers.get('pointerdown').length,0);
  assert.equal(documentHub.body.children[0].isRemoved,true);
  assert.equal(hooks.size,0);

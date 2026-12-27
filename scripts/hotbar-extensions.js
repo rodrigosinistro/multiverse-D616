@@ -122,6 +122,7 @@ async function rollAbilityMacro(actorUuid, abilityKey, mode = "value") {
     );
   }
 
+  if(game.multiverseD616?.turnTracker?.canActDuringTimeOut?.(actor)===false){ui.notifications?.warn?.("Time-Out: personagem congelado.");return false;}
   const key = String(abilityKey || "").toLowerCase();
   if (!ABILITY_LABELS[key]) {
     return ui.notifications.warn(
@@ -145,7 +146,7 @@ async function rollAbilityMacro(actorUuid, abilityKey, mode = "value") {
   const message=await roll.toMessage(
     {speaker,flavor:`ability: ${label}`,
       title:safeMode==='noncom'?`${label} (Non-Combat)`:label,
-      flags:{[SYSTEM_ID]:{conditionEdges}}},
+      flags:{[SYSTEM_ID]:{conditionEdges,...(meleeAttack?{nativeLot13BasicAttack:true}:{})}}},
     {messageMode}
   );
   if(conditionEdges.sources.length&&conditionEdges.autoCount)

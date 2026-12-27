@@ -7,7 +7,7 @@ import {resolveConditionEdges} from '../scripts/condition-edge.mjs';
 import {inspectFortuneTargets,fortuneCheckModifiers,fortuneFocusFireTargetModifier,clearFortuneDependents}
   from '../scripts/native-power-fortune.mjs';
 const NS='multiverse-d616';
-const catalog=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url),'utf8')).items;
+const catalog=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items;
 const power=(name,set,actor)=>{
  const p=catalog.find(x=>x.name===name&&x.system?.powerSet===set);assert.ok(p,`${set}/${name} in catalog`);
  return {...p,id:p._id,actor,flags:{core:{sourceId:`Compendium.multiverse-d616.powers.Item.${p._id}`}}};

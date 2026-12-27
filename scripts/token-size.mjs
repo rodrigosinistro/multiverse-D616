@@ -27,7 +27,7 @@ const changesOf = effect => effect?.system?.changes ?? effect?.changes ?? [];
 const effectsOf = actor => Array.from(actor?.effects?.contents ?? actor?.effects ?? []);
 const normalize = value => String(value ?? '').toLowerCase().trim();
 const isKnownSize = value => Object.hasOwn(TOKEN_SIZE_DIMENSIONS, value);
-const isResize = effect => resizeFlags(effect).growChoice === true || resizeFlags(effect).shrinkChoice === true || resizeFlags(effect).resizeOtherChoice === true;
+const isResize = effect => resizeFlags(effect).growChoice === true || resizeFlags(effect).shrinkChoice === true || resizeFlags(effect).resizeOtherChoice === true || resizeFlags(effect).nativeLot40Shape?.version === 1;
 const isLegacySize = effect => /^(?:Microscopic|Miniature|Tiny|Little|Small|Average|Big|Huge|Gigantic|Titanic|Gargantuan) Effects$/i.test(String(effect?.name ?? '')) &&
   changesOf(effect).some(change => change.key === 'system.size');
 const isSizeEffect = effect => isResize(effect) || resizeFlags(effect).managedSize === true || isLegacySize(effect);
@@ -44,7 +44,7 @@ export function effectiveActorTokenSize(actor) {
   const effects = effectsOf(actor);
   const choice = effects.find(effect => effect?.disabled !== true && isResize(effect));
   if (choice) {
-    const marked = normalize(resizeFlags(choice).growSelectedSize ?? resizeFlags(choice).shrinkSelectedSize ?? resizeFlags(choice).resizeOtherSelectedSize);
+    const marked = normalize(resizeFlags(choice).growSelectedSize ?? resizeFlags(choice).shrinkSelectedSize ?? resizeFlags(choice).resizeOtherSelectedSize ?? resizeFlags(choice).nativeLot40Shape?.size);
     const value = marked || normalize(changesOf(choice).find(c => c.key === 'system.size')?.value);
     if (isKnownSize(value)) return value;
   }

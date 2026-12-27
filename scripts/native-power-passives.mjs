@@ -1,3 +1,4 @@
+import {powerSuppressed} from './power-control-rules.mjs';
 /**
  * Macros_D616 v0.2.185: passive rules that had no native execution path.
  * Read-only character checks. Never mutate Actor data or execute Macro commands.
@@ -13,7 +14,7 @@ function itemsOf(actor){return Array.from(actor?.items?.contents??actor?.items?.
  */
 export function hasNativeRealJinx(actor){
   if (!actor) return false;
-  return itemsOf(actor).some(item=>item?.type==='power'&&
+  return itemsOf(actor).some(item=>item?.type==='power'&&!powerSuppressed(item)&&
     String(item.name??'').trim()==='Real Jinx' &&
     String(item.system?.powerSet??'').trim()==='Luck') ||
     hasEquipmentPermanentPower(actor,'Real Jinx');

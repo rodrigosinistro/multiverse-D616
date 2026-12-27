@@ -8,7 +8,7 @@ const {isBodySphere,isBounceBack,isProbabilityHex,lot12Eligibility,activeProbabi
 const {resolvePowerRoll}=await import('../scripts/power-rolls.mjs');
 const {POWER_CONDITIONS}=await import('../scripts/power-conditions.mjs');
 const require=createRequire(import.meta.url);
-const catalog=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url),'utf8')).items;
+const catalog=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items;
 const S='multiverse-d616';let n=0;
 function item(name,set){const x=catalog.find(p=>p.name===name&&p.system.powerSet===set);assert.ok(x,name);return {...x,id:x._id};}
 const never=item('Never Surrender','Healing'),lets=item("Let's Go",'Healing'),sphere=item('Body Sphere','Plasticity'),hex=item('Probability Manipulation Hex','Magic'),bounce=item('Bounce Back','Plasticity');

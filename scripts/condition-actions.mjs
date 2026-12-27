@@ -1,3 +1,4 @@
+import {LOAN,flag as d616Flag} from './lot32-state.mjs';
 import { automationEnabled } from './automation-settings.mjs';
 /** D616 v0.2.48 — explicit condition-removal checks; only a primary GM removes effects.
  * The source condition catalog defines each action and TN. Never guess DCs.
@@ -78,7 +79,9 @@ export async function removeSpecificCondition(actor,id){
       await effect.update({statuses:statuses.filter(x=>x!==id)});
     }else await actor.deleteEmbeddedDocuments('ActiveEffect',[effect.id]);
   }
-  if(hasCondition(actor,id)&&typeof actor.toggleStatusEffect==='function')
+  const parked=values(actor?.effects).some(e=>d616Flag(e,LOAN)?.role==='original'&&
+    ((e.statuses?.has?.(id)??Array.from(e.statuses??[]).includes(id))||e.flags?.core?.statusId===id));
+  if(!parked&&hasCondition(actor,id)&&typeof actor.toggleStatusEffect==='function')
     await actor.toggleStatusEffect(id,{active:false});
   return true;
 }

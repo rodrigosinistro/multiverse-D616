@@ -38,7 +38,7 @@ const GROUP_ICONS=Object.freeze({
 const GROUP_DETAILS=Object.freeze({
   extraAttacks:'Poderes de ataques adicionais e ricochetes. Cada chave interrompe somente os próximos ataques adicionais daquele poder; ataques normais continuam disponíveis.',
   elementalEffects:'Consequências automáticas dos elementos em Sucessos Fantásticos, tanto após confirmação de dano quanto nas rotas sem dano. Os efeitos já existentes continuam sua duração.',
-  ongoingConditions:'Condições de fim de turno, teste de Envenenado, chamas recorrentes de Faltine e cura passiva de Healing Factor. Apagar/remover efeitos manualmente continua possível.',
+  ongoingConditions:'Condições de fim de turno, teste de Envenenado, chamas recorrentes de Faltine e recuperação passiva de Healing Factor e Restoring Factor. Apagar/remover efeitos manualmente continua possível.',
   conditionRecovery:'A recuperação automática de Sangrando ao receber Health pode ser desligada sem impedir testes de recuperação manuais.',
   concentration:'A Concentração e a cobrança de Focus fazem parte do mesmo ciclo de manutenção. Permanecem juntas sob a chave do grupo para evitar custos inconsistentes.',
   turnActions:'Ações, Reações e Movimento compartilham o rastreador de combate. O controle segue por grupo para manter o consumo de recursos consistente.',
@@ -58,11 +58,14 @@ export function automationCatalog(){
     const summary=[...new Set(rules.map(r=>r.label||STATUS_LABELS[r.status]||r.status||'Efeito'))].join(', ');
     items.powerConditions.push(makeEntry(power,`Condições: ${summary}.`));
   }
+  items.powerConditions.push(makeEntry('Slow-Motion Shoot-Dodge','1 Trouble em ataques contra a Defesa de Agility até deslocamento ou próximo turno; marcador removível.'));
   for(const [power,[normal,fantastic]] of Object.entries(POWER_DAMAGE_FACTORS))
     items.fantasticDamage.push(makeEntry(power,`Dano: sucesso ${normal}×; sucesso fantástico ${fantastic}×.`));
 
   for(const power of ['Unstoppable Assault','Unrelenting Smash'])
     items.extraAttacks.push(makeEntry(power,'Permite repetir o ataque após o dano confirmado, pagando Focus e consumindo Movimento conforme a regra.'));
+  for(const power of ['Chain Strikes','Fast Attacks','Weapons Blazing','Slow-Motion Shoot-Dodge'])
+    items.extraAttacks.push(makeEntry(power,'Libera um novo ataque gratuito do mesmo poder após acerto Fantástico confirmado pelo Mestre, no mesmo turno.'));
   for(const power of ['Hellfire Chains','Coiling Crush'])
     items.extraAttacks.push(makeEntry(power,'Habilita o ataque de acompanhamento de um alvo mantido, no turno válido.'));
   for(const power of RICOCHET_POWERS)
@@ -78,6 +81,7 @@ export function automationCatalog(){
     ['mmrpg.bleeding','Sangrando','Dano de condição no fim do turno (dependente da configuração de dano automático do HUD de Condições).'],
     ['mmrpg.corroding','Corroído','Dano de condição no fim do turno (dependente da configuração de dano automático do HUD de Condições).'],
     ['Flames of the Faltine','Flames of the Faltine','Aplicação de chamas após dano confirmado e dano recorrente no fim da rodada.'],
+    ['Restoring Factor','Restoring Factor','Recuperação passiva de Focus no fim do turno em combate; avanço narrativo manual fora de combate.'],
     ['Healing Factor','Healing Factor','Cura passiva no fim do turno em combate; avanço narrativo manual permanece disponível.'],
   ])items.ongoingConditions.push(makeEntry(id,description,id.startsWith('mmrpg.')?'Condição':'Poder',{label}));
   items.conditionRecovery.push(makeEntry('mmrpg.bleeding','Remove Sangrando automaticamente ao recuperar Health.','Condição',{label:'Sangrando ao curar'}));

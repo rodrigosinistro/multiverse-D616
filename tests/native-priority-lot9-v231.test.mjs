@@ -7,7 +7,7 @@ const {isMistsOfMunnopor,isAreaLot6,areaKind,areaMaxRadiusSpaces,
  validateEnvironmentalSelection,environmentalRegionData,syncEnvironmentTokens}=await import('../scripts/native-priority-lot6.mjs');
 const {syncGroupEffects,releaseGroupTarget,GROUP_FLAG,TARGET_FLAG}=await import('../scripts/native-priority-lot7.mjs');
 const {actorMovementForAction}=await import('../scripts/combat/turn-tracker-core.mjs');
-const items=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url))).items;
+const items=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url))).items;
 const get=(name,set)=>{const x=items.find(p=>p.name===name&&p.system.powerSet===set);return {...x,id:x._id};};
 const mist=get('Mists of Munnopor','Magic'),fog=get('Control Fog','Weather Control');
 const actor={uuid:'Actor.caster',id:'caster',effects:[],system:{attributes:{rank:{value:3}},movement:{flight:{active:true,value:10},glide:{active:true,value:8},swingline:{active:true,value:6},run:{active:true,value:5}}},

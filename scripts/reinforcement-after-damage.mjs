@@ -99,6 +99,7 @@ export async function applyRetroactiveReinforcement({messageId,sourcePowerId,tar
  try{
   const message=game.messages?.get?.(messageId);
   if(!message)throw Error('Card de dano não encontrado.');
+  if(message.getFlag(S,'nativeRetroBraceApplied')?.some?.(c=>c.targetUuid===targetUuid))throw Error('Este dano já foi corrigido por Brace for Impact.');
   if(message.getFlag(S,'mmdrReinforcementApplied')?.some?.(c=>c.targetUuid===targetUuid))throw Error('Este dano já foi convertido em Focus.');
   const receipt=message.getFlag(S,'mmdrResolved');
   const candidate=receipt?.reinforcementCandidates?.find?.(c=>c.targetUuid===targetUuid&&String(c.sourcePowerId)===String(sourcePowerId));

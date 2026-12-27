@@ -160,7 +160,7 @@ export async function useRicoShieldBounce(source,{targets=values(game.user?.targ
    const rollContext=source.getFlag(SYSTEM,'damageMultiplier')??{};
    const baseMode=normalized(item.system?.attackEdgeMode)==='edge'?1:
      normalized(item.system?.attackEdgeMode)==='trouble'?-1:0;
-   const edges=resolveConditionEdges({actor,targetActors:[target.actor],ability:'agl',attack:true,kind:'ranged',
+   const edges=resolveConditionEdges({actor,targetActors:[target.actor],targetTokens:[target],attackTarget:'agl',ability:'agl',attack:true,kind:'ranged',
      action:'standard',targeted:true,baseMode});
    const options={};
    if(edges.edgeMode)options.edgeMode=edges.edgeMode;

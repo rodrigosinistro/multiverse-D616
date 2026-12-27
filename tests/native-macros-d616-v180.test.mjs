@@ -2,12 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {REGISTERED_AUTOMATIONS} from '../scripts/native-power-registry-data.mjs';
+import {TELEPATHIC_LINK_TEXT} from '../scripts/telepathic-link-text.mjs';
+import {SHIELD_THROW_TEXT} from '../scripts/shield-throw-text.mjs';
 import {resolveNativePowerAutomation,resolveNativePowerByMacroId,planNativePowerDispatch,
   showMacroInfo,registerNativePowerAutomationAPI} from '../scripts/native-power-automations.mjs';
 
 const root=new URL('../',import.meta.url);
 const load=filename=>readFileSync(new URL(filename,root));
-const catalog=JSON.parse(load('apps/charactermancer/data/powers.json')).items;
+const catalog=JSON.parse(load('tests/fixtures/catalog-v302/powers.json')).items;
 const inventory=JSON.parse(load('audit/native-power-inventory-v180.json')).powers;
 const manifest=JSON.parse(load('system.json'));
 const item=(name,set)=>catalog.find(p=>p.name===name&&p.system.powerSet===set);
@@ -54,20 +56,30 @@ const originalPowers=[...sourcePowers].filter(([key])=>key.startsWith('!items!')
 
 test('v180: catalog inventory comes from REAL Powers compendium and lists exactly 398 unique IDs in 27 power sets',()=>{
  assert.equal(inventory.length,398);
- assert.equal(originalPowers.length,398);
+ assert.equal(originalPowers.length,400);
  assert.equal(new Set(inventory.map(p=>p.powerId)).size,398);
  assert.equal(new Set(inventory.map(p=>p.powerSet)).size,27);
  for(const p of inventory){const source=sourcePowers.get(`!items!${p.powerId}`);
   assert.ok(source,`missing source ${p.powerId}`);
-  assert.equal(p.icon,source.img,p.name);
-  assert.equal(p.effect,source.system.effect,p.name);
+  // L45 restores only the portable icons. Keep the v180 inventory historical.
+  const portableIconIds = new Set(['cNxBDdSLzFtHsv3H','jFJq6U1i4B96hPnh','F5PjQ5OkbvVkzJax','1ycusmN5ecRx7o5c']);
+  if (portableIconIds.has(p.powerId)) {
+    assert.equal(p.powerSet,'Animal Control');
+    assert.equal(p.icon,'Marvel%20Multiverse/Imagens/Icones/animal-command.svg',p.name);
+    assert.equal(source.img,'systems/multiverse-d616/icons/animal-control-tiger.png',p.name);
+  } else assert.equal(p.icon,source.img,p.name);
+  // Preserve the historical v180 audit; only explicitly approved corrections
+  // may differ, and both versions must match exactly.
+  const correction=p.powerSet==='Shield Bearer'?SHIELD_THROW_TEXT[p.name]:p.powerSet==='Telepathy'&&p.name==='Telepathic Link'?TELEPATHIC_LINK_TEXT:null;
+  if(correction){assert.equal(p.effect,correction.old,p.name);assert.equal(source.system.effect,correction.current,p.name);}
+  else assert.equal(p.effect,source.system.effect,p.name);
   assert.equal(p.sourceUuid,`Compendium.multiverse-d616.powers.Item.${p.powerId}`);
  }
 });
 
 test('v180: new native Macro compendium is a valid foldered LevelDB, with original icons and inert scripts',()=>{
  const pack=manifest.packs.find(p=>p.name==='macros-d616');
- assert.equal(manifest.version,'0.2.237');assert.equal(pack.type,'Macro');
+ assert.equal(manifest.version,'0.3.0');assert.equal(pack.type,'Macro');
  assert.equal(pack.label,'Macros_D616');
  assert.equal(pack.ownership.PLAYER,'OBSERVER');
  assert.equal([...bundled.keys()].filter(k=>k.startsWith('!folders!')).length,27);

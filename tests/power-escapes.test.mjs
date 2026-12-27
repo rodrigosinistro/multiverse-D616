@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {POWER_ESCAPE_RULES,listPowerEscapes,effectiveEscapeTN,resolvePowerEscapeMessage,attemptPowerEscape} from '../scripts/power-escapes.mjs';
 import {POWER_CONDITIONS,conditionsForOutcome} from '../scripts/power-conditions.mjs';
-const items=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url),'utf8')).items;
+const items=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items;
 const sourceItem=name=>items.find(p=>p.name===name);
 const names=['Elemental Grab','Telekinetic Grab','Webgrabbing','Webcasting','Crimson Bands of Cyttorak','Hellfire Chains','Coiling Crush'];
 test('escapes possuem regras que constam literalmente nas descrições do compêndio',()=>{

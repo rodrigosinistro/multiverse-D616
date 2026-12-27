@@ -30,18 +30,19 @@ function panelFor(actor){
   return panel;
 }
 
-test('team action is first, immediately before concentration in the shared classic/persistent status strip',()=>{
+test('team action is first, followed by Karma and concentration in the shared classic/persistent status strip',()=>{
   const actor={id:'hero',uuid:'Actor.hero',type:'character',system:{attributes:{rank:{value:3}}},statuses:new Set(),effects:[]};
   const panel=panelFor(actor);
   assert.equal(panel.children[0].tagName,'button');
   assert.equal(panel.children[0].dataset.action,'team-maneuver');
   assert.equal(panel.children[0].children.at(-1).textContent,'Equipe');
   assert.match(panel.children[0].attributes['aria-label'],/Manobra de Equipe/);
-  assert.equal(panel.children[1].className,'mmrpg-native-action-hud__concentration');
+  assert.equal(panel.children[1].dataset.action,'karma');
+  assert.equal(panel.children[2].className,'mmrpg-native-action-hud__concentration');
   assert.match(hudCSS,/mmrpg-native-action-hud__team-maneuver\s*\{[^}]*order:\s*-1/s);
   assert.match(hudSource,/mmrpg-native-action-hud__hud3-status is-persistent-status/);
   assert.match(hudSource,/mmrpg-native-action-hud__hud3-status is-classic-status/);
-  const powersSection=hudSource.slice(hudSource.indexOf('  renderPowers(body, actor)'),hudSource.indexOf('  renderAttachedPowerButtons(body'));
+  const powersSection=hudSource.slice(hudSource.indexOf('  renderPowers(body, actor,'),hudSource.indexOf('  renderAttachedPowerButtons(body'));
   assert.doesNotMatch(powersSection,/team-maneuver|is-team-maneuver/,'no Power grid action remains');
 });
 
@@ -72,8 +73,8 @@ test('chat report has guaranteed light background/dark foreground, dialog retain
 
 test('release metadata advanced without changing README or base catalog',()=>{
   const manifest=JSON.parse(readFileSync(new URL('../system.json',import.meta.url),'utf8'));
-  assert.equal(manifest.version,'0.2.237');
+  assert.equal(manifest.version,'0.3.0');
   assert.equal(manifest.download,`https://github.com/rodrigosinistro/multiverse-D616/releases/download/v${manifest.version}/multiverse-d616-v${manifest.version}.zip`);
-  assert.match(readFileSync(new URL('../CHANGELOG.md',import.meta.url),'utf8'),/^## v0\.2\.237/);
+  assert.match(readFileSync(new URL('../CHANGELOG.md',import.meta.url),'utf8'),/^## v0\.3\.0/);
   assert.match(readFileSync(new URL('../README.md',import.meta.url),'utf8'),/Multiverse-D616/);
 });

@@ -27,7 +27,7 @@
       "thumbnail": "systems/multiverse-d616/ui/official/mmrpg-setup-thumbnail.png"
     }
   ],
-  "version": "0.2.237",
+  "version": "0.3.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
@@ -51,9 +51,9 @@
     "scripts/conditions-hud.js",
     "scripts/native-action-hud.mjs",
     "apps/charactermancer/scripts/charactermancer.js",
-    "apps/charactermancer/scripts/utils/mmc-load-traits-tags.js",
     "features/sheet-export-m616/m616-export.js",
-    "scripts/native-power-automations.mjs"
+    "scripts/native-power-automations.mjs",
+    "scripts/fantastic-animations.mjs"
   ],
   "styles": [
     "css/multiverse-d616.css",
@@ -74,7 +74,8 @@
     "styles/automation-center.css",
     "styles/diagnostic-center.css",
     "styles/vehicle-sheet.css",
-    "styles/team-maneuvers.css"
+    "styles/team-maneuvers.css",
+    "styles/fantastic-animations.css"
   ],
   "languages": [
     {
@@ -183,7 +184,7 @@
   ],
   "socket": true,
   "manifest": "https://raw.githubusercontent.com/rodrigosinistro/multiverse-D616/main/system.json",
-  "download": "https://github.com/rodrigosinistro/multiverse-D616/releases/download/v0.2.237/multiverse-d616-v0.2.237.zip",
+  "download": "https://github.com/rodrigosinistro/multiverse-D616/releases/download/v0.3.0/multiverse-d616-v0.3.0.zip",
   "background": "systems/multiverse-d616/ui/official/mmrpg-background.webp",
   "grid": {
     "distance": 5,

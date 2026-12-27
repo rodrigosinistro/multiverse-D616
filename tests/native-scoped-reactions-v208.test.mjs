@@ -76,16 +76,16 @@ test('v208 GM tracker validates actual item ID and saves scope together with spe
   assert.match(source,/\[\.\.\.current\.reactionSpendOrder,scopeToSpend\?\?GENERIC_REACTION\]/);
   assert.match(source,/scopedReactionUsed:\[\]/);
   assert.match(source,/itemId:item\?\.id/);
-  assert.match(source,/waitForAck:resources\.includes\('reaction'\)/);
+  assert.match(source,/waitForAck:preferredResource!=null\|\|resources\.includes\('reaction'\)/);
   assert.match(source,/JSON\.stringify\(nativeReactionUsage\(left\?\.scopedReactionUsed\)\)/);
 });
 
 test('v208 generic Reaction reserves before Focus and skips duplicate turn spend',()=>{
   const source=readFileSync(new URL('../multiverse-d616.mjs',import.meta.url),'utf8');
-  const reserve=source.indexOf('if(scopedReaction){');
+  const reserve=source.indexOf('if(scopedReaction||explicitTelespot||explicitBoost||weatherResource){');
   const spend=source.indexOf('const focusCommitted = await mmCommitFocusForPowerUse');
   assert.ok(reserve>0&&spend>reserve);
-  assert.match(source,/if\(!scopedReserved\)\{[\s\S]*?trackItemUse\?\.\(this\)/);
+  assert.match(source,/if\(!scopedReserved&&!blinkResource\)\{[\s\S]*?trackItemUse\?\.\(this,isTelespot\(this\)\?lot13Context\.resource:null\)/);
   assert.match(source,/if \(!focusCommitted\)\{await refundScoped\(\);return;\}/);
   assert.match(source,/Nenhum Focus gasto/);
 });

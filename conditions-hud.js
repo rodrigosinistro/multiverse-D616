@@ -651,7 +651,8 @@ Hooks.on("renderTokenHUD", (_hud, html) => {
 });
 
 // Key change: only updateCombat; use combat.previous.turn safely
-Hooks.on("updateCombat",(combat, changed)=>{
+Hooks.on("updateCombat",(combat, changed, options)=>{
+  if(options?.m616BubbleTransition)return;
   if(("turn" in changed) || ("round" in changed)) {
     applyEndTurnDamageFromCombat(combat, "updateCombat");
     maybePromptRecoveryOnTurnStart(combat, changed);

@@ -10,7 +10,7 @@ import {isCounterstrikeTechnique,inspectCounterstrikeTrigger,
   from '../scripts/native-power-counterstrike.mjs';
 const NS='multiverse-d616';
 const flag=(doc,name)=>doc.flags?.[NS]?.[name];
-const official=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url))).items
+const official=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url))).items
   .find(p=>p.name==='Counterstrike Technique'&&p.system.powerSet==='Martial Arts');
 assert.ok(official);
 

@@ -7,7 +7,7 @@ const {
  lot11TargetEligibility,activeZeroRescue,zeroRescueActionBlocked,
  applyLot11Activation,syncLot11Support,
 }=await import('../scripts/native-priority-lot11.mjs');
-const S='multiverse-d616',catalog=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url))).items;
+const S='multiverse-d616',catalog=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url))).items;
 function item(name,set){const p=catalog.find(p=>p.name===name&&p.system.powerSet===set);assert.ok(p,name);return {...p,id:p._id};}
 const lets=item("Let's Go",'Healing'),never=item('Never Surrender','Healing'),shelter=item('Mental Shelter','Telepathy');
 let ids=0;

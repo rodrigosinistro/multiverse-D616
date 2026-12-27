@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {TELEPATHIC_LINK_TEXT,prepareTelepathicLinkText} from '../scripts/telepathic-link-text.mjs';
+import {SHIELD_THROW_TEXT,prepareShieldThrowText} from '../scripts/shield-throw-text.mjs';
 import { readFileSync } from 'node:fs';
 
-const readCatalog = () => JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json', import.meta.url), 'utf8')).items;
+const readCatalog = () => JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json', import.meta.url), 'utf8')).items;
 const pack = () => readFileSync(new URL('../packs/mmc-powers-v0186/000002.log', import.meta.url));
 function readVarint(buffer, offset) {
   let value = 0;
@@ -60,7 +62,7 @@ test('todos os poderes do catálogo estão no compêndio com ID e nome correspon
   const catalog = readCatalog();
   const documents = parseWrites(pack());
   const packed = [...documents.keys()].filter((key) => key.startsWith('!items!'));
-  assert.equal(catalog.length, 398);
+  assert.equal(catalog.length, 400);
   assert.equal(packed.length, catalog.length, 'Número de poderes no compêndio difere do catálogo');
   for (const power of catalog) {
     const entry = documents.get(`!items!${power._id}`);
@@ -79,4 +81,34 @@ test('os quatro poderes emocionais de Telepatia estão pesquisáveis no compênd
     assert.equal(matches.length, 1, `${name} deve existir exatamente uma vez`);
     assert.equal(matches[0][1].system.powerSet, 'Telepathy');
   }
+});
+
+test('v277: four Shield Bearer rules agree between the real pack, catalogue and legacy Item preparation',()=>{
+  const catalog=readCatalog(),documents=parseWrites(pack());
+  assert.equal(Object.keys(SHIELD_THROW_TEXT).length,4);
+  for(const [name,rule] of Object.entries(SHIELD_THROW_TEXT)){
+    const item=catalog.find(i=>i.name===name&&i.system.powerSet==='Shield Bearer');
+    assert.ok(item);
+    const packed=documents.get('!items!'+item._id);
+    assert.equal(packed.system.effect,item.system.effect);
+    assert.equal(packed.system.effect,rule.current);
+    assert.match(rule.current,/início do próximo turno/);
+    const old={...item,system:{...item.system,effect:rule.old}};
+    prepareShieldThrowText(old);assert.equal(old.system.effect,rule.current);
+    const custom={...item,system:{...item.system,effect:'Texto personalizado'}};
+    prepareShieldThrowText(custom);assert.equal(custom.system.effect,'Texto personalizado');
+    const wrong={...item,system:{...item.system,powerSet:'Magic',effect:rule.old}};
+    prepareShieldThrowText(wrong);assert.equal(wrong.system.effect,rule.old);
+  }
+});
+
+test('v280: Telepathic Link errata is identical in Charactermancer and Foundry Powers pack',()=>{
+  const item=readCatalog().find(i=>i.name==='Telepathic Link'&&i.system.powerSet==='Telepathy');
+  assert.equal(item.system.effect,TELEPATHIC_LINK_TEXT.current);
+  const doc=parseWrites(pack()).get('!items!'+item._id);
+  assert.equal(doc.system.effect,TELEPATHIC_LINK_TEXT.current);
+  const old={...item,system:{...item.system,effect:TELEPATHIC_LINK_TEXT.old}};
+  prepareTelepathicLinkText(old);assert.equal(old.system.effect,TELEPATHIC_LINK_TEXT.current);
+  const foreign={...item,system:{...item.system,powerSet:'Magic',effect:TELEPATHIC_LINK_TEXT.old}};
+  prepareTelepathicLinkText(foreign);assert.equal(foreign.system.effect,TELEPATHIC_LINK_TEXT.old);
 });

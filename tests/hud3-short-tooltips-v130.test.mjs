@@ -13,7 +13,7 @@ globalThis.CONFIG={statusEffects:[
   ...Array.from({length:6},(_,i)=>({id:`custom.${i}`,name:`Condição ${i}`}))
 ]};
 class Node {
-  constructor(tag){this.tagName=tag;this.className='';this.title='';this.textContent='';this.children=[];this.attributes={};
+  constructor(tag){this.tagName=tag;this.className='';this.title='';this.textContent='';this.children=[];this.attributes={};this.dataset={};
     this.classList={toggle(){}};}
   setAttribute(k,v){this.attributes[k]=v;}
   appendChild(el){this.children.push(el);}

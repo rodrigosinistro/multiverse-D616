@@ -15,6 +15,7 @@ import {reactionCombatant} from './native-power-spider-defenses.mjs';
 import {resolveNativePowerAutomation} from './native-power-automations.mjs';
 import {focusAvailable,focusSpendLimit,validateFocusSpend} from './focus-cost.mjs';
 import {promptD616FocusExtra} from './dialog-v14.mjs';
+import {canUseShieldBearerPower,markShieldThrown,cancelShieldThrow} from './secret-wars-rules.mjs';
 
 const RULES=Object.freeze({
   'Shield Bearer::Shield Deflection':Object.freeze({effect:'trouble',focus:0}),
@@ -51,6 +52,7 @@ export function checkNativeGuardReaction(actor,item,{
   if(!rule)return {ok:false,reason:'Poder de Reação não registrado.'};
   if(!combat?.started)return {ok:false,reason:`${item.name} exige um gatilho em combate ativo.`};
   if(!actor)return {ok:false,reason:'Personagem não identificado.'};
+  if(!canUseShieldBearerPower(actor,item,{notify:false}))return {ok:false,reason:'O personagem está sem o escudo até seu próximo turno.'};
   if(!tracker?.trackItemUse||!tracker?.getState)return {ok:false,reason:'Controle de Reações indisponível.'};
   const combatant=reactionCombatant(actor,combat);
   if(!combatant)return {ok:false,reason:'Este personagem deve participar do combate.'};
@@ -73,7 +75,7 @@ export function nativeGuardReactionCard(item,spent=0){
   if(!rule)return null;
   const notes={
     trouble:'Atacante ou Mestre: use TROUBLE manualmente no card ORIGINAL do ataque contra a Defesa de Agility do defensor. Não faça uma segunda rolagem.',
-    'trouble-ally':'Atacante ou Mestre: use TROUBLE manualmente no card ORIGINAL do ataque de Agility contra o aliado protegido. Confirme o gatilho antes da resolução; o escudo retorna ao usuário.',
+    'trouble-ally':'Atacante ou Mestre: use TROUBLE manualmente no card ORIGINAL do ataque de Agility contra o aliado protegido. Confirme o gatilho antes da resolução; o escudo retorna no início do próximo turno do usuário.',
     knockback:'Mestre: reduza manualmente o recuo em até 1 espaço por ponto da Defesa de Melee do personagem. Confirme se o gatilho foi empurrão ou queda.',
     brace:`Mestre: após o golpe físico e antes de aplicar o dano, ignore manualmente até ${spent} pontos de dano de Health deste ÚNICO ataque. Não reduza Focus damage nem aplique proteção permanente.`,
     'shrink-dodge':'Atacante ou Mestre: aplique 1 TROUBLE manualmente no card ORIGINAL do ataque após o gatilho, antes de confirmar o dano. O poder não faz uma rolagem própria nem cria proteção persistente.',
@@ -100,12 +102,13 @@ export async function declareNativeGuardReaction(item,{
   createMessage=data=>globalThis.ChatMessage?.create?.(data),
   speaker=options=>globalThis.ChatMessage?.getSpeaker?.(options),
   applyMode=data=>data,
+  decorateCard=(data,amount)=>data,
 }={}){
   const actor=item?.actor;
   if(!actor)throw new Error('Personagem não identificado.');
   if(ongoing.has(actor))throw new Error('Há uma Reação deste personagem sendo processada.');
   ongoing.add(actor);
-  let tracked=false,paid=false,paidAmount=0,prior=0,combatant;
+  let tracked=false,paid=false,paidAmount=0,prior=0,combatant,thrown=null;
   try{
     const start=checkNativeGuardReaction(actor,item,{combat,tracker});
     if(!start.ok)throw new Error(start.reason);
@@ -131,8 +134,11 @@ export async function declareNativeGuardReaction(item,{
       await actor.update({'system.focus.value':prior-amount});
       paid=true;paidAmount=amount;
     }
-    return await createMessage(applyMode({speaker:typeof speaker==='function'?speaker({actor}):{},...card}));
+    if(check.rule.effect==='trouble-ally')thrown=await markShieldThrown(actor,item,{combat,sourceTokenId:combatant?.tokenId});
+    return await createMessage(applyMode(decorateCard({speaker:typeof speaker==='function'?speaker({actor}):{},...card},amount)));
   }catch(error){
+    if(thrown)try{await cancelShieldThrow(actor,thrown);}
+    catch(refundError){console.error('[D616] Reação: erro ao devolver escudo',refundError);}
     if(paid){
       try{await actor.update({'system.focus.value':focusAvailable(actor)+paidAmount});}
       catch(refundError){console.error('[D616] Reação: erro no estorno de Focus',refundError);}

@@ -7,7 +7,7 @@ import {decodeSupportPacket,encodeSupportPacket,registerNativeSupportRequestHook
 const SYSTEM='multiverse-d616';
 const KEY='nativeSupportPlayerRequestV2';
 const RESULT='nativeSupportPlayerResultV2';
-const catalog=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url),'utf8')).items;
+const catalog=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items;
 const sourcePower=(name,set)=>catalog.find(p=>p.name===name&&p.system?.powerSet===set);
 const setPath=(obj,path,value)=>{const parts=path.split('.');let current=obj;
  for(const part of parts.slice(0,-1)) current=current[part]??={};

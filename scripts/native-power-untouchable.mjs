@@ -1,3 +1,4 @@
+import {powerSuppressed} from './power-control-rules.mjs';
 /** v0.2.199 — Untouchable Position. This is a targeted, GM-authoritative
  * marker of an ACTUAL attack roll, not an arbitrary player script/macro.
  * The first attack is never modified by this power; subsequent close attacks
@@ -6,7 +7,7 @@
 const NS='multiverse-d616';
 const list=c=>Array.from(c?.contents??c?.values?.()??c??[]);
 const active=e=>!e.disabled&&e?.duration?.expired!==true;
-const owns=actor=>list(actor?.items).some(i=>i?.type==='power'&&i.name==='Untouchable Position'&&i.system?.powerSet==='Martial Arts');
+const owns=actor=>list(actor?.items).some(i=>i?.type==='power'&&!powerSuppressed(i)&&i.name==='Untouchable Position'&&i.system?.powerSet==='Martial Arts');
 const reached=(combat,marker)=>Number(combat?.round)>Number(marker?.expiresRound)||
   (Number(combat?.round)===Number(marker?.expiresRound)&&Number(combat?.turn)>=Number(marker?.expiresTurn));
 export function untouchableExpiration(combat,defenderCombatant){

@@ -1,3 +1,7 @@
+import {hasBurrow} from './godzilla-powers.mjs';
+import {shapeMovement40} from './lot40-state.mjs';
+import {powerSuppressed} from './power-control-rules.mjs';
+import {lot38MovementGrants} from './native-priority-lot38.mjs';
 /**
  * Multiverse D616 v0.2.0 — single movement calculation pipeline for PCs and NPCs.
  * Receives a prepared DataModel (AE changes have already been applied) and the Actor.
@@ -56,7 +60,7 @@ function calcCandidates(actor, movementKey, currentCalc) {
   if (currentCalc) candidate.push(currentCalc);
   const from = [
     ...Array.from(actor?.effects?.contents ?? actor?.effects ?? []),
-    ...Array.from(actor?.items?.contents ?? actor?.items ?? [])
+    ...Array.from(actor?.items?.contents ?? actor?.items ?? []).filter(i=>!powerSuppressed(i))
       .flatMap(item => Array.from(item?.effects?.contents ?? item?.effects ?? [])
         .filter(effect => effect.transfer !== false))
   ];
@@ -100,7 +104,7 @@ function sizeRun(base, size) {
   return safeSpeed(base * (SIZE_SPEED[size] ?? 1));
 }
 function hasUnusualSize(actor) {
-  return Array.from(actor?.items?.contents ?? actor?.items ?? []).some(item =>
+  return Array.from(actor?.items?.contents ?? actor?.items ?? []).filter(i=>!powerSuppressed(i)).some(item =>
     item?.type === 'trait' &&
     (SIZE_TRAITS.has(normalize(item?.name)) || item?.flags?.['multiverse-d616']?.traitId === 'unusual-size')
   );
@@ -124,7 +128,7 @@ function readOutOfCombatMultiplier(movement, raw, actor, movementKey) {
   const oldFactors = [];
   const effects = [
     ...Array.from(actor?.effects?.contents ?? actor?.effects ?? []),
-    ...Array.from(actor?.items?.contents ?? actor?.items ?? [])
+    ...Array.from(actor?.items?.contents ?? actor?.items ?? []).filter(i=>!powerSuppressed(i))
       .flatMap(item => Array.from(item?.effects?.contents ?? item?.effects ?? [])
         .filter(effect => effect.transfer !== false))
   ];
@@ -177,6 +181,8 @@ export function prepareD616Movement(system, actor, labels = {}) {
   const runFromPower = greatestPowerSpeed(neutralRunBySize, 'run', system.movement.run.calc, rank, neutralRunBySize, actor);
   const finalRun = runFromPower;
   const otherRunEffects = restoredRun !== rawRun;
+  const specificGrants = lot38MovementGrants(actor);
+  const shapeGrants = shapeMovement40(actor);
 
   // When a power changes Run, its output must not be multiplied into a second
   // speed power. Basic Climb/Jump/Swim, however, inherit the actual final Run.
@@ -221,6 +227,19 @@ export function prepareD616Movement(system, actor, labels = {}) {
       // and modifiers. Size multiplies these non-flight speeds.
       const regular = sizeRun(original, size);
       combat = greatestPowerSpeed(regular, key, movement.calc, rank, neutralRunBySize, actor);
+      // Webgliding/Webslinging/Levitation: use normal, size-adjusted Run;
+      // no stacking with Speed Run, another source or the placeholder speed.
+      // A separate already-active mode keeps any greater prepared speed.
+      const grant = specificGrants[key];
+      if (grant) {
+        const grantedSpeed = safeSpeed(neutralRunBySize * grant);
+        combat = movement.active === true ? Math.max(combat, grantedSpeed) : grantedSpeed;
+        movement.active = true;
+      }
+    }
+    if (shapeGrants[key]>0) {
+      combat=movement.active===true ? Math.max(combat,shapeGrants[key]) : shapeGrants[key];
+      movement.active=true;
     }
     // Mists of Munnopor: existing flight/gliding/web-swing powers remain on
     // the sheet but cannot be used while this environment status is active.
@@ -235,11 +254,24 @@ export function prepareD616Movement(system, actor, labels = {}) {
     movement.noncom = safeSpeed(movement.value * multiplier);
   }
 
+  if(system.movement.burrow){
+    const active=hasBurrow(actor);
+    Object.assign(system.movement.burrow,{active,value:active?finalRun:0,noncom:active?system.movement.run.noncom:0});
+  }
+
+  // Astral Form's synthetic Actor has an independent, fixed flight mode.
+  const astral = actor?.token?.getFlag?.('multiverse-d616','astralAvatar')
+    ?? Array.from(actor?.effects?.contents ?? actor?.effects ?? []).find(e=>!e.disabled&&e.flags?.['multiverse-d616']?.astralConcentrationMirror)?.flags?.['multiverse-d616']?.astralConcentrationMirror;
+  if(astral && system.movement.flight && Number.isFinite(Number(astral.flightSpeed))){
+    const speed=safeSpeed(astral.flightSpeed);
+    Object.assign(system.movement.flight,{active:true,value:speed,noncom:speed*10});
+  }
+
   if (typeof system.reach === 'number' && raw.reach != null) {
     // Extended Reach 1/2 are different levels of the same power: x4 or x10,
     // NEVER x40. Compute from the raw reach, after size, independent of AE order.
     // Legacy-owned MULTIPLY reach AEs are read by name until migrated.
-    const ownItems = Array.from(actor?.items?.contents ?? actor?.items ?? []);
+    const ownItems = Array.from(actor?.items?.contents ?? actor?.items ?? []).filter(i=>!powerSuppressed(i));
     const actorEffects = Array.from(actor?.effects?.contents ?? actor?.effects ?? []);
     const activeItemEffects = ownItems.flatMap(item =>
       Array.from(item?.effects?.contents ?? item?.effects ?? [])

@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {resolveSupportGMContext,executeNativeSupportTransaction,isCasterToken,registerNativeSupportRequestHooks,encodeSupportPacket,decodeSupportPacket}
   from '../scripts/native-power-support.mjs';
 
-const catalog=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url),'utf8')).items;
+const catalog=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items;
 let seq=0;
 const setPath=(obj,key,value)=>{let current=obj;const parts=key.split('.');
   for(const part of parts.slice(0,-1))current=current[part]??={};current[parts.at(-1)]=value;};

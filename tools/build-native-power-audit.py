@@ -8,7 +8,7 @@ ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('d616ldb',ROOT/'tools/d616-leveldb.py')
 ldb=importlib.util.module_from_spec(spec);spec.loader.exec_module(ldb)
 powers=[v for k,v in ldb.read_entries(ROOT/'packs/mmc-powers-v0186/000002.log').items() if k.startswith('!items!')]
-source=json.loads((ROOT/'apps/charactermancer/data/powers.json').read_text())['items']
+source=json.loads((ROOT/'tests/fixtures/catalog-v302/powers.json').read_text())['items']
 by_id={p['_id']:p for p in source}
 assert len(powers)==len(by_id)==398
 
@@ -117,7 +117,7 @@ report+=f'''| **TOTAL** | **{len(rows)}** |
 
 ## Divergência entre fontes
 
-Encontradas **{len(mismatches)} divergências** entre o LevelDB instalado e `apps/charactermancer/data/powers.json`: 4 caminhos de ícone e 4 textos de efeito. Detalhes em `native-power-catalog-differences-v180.csv`. No LevelDB, os 4 ícones de Animal Control usam caminho externo `Marvel%20Multiverse/...`, que pode não resolver em outras instalações; nesta fase NÃO serão alterados. Para as referências do Macros_D616 usamos estritamente os ícones originais do LevelDB.
+Encontradas **{len(mismatches)} divergências** entre o LevelDB instalado e `tests/fixtures/catalog-v302/powers.json`: 4 caminhos de ícone e 4 textos de efeito. Detalhes em `native-power-catalog-differences-v180.csv`. No LevelDB, os 4 ícones de Animal Control usam caminho externo `Marvel%20Multiverse/...`, que pode não resolver em outras instalações; nesta fase NÃO serão alterados. Para as referências do Macros_D616 usamos estritamente os ícones originais do LevelDB.
 
 ## Anger — observações de regra e projeto
 

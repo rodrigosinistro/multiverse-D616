@@ -9,7 +9,7 @@ import {pendingAbsorption,applyAbsorbedFocusSpend} from '../scripts/energy-absor
 import {selectElementalDefense,assessGuardHit} from '../scripts/elemental-shields.mjs';
 
 const NS='multiverse-d616';
-const catalog=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url))).items;
+const catalog=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url))).items;
 const power=(name,set,actor)=>{
  const source=catalog.find(p=>p.type==='power' && p.name===name&&p.system?.powerSet===set);
  assert.ok(source,`${name}/${set} source`);

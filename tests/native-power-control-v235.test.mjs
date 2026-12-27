@@ -8,7 +8,7 @@ const {resolveItemRange}=await import('../scripts/combat-preflight.mjs');
 const {getMarvelOutcome}=await import('../scripts/power-conditions.mjs');
 const {resolvePowerRoll}=await import('../scripts/power-rolls.mjs');
 const S='multiverse-d616';
-const catalog=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url))).items;
+const catalog=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url))).items;
 let counter=0;
 function collection(entries=[]){return Object.assign(entries,{get(id){return this.find(i=>i.id===id)}});}
 function actor(id){const a={id,uuid:`Actor.${id}`,name:id,items:collection(),effects:collection(),system:{attributes:{rank:{value:6}},focus:{value:30},abilities:{ego:{defense:14}}},testUserPermission:()=>true,

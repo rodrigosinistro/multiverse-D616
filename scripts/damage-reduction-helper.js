@@ -1,3 +1,11 @@
+import {confirmLot43BonusDamage} from './fantastic-bonus-attacks.mjs';
+import {installFantasticTurnMisses} from './fantastic-turn-misses.mjs';
+import {dismissMirrorHit,endMirrorOnHit} from './native-priority-lot24.mjs';
+import {mirrorImageToken} from './lot24-state.mjs';
+import {phasePhysicalContact} from './native-priority-lot3.mjs';
+import {isInitiativeCard} from './initiative-message.mjs';
+import {braceReduction,validLot14Counter} from './native-priority-lot14.mjs';
+import {lot13CanceledEntry} from './native-priority-lot13.mjs';
 import { effectiveTeamDamageReduction } from './team-maneuvers-effects.mjs';
 import {hurledShieldDamageForEntry,consumeHurledShield} from './native-power-hurled-shield.mjs';
 import { scrollCombatChatToResult } from './combat-chat-scroll.mjs';
@@ -55,6 +63,11 @@ Hooks.once("ready", () => {
   game.multiverseD616 ??= {};
   game.multiverseD616.applyCustomRecurringDamage = applyCustomRecurringDamage;
   game.multiverseD616.applyAttackQuickAction = applyAttackQuickAction;
+  installFantasticTurnMisses({isApplying: source => pendingAttackActions.has(source.id) ||
+    Array.from(game.messages?.contents??[]).some(card =>
+      card.getFlag?.(MODULE_ID,'sourceMessageId')===source.id &&
+      (pendingDamageCards.has(card.id)||card.getFlag?.(MODULE_ID,'mmdrResolved')))});
+
 });
 
 function dbg(...args) {
@@ -112,13 +125,18 @@ function targetRefsFromFlags(flags = {}) {
 Hooks.on("preCreateChatMessage", (doc, data, _options, userId) => {
   try {
     if (game.user?.id !== userId) return;
+    if (isInitiativeCard(doc)||isInitiativeCard(data)) {
+      const f=doc?.flags?.[MODULE_ID]??data?.flags?.[MODULE_ID]??{};
+      if(f.targets?.length||f.authorTargets?.length)doc.updateSource({[`flags.${MODULE_ID}.targets`]:[],[`flags.${MODULE_ID}.authorTargets`]:[]});
+      return;
+    }
 
     const scopedFlags = foundry.utils.deepClone(
       doc?.flags?.[MODULE_ID] ?? data?.flags?.[MODULE_ID] ?? {}
     );
     let refs = targetRefsFromFlags(scopedFlags);
 
-    if (!refs.length) {
+    if (!refs.length && !scopedFlags.nativeLot13?.point) {
       refs = normalizeTargetRefs(
         Array.from(game.user?.targets ?? []).map((target) => {
           const tokenDocument = target?.document ?? target;
@@ -248,6 +266,9 @@ function getStructuredEntries(message) {
       ),
       originalDamageReduction: Math.max(0, Number(entry?.originalDamageReduction ?? entry?.damageReduction ?? 0) || 0),
       adamantiumIgnored: Math.max(0, Number(entry?.adamantiumIgnored ?? 0) || 0),
+      plasmaIgnored: Math.max(0, Number(entry?.plasmaIgnored ?? 0) || 0),
+      disruptPersonIgnored: Math.max(0, Number(entry?.disruptPersonIgnored ?? 0) || 0),
+      disruptPersonHealthBypass: entry?.disruptPersonHealthBypass===true,
       effectiveDamageMultiplier: Math.max(
         0,
         Number(entry?.effectiveDamageMultiplier ?? 0) || 0
@@ -258,6 +279,8 @@ function getStructuredEntries(message) {
       flatBonus: Number(entry?.flatBonus ?? 0) || 0,
       normalDamage: Math.max(0,Number(entry?.normalDamage ?? 0) || 0),
       fantastic: Boolean(entry?.fantastic),
+      hit:entry?.hit!==false,
+      nativeLot24Image:entry?.nativeLot24Image===true,
       damageFactor: Number.isFinite(Number(entry?.damageFactor))?Number(entry.damageFactor):undefined,
       customDamageMultiplier: Number.isFinite(Number(entry?.customDamageMultiplier))?Number(entry.customDamageMultiplier):undefined,
     }))
@@ -402,6 +425,7 @@ function getLegacyTargetRefs(message, rootElement) {
 /* ---------------- Rendering ---------------- */
 
 function isDamageMessage(message, rootElement) {
+  if (isInitiativeCard(message)) return false;
   if (getStructuredEntries(message).length) return true;
   const text = String(rootElement?.textContent ?? "").toLowerCase();
   return (
@@ -453,7 +477,7 @@ function renderTargetTable(entries,damageMessage) {
       (entry) => `
         <div class="mmdr-row">
           <span>${escapeHtml(entry.name)}</span>
-          <span>DR ${entry.damageReduction}${entry.adamantiumIgnored ? ` (${entry.originalDamageReduction} − ${entry.adamantiumIgnored} Adamantium)` : ''}</span>
+          <span>DR ${entry.damageReduction}${entry.adamantiumIgnored ? ` (${entry.originalDamageReduction} − ${entry.adamantiumIgnored} Adamantium)` : ''}${entry.plasmaIgnored ? ` (−${entry.plasmaIgnored} Plasma)` : ''}${entry.disruptPersonIgnored ? ` (−${entry.disruptPersonIgnored} Disrupt Person)` : ''}</span>
           <span class="tt">${entry.damage}</span>
         </div>${renderGuardSelector(entry,damageMessage)}`
     )
@@ -593,6 +617,16 @@ async function applyExactEntries(entries, action, modes={}, damageMessage=null) 
   const results = [];
 
   for (const entry of entries) {
+    const image=entry.targetUuid?globalThis.fromUuidSync?.(entry.targetUuid):null;
+    // A vanished synthetic target must never fall back to its base Actor.
+    if(mirrorImageToken(image)||entry.nativeLot24Image===true){
+      const sourceId=damageMessage?.getFlag?.(MODULE_ID,'sourceMessageId');
+      const source=sourceId?game.messages?.get?.(sourceId):null;
+      const hit=action!=='heal'&&entry.hit!==false&&!canceledCatchEntry(source,entry)&&!lot13CanceledEntry(source,entry);
+      if(hit&&mirrorImageToken(image)){await dismissMirrorHit(image);}
+      results.push({name:entry.name,targetUuid:entry.targetUuid,actorUuid:entry.actorUuid,category:entry.category,delta:0,heal:action==='heal',blocked:true,mirrorHit:hit,description:'Mirror Images: nenhum dano ao personagem real.'});
+      continue;
+    }
     const actor = await resolveActor(
       entry.targetUuid,
       entry.actorUuid
@@ -612,15 +646,18 @@ async function applyExactEntries(entries, action, modes={}, damageMessage=null) 
     // Catch Bullets' GM confirmation is bound to the unchanged original roll,
     // not to a global damage modifier. Even previously prepared damage cards
     // respect the intercept at application time.
-    if(!heal&&canceledCatchEntry(source,entry)){
+    if(!heal&&(canceledCatchEntry(source,entry)||lot13CanceledEntry(source,entry))){
       results.push({name:entry.name,targetUuid:entry.targetUuid,actorUuid:entry.actorUuid,
         category:entry.category,delta:0,heal:false,blocked:true,
-        description:'Catch Bullets: projétil físico interceptado; ataque anulado.'});
+        description:lot13CanceledEntry(source,entry)?`${source?.getFlag?.(MODULE_ID,'nativeLot13Intercepted')?.power??'Blink Defense'}: ataque interceptado; dano anulado.`:'Catch Bullets: projétil físico interceptado; ataque anulado.'});
       continue;
     }
     const srcScene=source?.speaker?.scene?game.scenes?.get?.(source.speaker.scene):null;
     const attacker=srcScene?.tokens?.get?.(source?.speaker?.token);
     const victimToken=entry.targetUuid?fromUuidSync?.(entry.targetUuid):null;
+    if(!heal&&attacker?.actor&&victimToken?.actor&&!phasePhysicalContact(attacker.actor,victimToken.actor,entry.category)){
+      results.push({name:entry.name,targetUuid:entry.targetUuid,actorUuid:entry.actorUuid,category:entry.category,delta:0,heal:false,blocked:true,description:'Intangibilidade: contato físico impossível.'});continue;
+    }
     const boundary=!heal&&mode!=='bypass'
       ?findCrossingElementalBarrier(victimToken?.parent,attacker,victimToken):null;
     // All supported attack cards use the same guard precedence.
@@ -665,7 +702,9 @@ async function applyExactEntries(entries, action, modes={}, damageMessage=null) 
     const damageAfterDR=action==='half'
       ?Math.ceil(Math.max(0,Number(damageNow)||0)/2)
       :Math.max(0,Number(damageNow)||0);
-    const delta=damageAfterGuardProtection(guarded,damageAfterDR);
+    const beforeBrace=damageAfterGuardProtection(guarded,damageAfterDR);
+    const brace=heal?0:braceReduction(source,entry,beforeBrace);
+    const delta=beforeBrace-brace;
     // Energy Absorption was already paid and armed by the defender on Item.roll().
     // GM damage application converts Health into Focus without another prompt.
     let absorption=null;
@@ -705,9 +744,11 @@ async function applyExactEntries(entries, action, modes={}, damageMessage=null) 
       targetUuid: entry.targetUuid, actorUuid: entry.actorUuid,
       category: entry.category,
       reinforcementCandidate:retroactiveCandidate,
+      braceCandidate:!heal&&!brace&&!absorption&&entry.category==='health'&&delta>0&&damageMessage&&game.combat?.started&&Number(actor.system?.health?.value)<beforeHealth
+        ?{targetUuid:entry.targetUuid,actorUuid:actor.uuid,healthBefore:beforeHealth,healthAfter:Number(actor.system.health.value),damage:delta,position:`${game.combat.id}:${game.combat.round}:${game.combat.turn}`}:null,
       delta:absorption?0:delta,heal,absorbed:Boolean(absorption),
       blocked:Boolean(guarded&&(guarded.blocked||delta===0)),
-      description:reinforcementNote+shieldNote+(absorption?`Energy Absorption: ${absorption.absorbed} Health ignorados; +${absorption.focusGained} Focus (15 Focus e 1 Reação já gastos na ativação). ${guardDescription}`
+      description:(brace?`Brace for Impact: ${brace} Health ignorados. `:'')+reinforcementNote+shieldNote+(absorption?`Energy Absorption: ${absorption.absorbed} Health ignorados; +${absorption.focusGained} Focus (15 Focus e 1 Reação já gastos na ativação). ${guardDescription}`
         :guardDescription|| (oneShield?.guard?`${delta} ${entry.category==='health'?'Health':'Focus'} de dano após a proteção.`:'')),
     });
   }
@@ -764,7 +805,7 @@ async function applyLegacyFormula(message, rootElement, action, modes={}) {
   return applyExactEntries(normalized,action,modes,message);
 }
 
-async function postConfirmation(results, action) {
+async function postConfirmation(results, action, damageMessage=null) {
   if (!results.length) return;
   const label =
     action === "half" ? "1/2 DANO" : action === "heal" ? "CURA" : "DANO";
@@ -784,7 +825,9 @@ async function postConfirmation(results, action) {
         ? "#b40000"
         : "#444";
 
+  const braceCandidates=results.map(r=>r.braceCandidate).filter(Boolean);
   await ChatMessage.create({
+    ...(damageMessage&&braceCandidates.length?{flags:{[MODULE_ID]:{nativeBraceReceipt:{damageMessageId:damageMessage.id,position:braceCandidates[0].position,targets:braceCandidates.map(c=>({targetUuid:c.targetUuid,damage:c.damage}))}}}}:{}),
     content: `
       <div class="mmdr-confirm" style="background:${background};color:#fff;padding:6px 10px;border-radius:6px;font-weight:600;">
         <div style="font-size:14px;">${label}</div>
@@ -834,6 +877,7 @@ async function confirmDamageMessage(message,action='full',messageElement=null,bu
         ui.notifications?.warn?.('Este ataque já foi confirmado e não pode aplicar dano novamente.');
         return;
       }
+      if(sourceMessage&&!validLot14Counter(sourceMessage)){ui.notifications?.warn?.('Contra-ataque: gatilho original inválido ou alterado. Revise com o Mestre.');return;}
       const decisions=sourceMessage?.getFlag(MODULE_ID,'multiTargetDecisionRollSignature')===rollSignature(sourceMessage?.rolls?.[0])
         ?(sourceMessage.getFlag(MODULE_ID,'multiTargetDecisions')??{}):{};
       if(sourceMessage && !damageCardStillCurrent(message.getFlag(MODULE_ID,'damageApplication'),sourceMessage.rolls?.[0],decisions)){
@@ -858,7 +902,10 @@ async function confirmDamageMessage(message,action='full',messageElement=null,bu
         delta:Math.max(0,Number(r.delta)||0),category:r.category,
         heal:!!r.heal,blocked:!!r.blocked}));
       await message.setFlag(MODULE_ID,'mmdrResolved',{action,at:Date.now(),results:receipt,
-        reinforcementCandidates:results.map(r=>r.reinforcementCandidate).filter(Boolean)});
+        reinforcementCandidates:results.map(r=>r.reinforcementCandidate).filter(Boolean),
+        braceCandidates:results.map(r=>r.braceCandidate).filter(Boolean)});
+      try{await endMirrorOnHit(sourceMessage,exactEntries.filter(e=>results.some(r=>r.targetUuid===e.targetUuid&&(!r.blocked||r.mirrorHit))),action);}
+      catch(error){console.warn('[D616] Mirror Images: encerramento requer Mestre',error);}
       try{await armExploitFromDamage({damageMessage:message,action,receipt});}
       catch(error){console.error('[D616] Exploit: erro ao armar gatilho confirmado',error);}
       try{await postExploitSpecial({damageMessage:message,action,receipt});}
@@ -867,7 +914,7 @@ async function confirmDamageMessage(message,action='full',messageElement=null,bu
       catch(error){console.error('[D616] Brain Drain: falha ao recuperar Focus',error);}
       try{await confirmLeechLife({damageMessage:message,action,results:receipt});}
       catch(error){console.error('[D616] Leech Life: falha ao recuperar Health',error);}
-      await postConfirmation(results, action);
+      await postConfirmation(results, action, message);
       await confirmPowerDamageFromCard(message, action, results.filter(r=>!r.blocked));
       // Uma falha em regra personalizada nunca desfaz nem interrompe o dano já aplicado.
       try { await confirmCustomTargetDamageFromCard(message, action, results.filter(r=>!r.blocked)); }
@@ -888,7 +935,8 @@ async function confirmDamageMessage(message,action='full',messageElement=null,bu
           message.getFlag(MODULE_ID,'damageApplication')?.entries,receipt,action);
         elementalApplied=await applyElementalFantasticFromDamageMessage(message,action,
           new Set(results.filter(r=>r.blocked).map(r=>r.targetUuid)),
-          infusionTargets??eligibleElementalDamageResults(receipt,action));
+          infusionTargets??eligibleElementalDamageResults(receipt,action),
+          infusionTargets??new Set(results.filter(r=>!r.blocked&&!r.heal&&!r.absorbed&&r.targetUuid).map(r=>String(r.targetUuid))));
       }catch(error){console.error('[D616] Falha no efeito Fantástico elemental',error);}
       // Somente agora o Mestre libera o resultado do ataque e os efeitos
       // realmente aplicados, sem a Defesa ou o cálculo reservado.
@@ -901,6 +949,8 @@ async function confirmDamageMessage(message,action='full',messageElement=null,bu
           catch(error){console.error('[D616] Não foi possível publicar resultado do ataque',error);}
         }
       }
+      try{await confirmLot43BonusDamage(message,action,receipt);}
+      catch(error){console.warn('[D616] Lote 43: falha ao liberar o ataque adicional',error);}
       // A ÚNICA mensagem do efeito vem DEPOIS da mensagem DANO/1/2 DANO
       // realmente aplicada, jamais na prévia do card de ataque.
       try{await postElementalFantasticConfirmation(message,elementalApplied);}

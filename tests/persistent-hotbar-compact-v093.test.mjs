@@ -14,7 +14,7 @@ test('v0.2.99 anchored bottom-left with player list moved above, hidden position
 });
 test('v0.2.99 persistent always shows powers; classic abilities preserved',()=>{
   assert.match(source,/const tab = persistent \? "powers" :/);
-  assert.match(source,/if \(tab === "powers"\) \{[\s\S]*?this\.renderPowers\(body, actor\)/);
+  assert.match(source,/if \(tab === "powers"\) \{[\s\S]*?this\.renderPowers\(body, actor, snapshot\)/);
   assert.match(source,/this\.renderAbilities\(body, actor\)/);
   const finalRules=css.slice(css.lastIndexOf('/* v0.2.93'));
   assert.match(finalRules,/mmrpg-native-action-hud__tabs,[\s\S]*?display:\s*none !important/);
@@ -39,5 +39,5 @@ test('v0.2.99 six full-name two-line clickable ability buttons use original test
     assert.ok(source.includes(label));
   const finalRules=css.slice(css.lastIndexOf('/* v0.2.93'));
   assert.match(finalRules,/mmrpg-native-action-hud__quick-ability \{[\s\S]*?flex-direction:\s*column/);
-  assert.equal(manifest.version,'0.2.237');
+  assert.equal(manifest.version,'0.3.0');
 });

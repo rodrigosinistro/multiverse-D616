@@ -1,3 +1,4 @@
+import {phaseOtherActive} from './lot24-state.mjs';
 /** Multiverse-D616 v0.2.220 — priority lot 3.
  * Advance: explicit ally authorization and a one-use off-turn movement credit.
  * Webtrapping: five connected cells, Foundry v14 Region terrain, Agility TN 16
@@ -20,7 +21,7 @@ export const isAdvance=i=>scoped(i,'Advance','Tactics');
 export const isWebtrapping=i=>scoped(i,'Webtrapping','Spider-Powers');
 export const isPhaseSelf=i=>scoped(i,'Phase Self','Phasing');
 export const isQuickPhase=i=>scoped(i,'Quick Phase','Phasing');
-export const phaseSelfActive=actor=>list(actor?.effects).some(effect=>{
+export const phaseSelfActive=actor=>phaseOtherActive(actor)||list(actor?.effects).some(effect=>{
  const cp=effect?.flags?.[S]?.concentrationPower;
  return !effect?.disabled&&effect?.duration?.expired!==true&&cp?.transient===true&&
    (isPhaseSelf(actor?.items?.get?.(cp.itemId))||isQuickPhase(actor?.items?.get?.(cp.itemId)));
@@ -397,7 +398,7 @@ export function registerNativePriorityLot3Hooks({hooks=Hooks}={}){
   const check=message?.getFlag?.(S,'nativeWebCheck');
   if(check?.version===1&&gm()&&!message.getFlag(S,'nativeWebCheckResolved')){
    const container=html.querySelector('.message-content');if(!container)return;
-   const btn=document.createElement('button');btn.type='button';btn.textContent='Webtrapping — confirmar Agility TN 16 (Mestre)';
+   const btn=document.createElement('button');btn.type='button';btn.textContent='Webtrapping — confirmar Agility TN 16 (Mestre)';btn.classList.add("m616-gm-confirm");
    btn.addEventListener('click',async()=>{btn.disabled=true;try{await confirmWebCheck(message);}catch(e){ui.notifications?.warn?.(String(e?.message??e));btn.disabled=false;}});
    container.append(btn);
   }

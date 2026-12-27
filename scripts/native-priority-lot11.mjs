@@ -1,3 +1,4 @@
+import {withActorEffectWrite,deleteLiveEffects} from './effect-write-queue.mjs';
 /** Multiverse-D616 v0.2.233 — priority batch 11.
  * Shared, GM-authoritative Concentration support for Let's Go,
  * Never Surrender and Mental Shelter. Resource spending remains in Item.roll.
@@ -145,7 +146,7 @@ async function syncLot11Now(){
     }
   }
   for(const [actor,id] of expired){if(actor.effects?.get?.(id)||all(actor.effects).some(e=>e.id===id))
-    await actor.deleteEmbeddedDocuments('ActiveEffect',[id]);}
+    await deleteLiveEffects(actor,[id]);}
   // Actors with previously supported effects are included even when the
   // source concentration ended, ensuring restored KO/Demoralized status.
   const actors=new Map();
@@ -159,7 +160,7 @@ async function syncLot11Now(){
       const m=targetMark(e),key=`${actor.uuid}|${m.kind}|${m.sourceEffectId}`;
       const needed=required.get(key);
       if(!needed||e.disabled||e.duration?.expired===true){
-        await actor.deleteEmbeddedDocuments('ActiveEffect',[e.id]);changed++;continue;
+        changed+=await deleteLiveEffects(actor,[e.id]);continue;
       }
       if(m.kind==='shelter'&&Number(e.system?.changes?.find?.(c=>c.key==='system.focusDamageReduction')?.value??e.changes?.find?.(c=>c.key==='system.focusDamageReduction')?.value)!==needed.dr){
         const changes=effectData(m,needed.dr).system.changes;
@@ -174,10 +175,12 @@ async function syncLot11Now(){
     // The core status tracker reacts to Health/Focus updates; here also
     // reconcile status when a rescue concentration is removed at 0.
     for(const [kind,status] of [['health','mmrpg.incapacitated'],['focus','mmrpg.demoralized']]){
-      const zero=Number(actor.system?.[kind]?.value)<=0;
-      const should=zero&&!activeZeroRescue(actor,kind);
-      if(actor.statuses?.has?.(status)!==should&&actor.toggleStatusEffect)
-        await actor.toggleStatusEffect(status,{active:should});
+      await withActorEffectWrite(actor,async()=>{
+        const zero=Number(actor.system?.[kind]?.value)<=0;
+        const should=zero&&!activeZeroRescue(actor,kind);
+        if(actor.statuses?.has?.(status)!==should&&actor.toggleStatusEffect)
+          await actor.toggleStatusEffect(status,{active:should});
+      });
     }
   }
   return changed;

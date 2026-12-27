@@ -1,3 +1,4 @@
+import {loanOriginal} from './lot32-state.mjs';
 /**
  * Multiverse D616 v0.2.72 — Powers stored ON equipment (weapon or ordinary item).
  * Powers are independent copies in a namespaced Item flag, not Actor powers.
@@ -18,7 +19,7 @@ export function getAttachedPowers(item) {
 }
 
 export function attachedPowerUsable(carrier, actor = carrier?.actor) {
-  if (!supportsAttachedPowers(carrier) || !actor || carrier.actor !== actor) return false;
+  if (loanOriginal(carrier) || !supportsAttachedPowers(carrier) || !actor || carrier.actor !== actor) return false;
   if (carrier.type === 'weapon' && carrier.system?.equipped !== true) return false;
   return true;
 }

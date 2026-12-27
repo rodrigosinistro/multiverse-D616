@@ -1,3 +1,4 @@
+import {powerSuppressed} from './power-control-rules.mjs';
 /**
  * Elemental advanced powers — Foundry v14.
  * The four source powers do not have identical success and damage rules.
@@ -18,7 +19,7 @@ const list=collection=>Array.from(collection?.contents??collection?.values?.()??
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function isAdvancedElementalPower(name){return NAMES.has(String(name??'').trim());}
 export function elementalProtection(actor){
-  const protection=list(actor?.items).filter(item=>item.type==='power').map(item=>{
+  const protection=list(actor?.items).filter(item=>item.type==='power'&&!powerSuppressed(item)).map(item=>{
     const level=/^Elemental Protection ([1-4])$/i.exec(String(item.name??'').trim());
     if(!level)return null;
     const cost=parseFocusCost(item.system?.cost);
@@ -27,7 +28,7 @@ export function elementalProtection(actor){
   return protection[0]??null;
 }
 export function telekineticProtection(actor){
-  const protection=list(actor?.items).filter(item=>item.type==='power').map(item=>{
+  const protection=list(actor?.items).filter(item=>item.type==='power'&&!powerSuppressed(item)).map(item=>{
     const match=/^Telekinetic Protection ([1-4])$/i.exec(String(item.name??'').trim());
     if(!match)return null;
     const level=Number(match[1]);

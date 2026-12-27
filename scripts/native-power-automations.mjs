@@ -10,7 +10,7 @@ import {dispatchLegacyEnergyBeforeRoll,legacyControllerDescriptor,inspectLegacyC
 import {checkNativeRecoveryUse,applyNativeRecovery} from './native-power-recovery.mjs';
 import {applyAttackStance,attackStanceMeleeBonus} from './native-power-martial-stances.mjs';
 import {focusedMeleeFocusDamage,focusedMeleeFocusHint} from './native-power-focused-attacks.mjs';
-import {checkNativeBlurUse,applyNativeBlur} from './native-power-blur.mjs';
+import {checkNativeBlurUse,applyNativeBlur,isBlinkBarrage} from './native-power-blur.mjs';
 const SYSTEM = 'multiverse-d616';
 const norm = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLocaleLowerCase('en-US').replace(/\s+/g,' ');
 const scopedKey = (powerSet, name) => `${norm(powerSet)}::${norm(name)}`;
@@ -106,6 +106,7 @@ import {isVenomSword,applyVenomSword} from './native-priority-lot1.mjs';
 
 export async function commitNativePowerAfterFocus(actor,item,spent) {
   if(isVenomSword(item))return applyVenomSword(actor,item);
+  if(isBlinkBarrage(item))return applyNativeBlur(actor,item,spent);
   const record=resolveNativePowerAutomation(item);
   if(record?.handlerId==='anger' && record.status==='native-active')
     return applyAngerConcentration(actor,item,spent);

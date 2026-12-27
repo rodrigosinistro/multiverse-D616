@@ -88,10 +88,11 @@ class MMHT {
 
     Hooks.on("renderChatMessageHTML", (message, html) => {
       try {
+        const actor = message.speaker?.actor ? game.actors?.get(message.speaker.actor) : null;
+        if (!actor) return;
         for (const el of html.querySelectorAll("[data-item-id]")) {
           const id = el.dataset.itemId;
-          const actor = message.speaker?.actor ? game.actors?.get(message.speaker.actor) : null;
-          const item = actor?.items?.get?.(id);
+          const item = actor.items?.get?.(id);
           if (!item) continue;
 
           const sys = item.system ?? {};

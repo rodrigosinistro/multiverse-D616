@@ -14,6 +14,29 @@ export function combatChangeAffectsActorSheets(changed) {
   return Object.keys(changed).some(key => SHEET_RELEVANT_COMBAT_FIELDS.has(key));
 }
 
+// Counters are displayed by the HUD/tracker, not on Actor sheets. Only
+// suppress this specifically known flag; preserve refresh for mixed packets,
+// roster/initiative/visibility changes, other flags and unknown payloads.
+export function combatantChangeAffectsActorSheets(changed) {
+  const root = 'flags.multiverse-d616.turnTracker';
+  let seen = false;
+  function countersOnly(object, prefix = '') {
+    if (!object || typeof object !== 'object' || Array.isArray(object)) return false;
+    const entries = Object.entries(object);
+    if (!entries.length) return false;
+    for (const [key, value] of entries) {
+      const path = prefix ? prefix + '.' + key : key;
+      if (!prefix && (path === '_id' || path === '_stats' || path.startsWith('_stats.'))) continue;
+      if (path === root || path.startsWith(root + '.')) seen = true;
+      else if (path === 'flags' || path === 'flags.multiverse-d616') {
+        if (!countersOnly(value, path)) return false;
+      } else return false;
+    }
+    return true;
+  }
+  return !(countersOnly(changed) && seen);
+}
+
 export function makeCombatSheetRefreshScheduler(render, requestFrame) {
   let queued = false;
   return () => {

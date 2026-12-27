@@ -1,0 +1,10 @@
+import fs from 'node:fs';
+import {resolvePowerRoll} from '../scripts/power-rolls.mjs';
+import {classifyItemAction} from '../scripts/combat/turn-tracker-core.mjs';
+import {POWER_CONDITIONS} from '../scripts/power-conditions.mjs';
+import {POWER_DAMAGE_FACTORS,HALF_TO_FULL_POWERS} from '../scripts/power-fantastic-damage.mjs';
+import {auditPowerCatalog} from '../scripts/power-catalog-audit.mjs';
+import {REGISTERED_AUTOMATIONS} from '../scripts/native-power-registry-data.mjs';
+const items=JSON.parse(fs.readFileSync(new URL('../tests/fixtures/catalog-v302/powers.json',import.meta.url))).items;
+const rows=items.map(i=>({id:i._id,roll:resolvePowerRoll(i),action:classifyItemAction(i),conditions:Object.hasOwn(POWER_CONDITIONS,i.name)?POWER_CONDITIONS[i.name]:null,damageFactor:Object.hasOwn(POWER_DAMAGE_FACTORS,i.name)||HALF_TO_FULL_POWERS.includes(i.name)}));
+console.log(JSON.stringify({rows,registry:REGISTERED_AUTOMATIONS,catalog:auditPowerCatalog(items)}));

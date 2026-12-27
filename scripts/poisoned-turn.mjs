@@ -115,7 +115,8 @@ export async function resolvePoisonCheck(message){
   }finally{processing.delete(request.promptId);}
 }
 export function registerPoisonTurnHooks(){
-  Hooks.on('updateCombat',(combat,changes)=>{
+  Hooks.on('updateCombat',(combat,changes,options)=>{
+    if(options?.m616BubbleTransition)return;
     if('turn' in (changes??{})||'round' in (changes??{})||'started' in (changes??{}))
       void offerPoisonCheck(combat).catch(e=>console.error('[D616] Poison turn',e));
   });

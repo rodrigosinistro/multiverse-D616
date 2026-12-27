@@ -1,5 +1,5 @@
 /** Safe catalog reconciliation for Foundry VTT v14 and the D616 Charactermancer.
- * The official helper JSON is the base. Pack records with the same ID refresh
+ * The official Powers compendium is the base. Pack records with the same ID refresh
  * their runtime fields/effects, while World records take precedence on matches.
  * Different powers sharing only a name (or even name + set) are not discarded
  * unless their actual effect content is equivalent.
@@ -87,6 +87,37 @@ export function applyVerifiedPowerPrerequisites(power) {
 export function reconcilePowerCatalog(base=[], packs=[], world=[], corrections=new Map()) {
   const rows = [];
   const sources = [];
+  // The old findIndex scanned all earlier rows and normalized their long effect
+  // texts repeatedly. Maintain both keys, retaining the FIRST matching slot
+  // even when ID and equivalent content point to different existing rows.
+  const byId=new Map(), byContent=new Map(), keys=[];
+  const contentKey=p=>{
+    const desc=descriptionKey(p);
+    return desc?JSON.stringify([powerIdentity(p),desc]):null;
+  };
+  const addKey=(index,key,at)=>{
+    if(!key)return;
+    if(!index.has(key))index.set(key,new Set());
+    index.get(key).add(at);
+  };
+  const removeKey=(index,key,at)=>{
+    if(!key)return;
+    const slots=index.get(key);slots?.delete(at);
+    if(!slots?.size)index.delete(key);
+  };
+  const first=(index,key)=>{
+    let at=Infinity;
+    for(const slot of index.get(key)??[])if(slot<at)at=slot;
+    return at;
+  };
+  const writeKeys=(at,id,content)=>{
+    if(keys[at]){
+      removeKey(byId,keys[at].id,at);
+      removeKey(byContent,keys[at].content,at);
+    }
+    keys[at]={id,content};
+    addKey(byId,id,at);addKey(byContent,content,at);
+  };
   const add = (original, source) => {
     if (!powerNameKey(original)) return;
     let power = original;
@@ -97,13 +128,12 @@ export function reconcilePowerCatalog(base=[], packs=[], world=[], corrections=n
       system: {...(original.system || {}), prerequisites: correction.prerequisites}
     };
     const id = idKey(power);
-    // Exact ID wins. If the ID changed on world import, require the same
-    // set, name AND meaningful description to consider it a duplicate.
-    const at = rows.findIndex(p =>
-      (id && idKey(p) === id) ||
-      (powerIdentity(p) === powerIdentity(power) &&
-       descriptionKey(p) && descriptionKey(p) === descriptionKey(power)));
-    if (at < 0) { rows.push(power); sources.push(source); return; }
+    const content=contentKey(power);
+    const at=Math.min(first(byId,id),first(byContent,content));
+    if (!Number.isFinite(at)) {
+      writeKeys(rows.length,id,content);
+      rows.push(power);sources.push(source);return;
+    }
     const current = rows[at];
     const oldSource = sources[at];
     const weights = {base:0, pack:1, world:2};
@@ -121,6 +151,7 @@ export function reconcilePowerCatalog(base=[], packs=[], world=[], corrections=n
         (!Array.isArray(power.effects) || !power.effects.length)) merged.effects = current.effects;
     else if (!Array.isArray(power.effects) && Array.isArray(current.effects)) merged.effects = current.effects;
     rows[at] = merged; sources[at] = source;
+    writeKeys(at,idKey(merged),contentKey(merged));
   };
   for (const p of base || []) add(p,'base');
   for (const p of packs || []) add(p,'pack');

@@ -49,9 +49,13 @@ export function getPowerDamageFactor(name,{fantastic=false, suppressFantastic=fa
  * Preserve both rawDamage (for barriers) and DR-adjusted damage (for target).
  * Half damage rounds up, matching the existing Narrator 1/2 DANO button.
  */
-export function calculatePowerDamage({powerName, fantastic=false,suppressFantastic=false,enabled=undefined,
+export function isHeroicPenanceTarget(powerName,targetActor){
+  return powerName==='Penance Stare'&&Array.from(targetActor?.items?.contents??targetActor?.items?.values?.()??targetActor?.items??[]).some(i=>i.type==='tag'&&String(i.name??'').trim().toLowerCase()==='heroic');
+}
+export function calculatePowerDamage({powerName, targetActor=null, fantastic=false,suppressFantastic=false,enabled=undefined,
   marvelDie,damageMultiplier,damageReduction=0,ability=0,bonus=0}={}) {
-  const factor=getPowerDamageFactor(powerName,{fantastic,suppressFantastic,enabled});
+  const heroic=isHeroicPenanceTarget(powerName,targetActor);
+  const factor=getPowerDamageFactor(powerName,{fantastic,suppressFantastic,enabled})*(heroic?0.5:1);
   const params={marvelDie,damageMultiplier,damageReduction,ability,bonus,fantastic:false};
   const normal=calculateD616Damage(params);
   const raw=calculateD616Damage({...params,damageReduction:0});
@@ -60,7 +64,7 @@ export function calculatePowerDamage({powerName, fantastic=false,suppressFantast
     damage: Math.ceil(normal.damage*factor),
     rawDamage: Math.ceil(raw.damage*factor),
     powerDamageFactor:factor,
-    specialDamage:(enabled===undefined?automationEnabled('fantasticDamage',undefined,powerName):Boolean(enabled)) &&
-      Object.hasOwn(POWER_DAMAGE_FACTORS,String(powerName??'').trim()),
+    specialDamage:heroic||((enabled===undefined?automationEnabled('fantasticDamage',undefined,powerName):Boolean(enabled)) &&
+      Object.hasOwn(POWER_DAMAGE_FACTORS,String(powerName??'').trim())),
   };
 }

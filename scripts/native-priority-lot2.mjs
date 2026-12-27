@@ -275,8 +275,8 @@ export function registerNativePriorityLot2Hooks({hooks=globalThis.Hooks}={}){
   const container=html.querySelector('.message-content');if(!container)return;
   const source=globalThis.game?.messages?.get?.(ctx.sourceId);
   if(!catchDecision(message.rolls[0],source,ctx).ok)return;
-  const btn=document.createElement('button');btn.type='button';btn.textContent='Catch Bullets — confirmar interceptação (Mestre)';
-  btn.className='m616-catch-bullets-confirm';
+  const btn=document.createElement('button');btn.type='button';btn.textContent='Catch Bullets — confirmar interceptação (Mestre)';btn.classList.add("m616-gm-confirm");
+  btn.className='m616-catch-bullets-confirm m616-gm-confirm';
   btn.addEventListener('click',async()=>{btn.disabled=true;try{await confirmCatchBullets(message);}
    catch(error){globalThis.ui?.notifications?.warn?.(String(error?.message??error));btn.disabled=false;}});
   container.append(btn);

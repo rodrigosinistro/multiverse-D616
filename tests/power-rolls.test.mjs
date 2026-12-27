@@ -7,11 +7,11 @@ import {
   hasNaturalUltimateFantastic,
 } from '../scripts/power-rolls.mjs';
 
-const items = JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json', import.meta.url))).items;
+const items = JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json', import.meta.url))).items;
 const names = new Set(items.map(i => i.name));
 
-test('72 poderes mapeados cobrem entradas reais e fornecem atributo válido', () => {
-  assert.equal(Object.keys(POWER_ROLL_RULES).length, 72);
+test('74 poderes mapeados cobrem entradas reais e fornecem atributo válido', () => {
+  assert.equal(Object.keys(POWER_ROLL_RULES).length, 74);
   for (const [name, rule] of Object.entries(POWER_ROLL_RULES)) {
     assert.ok(names.has(name), name);
     const item = items.find(i => i.name === name);

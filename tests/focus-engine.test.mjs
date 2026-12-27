@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseFocusCost, focusMaintenanceDuration, validateFocusSpend } from '../scripts/focus-cost.mjs';
 
-const catalog = JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json', import.meta.url))).items;
+const catalog = JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json', import.meta.url))).items;
 const ongoing = catalog.filter(i => parseFocusCost(i.system?.cost).perTurn);
 
 test('cobertura exata dos custos recorrentes do compêndio auxiliar', () => {

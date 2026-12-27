@@ -1,3 +1,4 @@
+import {powerSuppressed} from './power-control-rules.mjs';
 /** Multiverse-D616 v0.2.119 — Central 4.7: gatilhos de resultado por alvo e catálogo de poderes.
  * A whitelist of safe triggers/conditions/effects: no user-supplied JavaScript,
  * no arbitrary update paths, and no client-owned mutations. GM authority only.
@@ -89,7 +90,7 @@ export function powerMatchesRule(rule,item){
   return true;
 }
 export function ownedPowersForRule(actor,rule){
-  return list(actor?.items).filter(item=>powerMatchesRule(rule,item));
+  return list(actor?.items).filter(item=>!powerSuppressed(item)&&powerMatchesRule(rule,item));
 }
 const rollEffects=new Set(['edge','trouble']);
 const activeGM=()=>Boolean(globalThis.game?.user?.isGM) &&
@@ -922,6 +923,7 @@ export function registerCustomAutomationHooks(){
   // when `updateCombat` provides only partial change fields. Both routes are
   // safe because each turn has a unique persisted message flag.
   Hooks.on('combatTurn',combat=>{
+    if(combat?.getFlag?.('multiverse-d616','timeOutPhase')?.participantIds)return;
     if(activeGM()&&combat?.started)void processCustomConditionTurn(combat)
       .catch(error=>console.error('[D616] Aviso de condições (combatTurn)',error));
   });
@@ -932,7 +934,8 @@ export function registerCustomAutomationHooks(){
     if(actor&&(effect?.parent===actor||effect?.parent?.actor===actor))
       void processCustomConditionTurn(combat).catch(error=>console.error('[D616] Aviso de condição criada',error));
   });
-  Hooks.on('updateCombat',(combat,change)=>{
+  Hooks.on('updateCombat',(combat,change,options)=>{
+    if(options?.m616BubbleTransition)return;
     if(!activeGM()||!combat?.started)return;
     if(!('round' in (change??{})||'turn' in (change??{})||change.started===true))return;
     const previous=combat.previous??{};

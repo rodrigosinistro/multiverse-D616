@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { POWER_CONDITIONS, conditionsForOutcome, getMarvelOutcome, normalizeConditionDefense,
   syncPowerConditions, expirePowerConditions, confirmPowerDamageFromCard,
  mustConfirmPowerDamage, filterDamageDependentRules, elementalSpecialForPower } from '../scripts/power-conditions.mjs';
-const items=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url),'utf8')).items;
+const items=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items;
 const foundryRoot=new URL('../',import.meta.url);
 function item(name){return items.find(i=>i.name===name);}
 const good={success:true,fantastic:false}, fantastic={success:true,fantastic:true}, miss={success:false,fantastic:true};
@@ -212,11 +212,11 @@ test('Wisecracker aguarda confirmação de dano; não exige dano positivo para s
  env.msg.rolls=[roll(8,1)];await syncPowerConditions(env.msg);
  assert.equal(env.effects.length,0,'Edge/Trouble corrigido para falha remove condição');
 });
-test('sangramento de Razorwebs depende de perda efetiva de Health após redução',async()=>{
+test('Razorwebs: Fantástico confirmado causa sangramento mesmo com RD total',async()=>{
  const env=setupMock({name:'Razorwebs',marvel:1});
  const dm={id:'dm2',getFlag(ns,k){return k==='sourceMessageId'?'msg1':null;}};
  await confirmPowerDamageFromCard(dm,'full',[{targetUuid:env.token.uuid,delta:0}]);
- assert.equal(env.effects.length,0);
+ assert.deepEqual(env.effects.map(e=>e.statuses[0]),['mmrpg.bleeding']);
  await confirmPowerDamageFromCard(dm,'full',[{targetUuid:env.token.uuid,delta:6}]);
  assert.deepEqual(env.effects.map(e=>e.statuses[0]),['mmrpg.bleeding']);
 });
@@ -527,4 +527,34 @@ test('v0.2.67: Hellfire Chains só mantém Concentração quando Fantástico pre
  assert.equal(await confirmPowerDamageFromCard(mDamage,'full',[{targetUuid:m.token.uuid,delta:10,category:'health',blocked:false,heal:false}]),true);
  assert.deepEqual(removedM,[],'Fantástico mantém a Concentração');
  assert.deepEqual(m.effects.map(e=>e.flags['multiverse-d616'].powerCondition.status).sort(),['grabbed','paralyzed']);
+});
+
+test('L42 Leaping Leglock applies the two prone conditions only after GM confirmation, no duplicates, preserves manual conditions and rerolls',async()=>{
+ const env=setupMock({name:'Leaping Leglock',marvel:1,rollTotal:19,defense:16});
+ let next=0;
+ env.source.createEmbeddedDocuments=async(type,docs)=>{
+  const saved=docs.map(d=>({...d,id:'self'+(++next)}));env.source.effects.push(...saved);return saved;
+ };
+ env.source.deleteEmbeddedDocuments=async(type,ids)=>{
+  env.source.effects=env.source.effects.filter(e=>!ids.includes(e.id));
+ };
+ const manual={id:'manual',statuses:['mmrpg.prone'],flags:{}};
+ env.target.effects.push(manual);
+ await syncPowerConditions(env.msg);
+ assert.deepEqual(env.target.effects,[manual]);assert.equal(env.source.effects.length,0);
+ const card={id:'damage',getFlag:(ns,k)=>k==='sourceMessageId'?env.msg.id:undefined};
+ const rec=[{targetUuid:env.token.uuid,category:'health',delta:15}];
+ assert.equal(await confirmPowerDamageFromCard(card,'full',rec),true);
+ const auto=()=>env.target.effects.filter(e=>e!==manual).map(e=>e.statuses[0]);
+ assert.deepEqual(auto(),['mmrpg.grabbed','mmrpg.stunned','mmrpg.prone']);
+ assert.deepEqual(env.source.effects.map(e=>e.statuses[0]),['mmrpg.prone']);
+ assert.equal(env.source.effects[0].flags['multiverse-d616'].powerCondition.ruleIndex,2,'preserve existing self-prone rule identity');
+ await syncPowerConditions(env.msg);
+ assert.equal(auto().length,3);assert.equal(env.source.effects.length,1);
+ env.msg.rolls=[roll(19,2)];await syncPowerConditions(env.msg);
+ assert.deepEqual(auto(),[]);assert.equal(env.source.effects.length,0);
+ await confirmPowerDamageFromCard(card,'full',rec);
+ assert.deepEqual(auto(),['mmrpg.grabbed','mmrpg.prone']);assert.equal(env.source.effects.length,1);
+ env.msg.rolls=[roll(10,1)];await syncPowerConditions(env.msg);
+ assert.deepEqual(env.target.effects,[manual]);assert.equal(env.source.effects.length,0);
 });

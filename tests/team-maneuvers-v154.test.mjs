@@ -80,11 +80,11 @@ test('changing combat or not starting combat prevents payment',async()=>{
  assert.equal(actors[0].system.focus.value,25);
 });
 
-test('character sheet and HUD expose Team Maneuvers; no permanent condition, DR or die manipulation',()=>{
+test('HUD exposes Team Maneuvers without cluttering the character sheet; no permanent condition, DR or die manipulation',()=>{
  const sheet=source('../templates/actor/actor-character-sheet.hbs');
  const actorJS=source('../multiverse-d616.mjs');const hud=source('../scripts/native-action-hud.mjs');
  const implementation=source('../scripts/team-maneuvers.mjs');
- assert.match(sheet,/d616-team-open/);assert.match(actorJS,/openTeamManeuverDialog\(this\.actor\)/);
+ assert.doesNotMatch(sheet,/d616-team-open|system\.teamManeuver\.(maneuverType|level)/);assert.match(actorJS,/openTeamManeuverDialog\(this\.actor\)/);
  assert.match(hud,/team\.dataset\.action = 'team-maneuver'/);assert.match(hud,/openTeamManeuverDialog\(actor\)/);
  assert.doesNotMatch(implementation,/createEmbeddedDocuments\(['"]ActiveEffect/);
  assert.match(implementation,/Benefício ativado automaticamente/);
@@ -95,7 +95,7 @@ test('character sheet and HUD expose Team Maneuvers; no permanent condition, DR 
 test('README is byte-for-byte identical to approved release; CHANGELOG records latest 157',()=>{
  const readme=readFileSync(new URL('../README.md',import.meta.url));
  assert.equal(createHash('sha256').update(readme).digest('hex'),'04838f7de55c47a833f548639088158f9827c26be17f8a12ea8f49164bdf45cf');
- assert.match(source('../CHANGELOG.md'),/^## v0\.2\.237/);
+ assert.match(source('../CHANGELOG.md'),/^## v0\.3\.0/);
 });
 
 test('a maneuver cannot be executed in a later round than it was prepared',async()=>{

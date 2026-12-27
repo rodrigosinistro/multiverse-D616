@@ -19,7 +19,7 @@ const seven=[
  ['Elemental Suffocation','reference-existing','elemental-suffocation'],
 ];
 test('v215: 7 poderes elementais identificados pelo compêndio original sem macros executáveis privilegiadas',()=>{
- const original=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url))).items;
+ const original=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url))).items;
  const registry=REGISTERED_AUTOMATIONS;
  assert.equal(registry.length,162);
  assert.equal(new Set(registry.map(x=>x.powerId)).size,registry.length);
@@ -41,7 +41,7 @@ test('v215: 7 poderes elementais identificados pelo compêndio original sem macr
 test('reúso: Barrage mantém fator meio/inteiro e Grab preserva Ego contra Melee',()=>{
  assert.equal(getPowerDamageFactor('Elemental Barrage',{fantastic:false,enabled:true}),.5);
  assert.equal(getPowerDamageFactor('Elemental Barrage',{fantastic:true,enabled:true}),1);
- const original=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url))).items;
+ const original=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url))).items;
  const grab=resolvePowerRoll(original.find(x=>x.name==='Elemental Grab'&&x.system.powerSet==='Elemental Control'));
  assert.equal(grab.ability,'ego');assert.equal(grab.attackTarget,'mle');
  assert.equal(grab.checkOnly,true);

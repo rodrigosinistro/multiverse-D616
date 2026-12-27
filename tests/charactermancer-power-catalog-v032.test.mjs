@@ -6,7 +6,7 @@ import {
 } from '../apps/charactermancer/scripts/utils/mmc-power-catalog.mjs';
 
 const SRC = readFileSync(new URL('../apps/charactermancer/scripts/charactermancer.js',import.meta.url),'utf8');
-const CATALOG = JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url),'utf8')).items;
+const CATALOG = JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items;
 const P = (name,powerSet,effect) => ({_id: `${name}.${powerSet}`, name, system:{powerSet,effect}});
 
 test('Spider-Powers shows only Spider-Powers Jump tiers, not Super-Strength', () => {

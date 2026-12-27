@@ -97,10 +97,15 @@ Hooks.on("renderChatMessageHTML", async (message, html) => {
     const flavor = message.flavor ?? "";
     if (!/(?:power|poder)\s*:/i.test(flavor)) return;
 
+    // No captured power means this legacy path cannot add metadata.
+    // Reject before reading rendered innerText (which can force layout).
+    const actorId = message.speaker?.actor;
+    const capture = actorId ? lastPowerByActor.get(actorId) : null;
+    if (!capture || (now() - capture.at) > 5000) return;
+
     // Abort if this looks like a roll/result or DR helper card
+    if (html.querySelector(".dice-roll, .dice-result, .dice-total, .dice-tooltip, .mm-dr-buttons, .mm-dr, .mmdr, [data-mmdr]")) return;
     const contentEl = html.querySelector(".message-content") || html;
-    const innerText = norm(contentEl?.innerText || "");
-    
     const rawText0 = String(contentEl?.innerText || "");
     const text0 = rawText0
       .replace(/damagetype\s*:\s*\w+/ig, "")
@@ -113,14 +118,7 @@ Hooks.on("renderChatMessageHTML", async (message, html) => {
       /\bdamage\s*multiplier\b/i.test(text0) ||
       /\bdamageReduction\b/.test(text0) ||
       /\bheal(?:ed|s)?\b|\bcura\b/i.test(text0);
-if (
-      html.querySelector(".dice-roll, .dice-result, .dice-total, .dice-tooltip, .mm-dr-buttons, .mm-dr, .mmdr, [data-mmdr]")
-      || damageLike || /\b(aplicar|½ dano|curar|resumo por alvo|apply|half damage|heal|damage reduction)\b/i.test(contentEl?.innerText || "")
-    ) return;
-
-    const actorId = message.speaker?.actor;
-    const capture = actorId ? lastPowerByActor.get(actorId) : null;
-    if (!capture || (now() - capture.at) > 5000) return;
+    if (damageLike || /\b(aplicar|½ dano|curar|resumo por alvo|apply|half damage|heal|damage reduction)\b/i.test(rawText0)) return;
 
     // resolve o item
     let item = null;
@@ -134,7 +132,7 @@ if (
     // Confirma que este card é o de DESCRIÇÃO comparando um snippet do texto do item
     const snippet = getItemDescSnippet(item);
     if (snippet && snippet.length >= 30) {
-      const hay = innerText;
+      const hay = norm(rawText0);
       if (!hay.includes(snippet)) return; // não é o card da descrição
     }
 
@@ -160,6 +158,8 @@ if (
 // renderChatMessageHTML hook with a native HTMLElement.
 Hooks.on("renderChatMessageHTML", async (message, html) => {
   try {
+    const actorId = message?.speaker?.actor;
+    if (!actorId) return;
     const el = html;
     const contentEl = el.querySelector?.(".message-content") || el;
     if (!contentEl || contentEl.querySelector?.(".mcpd-card")) return;
@@ -171,8 +171,7 @@ Hooks.on("renderChatMessageHTML", async (message, html) => {
       /(?:power|poder)\s*:\s*([^\n\r<]+)/i
     );
     const powerName = m?.[1]?.trim();
-    const actorId = message.speaker?.actor;
-    if (!powerName || !actorId) return;
+    if (!powerName) return;
 
     const actor = game.actors?.get(actorId);
     if (!actor) return;

@@ -10,11 +10,11 @@ const P=(id,name,powerSet,effect,extra={})=>({
   _id:id,name,type:'power',system:{powerSet,effect,prerequisites:'',...extra},effects:[]
 });
 const src=readFileSync(new URL('../apps/charactermancer/scripts/charactermancer.js',import.meta.url),'utf8');
-const catalog=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url),'utf8')).items;
+const catalog=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items;
 
-test('398 poderes auxiliares permanecem disponíveis, incluindo homônimos de diferentes conjuntos',()=>{
-  assert.equal(catalog.length,398);
-  assert.equal(dedupePowerCatalog(catalog).length,398);
+test('400 poderes auxiliares permanecem disponíveis, incluindo homônimos de diferentes conjuntos',()=>{
+  assert.equal(catalog.length,400);
+  assert.equal(dedupePowerCatalog(catalog).length,400);
   assert.ok(catalog.some(p=>p.name==='Flare'&&p.system.powerSet==='Magic'));
   assert.ok(catalog.some(p=>p.name==='Flare'&&p.system.powerSet==='Illusion'));
 });

@@ -1,3 +1,5 @@
+import {hasRestoringFactor} from './godzilla-powers.mjs';
+export {hasRestoringFactor};
 import { effectiveTeamDamageReduction } from './team-maneuvers-effects.mjs';
 /** Multiverse D616 v0.2.62 — recurring Power effects with explicit timing.
  * Do not conflate Flames of the Faltine (END OF ROUND) with Ablaze
@@ -41,6 +43,30 @@ export async function healOutsideCombat(actor){
   await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor}),
     content:`<p><b>${foundry.utils.escapeHTML?.(actor.name)??actor.name}</b>: Healing Factor recuperou <b>${next-before} Health</b> (turno narrativo fora de combate).</p>`});
   return true;
+}
+export function nextRestoringFocus(actor){
+  const now=Number(actor?.system?.focus?.value)||0;
+  const max=Number(actor?.system?.focus?.max);
+  const amount=Math.max(0,Number(actor?.system?.abilities?.vig?.value)||0);
+  return Number.isFinite(max)&&max>0 ? Math.max(now,Math.min(max,now+amount)) : now;
+}
+async function restoreFocus(actor,suffix){
+  const before=Number(actor.system?.focus?.value??0),next=nextRestoringFocus(actor);
+  if(next<=before)return false;
+  await actor.update({'system.focus.value':next});
+  await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor}),
+    content:`<p><b>${foundry.utils.escapeHTML?.(actor.name)??actor.name}</b>: Restoring Factor recuperou <b>${next-before} Focus</b> ${suffix}.</p>`});
+  return true;
+}
+const narrativeRestoring=new Set();
+export async function restoreOutsideCombat(actor){
+  if(!actor||!hasRestoringFactor(actor)||game.combat?.started)return false;
+  if(!game.user?.isGM&&!actor.testUserPermission?.(game.user,CONST?.DOCUMENT_OWNERSHIP_LEVELS?.OWNER??3))return false;
+  const key=actor.uuid??actor;
+  if(narrativeRestoring.has(key))return false;
+  narrativeRestoring.add(key);
+  try{return await restoreFocus(actor,'(turno narrativo fora de combate)');}
+  finally{narrativeRestoring.delete(key);}
 }
 export function damageFromFaltine(actor){
   // Match the existing end-turn conditions engine: each DR point prevents 5 Health.
@@ -193,6 +219,14 @@ async function processCapturedAdvance(combat,advance){
           content:`<p><b>${foundry.utils.escapeHTML?.(actor.name)??actor.name}</b>: Healing Factor recuperou <b>${delta} Health</b> no fim do turno.</p>`});
       }
     }
+    if(actor&&hasRestoringFactor(actor)&&automationEnabled('ongoingConditions',undefined,'Restoring Factor')){
+      const stamp=`${combat.id}|${previousRound}|${previousTurn}|${ended.id}`;
+      const seen=actor.getFlag?.(SYSTEM,'restoringFactorTurns')??[];
+      if(!seen.includes(stamp)){
+        await actor.setFlag(SYSTEM,'restoringFactorTurns',[...seen,stamp].slice(-500));
+        await restoreFocus(actor,'no fim do turno');
+      }
+    }
     if(completedRound!==null && automationEnabled('ongoingConditions',undefined,'Flames of the Faltine')){
       const visited=new Set();
       const actors=[...list(game.actors)];
@@ -217,7 +251,8 @@ async function processCapturedAdvance(combat,advance){
     return true;
 }
 export function registerOngoingPowerHooks(){
-  Hooks.on('updateCombat',(combat,change)=>{
+  Hooks.on('updateCombat',(combat,change,options)=>{
+    if(options?.m616BubbleTransition)return;
     if(!('turn'in(change??{})||'round'in(change??{})))return;
     void processRecurringPowerTurn(combat,change).catch(e=>console.error('[D616] Recurring Powers',e));
   });

@@ -1,3 +1,4 @@
+import {isLot39} from './lot39-rules.mjs';
 /**
  * Multiverse-D616 — Concentration tracker
  * - When using an Item with duration "Concentration/Concentração", increase condition up to Actor Rank (cap 6).
@@ -76,6 +77,13 @@ async function runInternalOperation(actor, operation) {
     if (remaining > 0) internalOperations.set(key, remaining);
     else internalOperations.delete(key);
   }
+}
+
+/** Strip inherited bookkeeping on a newly created synthetic representation without
+ * scheduling a generic Concentration reset against its replacement effects. */
+export async function removeInheritedConcentrationEffects(actor, ids) {
+  if (!ids.length) return [];
+  return runInternalOperation(actor, () => actor.deleteEmbeddedDocuments('ActiveEffect', ids));
 }
 
 function queueActorOperation(actor, operation) {
@@ -242,8 +250,9 @@ export function concentrationPowerEffectData(item, countsTowardLevel) {
   // The wall is rendered in the scene (Wall + colored ray), not on the
   // transient Concentration effect. Explicitly disable only this effect's AA
   // hook, even if global auto-recognition matches the barrier power name.
-  // The actual item and its ordinary casting animations remain untouched.
-  if (usesNativeWallVisual(item)) {
+  // Mental illusions also suppress public AA here without touching the item.
+  // Other powers keep their ordinary casting animations.
+  if (usesNativeWallVisual(item) || isLot39(item)) {
     effectFlags.autoanimations = { isEnabled: false };
   } else {
     const autoAnimationsFlags = getAutoAnimationsFlags(item);
@@ -255,7 +264,7 @@ export function concentrationPowerEffectData(item, countsTowardLevel) {
     name: item?.name ?? "Power em Concentração",
     img: item?.img || `systems/${MODULE_ID}/icons/m.svg`,
     disabled: false,
-    showIcon: 2, // Foundry v14: display each active power's named M status on its token.
+    showIcon: isLot39(item) ? 0 : 2, // Mental illusions do not expose their named icon on the token.
     // V14: the canonical modifiers belong to system.changes with string types.
     // Clear legacy top-level changes when refreshing an effect created by an
     // older system version; never generate numeric mode-based changes again.
@@ -286,7 +295,7 @@ export async function createOrRefreshConcentrationPowerEffect(
 
     // If the Power no longer has an AutoAnimations customization, clear an old
     // copied configuration from the existing transient ActiveEffect.
-    if (!usesNativeWallVisual(item) && !getAutoAnimationsFlags(item) && existing?.flags?.autoanimations) {
+    if (!usesNativeWallVisual(item) && !isLot39(item) && !getAutoAnimationsFlags(item) && existing?.flags?.autoanimations) {
       updateData["flags.-=autoanimations"] = null;
     }
 

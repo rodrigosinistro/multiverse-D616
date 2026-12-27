@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {dispatchNativeSupportPower,isCasterToken,supportRequestChannel,resolveSupportGMContext,registerNativeSupportRequestHooks,decodeSupportPacket,encodeSupportPacket}
   from '../scripts/native-power-support.mjs';
-const catalog=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url),'utf8')).items;
+const catalog=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items;
 const original=(name,set)=>catalog.find(i=>i.name===name&&i.system.powerSet===set);
 function makeContext(name='Inspiration',set='Basic'){
   const id='BbaseActor0012345',user={id:'player',isGM:false,active:true},gm={id:'gm',isGM:true,active:true};

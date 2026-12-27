@@ -106,7 +106,7 @@ test('v185: real jinx never stacks with attacker Trouble or target Trouble, and 
 });
 
 test('v185: the original source for Real Jinx does not specify spending or concentration',()=>{
- const p=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url))).items
+ const p=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url))).items
    .find(i=>i.name==='Real Jinx'&&i.system?.powerSet==='Luck');
  assert.ok(p);assert.match(p.system.effect,/não acumula|não se acumula/i);
  assert.equal(p.system.duration,'Permanent');

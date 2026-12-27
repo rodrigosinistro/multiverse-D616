@@ -86,7 +86,8 @@
       "Flight": "Flight",
       "Glide": "Glide",
       "Swingline": "Swingline",
-      "Levitation": "Levitation"
+      "Levitation": "Levitation",
+      "Burrow": "Burrow"
     },
     "Element": {
       "Air": "Air",

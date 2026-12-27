@@ -80,31 +80,15 @@
           </div>
         </div>
         <div class="flexcol -static-children -gap-sm -space-between">
-          <div class="flexrow -nowrap -gap-sm">
-            <div class="mm-styled-field -flex-relative">
+          <div class="mm-character-identity-grid">
+            <div class="mm-styled-field -flex-relative mm-character-codename">
               <label class="mm-styled-label -align-left" for="name"><span>Codename</span></label>
               <div class="mm-styled-input">
                 <input name="name" type="text" value="{{actor.name}}" placeholder="Codename"/>
               </div>
             </div>
-            <div class="mm-styled-field -flex-relative">
-              <label class="mm-styled-label -align-right"><span>Team Maneuver</span></label>
-              <div class="mm-styled-input team-maneuver">
-                <select name="system.teamManeuver.maneuverType">
-                  {{selectOptions teamManeuverTypes selected=system.teamManeuver.maneuverType labelAttr="label" blank=""}}
-                </select>
-                <select name="system.teamManeuver.level">
-                  {{selectOptions teamManeuverLevels selected=system.teamManeuver.level}}
-                </select>
-              </div>
-              <button type="button" class="d616-team-open" title="Abrir assistente de Manobras de Equipe">
-                <i class="fas fa-people-group" aria-hidden="true"></i><span>Preparar manobra</span>
-              </button>
-            </div>
-          </div>
-          <div class="flexrow -gap-sm">
             {{!-- Health & Health DR --}}
-            <div class="flexrow -relative">
+            <div class="flexrow -relative mm-character-health">
               <div class="mm-stat-block">
                 <label class="mm-label" for="system.health.value">Health</label>
                 <div class="flexcol mm-input -static-children">
@@ -121,7 +105,7 @@
               </div>
             </div>
             {{!-- Focus & Focus DR --}}
-            <div class="flexrow -relative">
+            <div class="flexrow -relative mm-character-focus">
               <div class="mm-stat-block -focus">
                 <label class="mm-label" for="system.focus.value">Focus</label>
                 <div class="flexcol mm-input -static-children">
@@ -138,15 +122,15 @@
               </div>
             </div>
             {{!-- Speed & Initative --}}
-            <div class="flexrow -relative">
-              <div class="mm-stat-block">
+            <div class="flexrow -relative mm-character-speed">
+              <div class="mm-stat-block -speed">
                 <label class="mm-label" for="system.speed">Speed</label>
                 <div class="mm-speed-fields">
                   {{#each system.movement as |mvmnt|}}
                     {{#if mvmnt.active }}
-                      <div class="flexrow -gap-sm">
-                        <span>{{mvmnt.label}}:</span>
-                        <span>
+                      <div class="mm-speed-row">
+                        <span class="mm-speed-name">{{mvmnt.label}}:</span>
+                        <span class="mm-speed-value">
                           {{#if @root.showCombatMovement}}
                             {{mvmnt.value}}
                           {{else}}

@@ -1,3 +1,4 @@
+import {hudResourceOnlyChange} from '../hud-refresh-scope.mjs';
 import {combatantsInInitiativeOrder} from './compact-combat-core.mjs';
 import {clampInitiativeStripPosition, validInitiativeStripPosition} from './compact-combat-position.mjs';
 import {clearTokenUnderlays} from './compact-token-underlay.mjs';
@@ -209,13 +210,48 @@ Hooks.once('init', registerCompactCombatSettings);
 Hooks.once('ready', () => { if (game.system?.id === SYSTEM) scheduleRender(); });
 Hooks.on('canvasReady', () => {clearTokenUnderlays(); lastSignature=''; scheduleRender();});
 Hooks.on('canvasTearDown',clearTokenUnderlays);
-Hooks.on('controlToken',scheduleRender);
-Hooks.on('hoverToken',scheduleRender);
-Hooks.on('canvasPan', scheduleRender);
-Hooks.on('updateToken', scheduleRender);
-Hooks.on('refreshToken', scheduleRender);
-Hooks.on('drawToken', scheduleRender);
-Hooks.on('deleteToken', scheduleRender);
+// The initiative strip is a screen-space roster, not a canvas overlay.
+// Hover and camera pan cannot alter its entries. Keep player token refreshes
+// conservative because Foundry may recalculate combatant visibility.
+function tokenAffectsStrip(token) {
+  const combat = game.combat;
+  if (!combat) return false;
+  if (!game.user?.isGM) return true;
+  const doc = token?.document ?? token;
+  const id = doc?.id;
+  if (!id) return true; // Unknown hook payload: refresh conservatively.
+  const sceneId = doc.parent?.id;
+  if (combat.scene?.id && sceneId && sceneId !== combat.scene.id) return false;
+  return combatantsInInitiativeOrder(combat, true).some(c => {
+    const tokenId = c.tokenId ?? c.token?.id;
+    return !tokenId || tokenId === id;
+  });
+}
+function refreshForToken(token) {
+  if (tokenAffectsStrip(token)) scheduleRender();
+}
+function refreshForActor(actor, changes) {
+  if (!game.combat) return;
+  if (game.user?.isGM) {
+    if (hudResourceOnlyChange(changes)) return;
+    if (actor?.id && !combatantsInInitiativeOrder(game.combat, true).some(c => {
+      const memberActor = c.actor ?? c.token?.actor;
+      if (memberActor?.uuid && actor.uuid && memberActor.uuid === actor.uuid) return true;
+      const id = memberActor?.id ?? c.actorId;
+      return !id || id === actor.id;
+    })) return;
+  }
+  scheduleRender();
+}
+Hooks.on('controlToken', () => { if (game.combat && !game.user?.isGM) scheduleRender(); });
+Hooks.on('updateToken', (token, changes) => {
+  const keys = Object.keys(changes ?? {});
+  if (game.user?.isGM && keys.length && keys.every(k => k === 'x' || k === 'y')) return;
+  refreshForToken(token);
+});
+Hooks.on('refreshToken', refreshForToken);
+Hooks.on('drawToken', refreshForToken);
+Hooks.on('deleteToken', refreshForToken);
 Hooks.on('createCombat', scheduleRender);
 Hooks.on('deleteCombat', scheduleRender);
 Hooks.on('createCombatant', scheduleRender);
@@ -223,6 +259,6 @@ Hooks.on('updateCombatant', scheduleRender);
 Hooks.on('deleteCombatant', scheduleRender);
 Hooks.on('combatStart', scheduleRender);
 Hooks.on('updateCombat', scheduleRender);
-Hooks.on('updateActor', scheduleRender);
+Hooks.on('updateActor', refreshForActor);
 Hooks.on('updateScene', scheduleRender);
 if (typeof window !== 'undefined') window.addEventListener('resize', repositionOnResize);

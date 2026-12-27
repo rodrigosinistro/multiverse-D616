@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const S='multiverse-d616';
-const source=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url))).items;
+const source=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url))).items;
 const power=(name,set)=>{const i=source.find(p=>p.name===name&&p.system.powerSet===set);assert.ok(i);return {...i,id:i._id};};
 const infusion=power('Elemental Infusion','Elemental Control'),elemental=power('Elemental Reinforcement','Elemental Control'),telekinetic=power('Telekinetic Reinforcement','Telekinesis');
 const {isElementalInfusion,isElementalReinforcement,isTelekineticReinforcement,isReinforcementPower,infusionEligibility,

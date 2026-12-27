@@ -1,4 +1,5 @@
-import {suppressFantastic} from './power-control-rules.mjs';
+import {powerSuppressed} from './power-control-rules.mjs';
+import {suppressFantastic,boostSuccessfulOutcome} from './power-control-rules.mjs';
 import { teamFantasticForTarget } from './team-maneuvers-effects.mjs';
 import { automationEnabled } from './automation-settings.mjs';
 import {hasEquipmentPermanentPower} from './equipment-permanent-effects.mjs';
@@ -29,7 +30,7 @@ export const POWER_CONDITIONS = Object.freeze({
   // one-round Trouble effect. Keep the effect scoped to the original roll.
   'Hex Bolt': [C(null,'fantastic','round',{label:'Desvantagem — Hex Bolt'})],
   'Wisecracker': [C('stunned','fantastic','round')],
-  'Razorwebs': [C('bleeding','fantastic',null,{requiresDamage:true})],
+  'Razorwebs': [C('bleeding','fantastic')],
   'Shield Bash': [C('prone','fantastic')],
   'Hurled Shield Bash': [C('prone','fantastic')],
   'Rico-Shield': [C('prone','fantastic')],
@@ -66,7 +67,8 @@ export const POWER_CONDITIONS = Object.freeze({
   'Grappling Technique': [C('grabbed'), C('pinned','fantastic')],
   'Body Sphere': [C('grabbed','success',null,{concentration:true}), C('pinned','fantastic',null,{concentration:true})],
   'Spin & Throw': [C('prone'), C('pinned','fantastic'), C('stunned','fantastic','turn')],
-  'Leaping Leglock': [C('grabbed'), C('stunned','fantastic','turn'), C('prone','success',null,{self:true})],
+  // Keep the existing indices (including self-prone) for already recorded effects.
+  'Leaping Leglock': [C('grabbed'), C('stunned','fantastic','turn'), C('prone','success',null,{self:true}), C('prone')],
   // v0.2.45 — explicit attack consequences, reconciled only AFTER the GM
   // confirms the corresponding damage card. Damage formulas, optional
   // follow-up attacks and narrative choices remain with their own engines/GM.
@@ -183,7 +185,7 @@ export function normalizeConditionDefense(ability, actor) {
   const aliases = {melee:'mle',agility:'agl',resilience:'res',vigilance:'vig',logic:'log'};
   key = aliases[key] ?? key;
   const items = values(actor?.items);
-  const trait = name => items.some(i=>['trait','power'].includes(i?.type) && String(i.name??'').toLowerCase().trim()===name.toLowerCase()) || hasEquipmentPermanentPower(actor,name);
+  const trait = name => items.some(i=>['trait','power'].includes(i?.type) && !powerSuppressed(i) && String(i.name??'').toLowerCase().trim()===name.toLowerCase()) || hasEquipmentPermanentPower(actor,name);
   if(key==='agl' && trait('Brawling')) return 'mle';
   if(key==='mle' && trait('Evasion')) return 'agl';
   if(key==='log' && trait('Wisdom')) return 'ego';
@@ -215,7 +217,7 @@ export function getMarvelOutcome(roll, defense, {message=null,targetActor=null}=
     {fantastic:!dampened&&(fantastic||Boolean(adjustment)), ultimate});
   // Carry the natural 6-M-6 signal through GM target adjudication. It is an
   // unconditional success, not a result requiring Trouble/target decisions.
-  return outcome && ultimate ? {...outcome,ultimate:true} : outcome;
+  return boostSuccessfulOutcome(outcome && ultimate ? {...outcome,ultimate:true} : outcome,roll,message);
 }
 export function conditionsForOutcome(power, outcome, { self = false } = {}) {
   if (!outcome?.success) return [];
@@ -567,7 +569,8 @@ export function registerPowerConditionHooks(){
     if(activeGM() && ('rolls' in change || systemFlags?.targets || changedDecisions))
       void enqueue(message.id,()=>syncPowerConditions(message));
   });
-  Hooks.on('updateCombat',(combat,change)=>{
+  Hooks.on('updateCombat',(combat,change,options)=>{
+    if(options?.m616BubbleTransition)return;
     if(!activeGM())return;
     if(change.started===false || change.active===false)
       void enqueue(`combat:${combat.id}`,()=>clearCombatPowerDurations(combat));

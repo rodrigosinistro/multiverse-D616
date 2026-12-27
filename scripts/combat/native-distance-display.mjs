@@ -278,7 +278,7 @@ function render() {
       mode:'teleport',maximum:Number(grant.maximum),
       remaining:Math.max(0,Number(grant.maximum)-distance),
       exceeds:distance > Number(grant.maximum)+1e-6,
-    } : distanceStatus({actor:source.actor,action:source.document?.movementAction ?? 'walk',
+    } : distanceStatus({actor:source.actor,token:source.document,action:source.document?.movementAction ?? 'walk',
       used:Number(state?.movementUsed)||0,proposal:distance});
     const translated = {run:'Caminhada',flight:'Voo',swim:'Natação',climb:'Escalada',
       jump:'Salto',glide:'Planar',swingline:'Balanço',levitation:'Levitação',teleport:'Teleporte'};

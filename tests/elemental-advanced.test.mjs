@@ -6,7 +6,7 @@ import {isAdvancedElementalPower,elementalProtection,resolvedAdvancedFocusItem,h
   displacementTargetPosition} from '../scripts/elemental-advanced.mjs';
 import {resolvePowerRoll} from '../scripts/power-rolls.mjs';
 import {parseFocusCost} from '../scripts/focus-cost.mjs';
-const items=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url))).items;
+const items=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url))).items;
 const get=name=>items.find(i=>i.name===name);
 const names=['Elemental Prison','Elemental Sphere','Elemental Suffocation','Elemental Push'];
 function caster(){return {uuid:'Actor.caster',items:new Map([['p1',{id:'p1',type:'power',name:'Elemental Protection 1',system:{cost:'5 Focus'}}],['p3',{id:'p3',type:'power',name:'Elemental Protection 3',system:{cost:'15 Focus'}}]])};}

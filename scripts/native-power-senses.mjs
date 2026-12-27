@@ -1,3 +1,4 @@
+import {powerSuppressed} from './power-control-rules.mjs';
 /**
  * Multiverse-D616 v0.2.202 — bounded perception/stealth Edge and Trouble.
  *
@@ -12,7 +13,7 @@
  */
 import {activeNativeConcentratedPower} from './native-power-guarded-passives.mjs';
 const items=c=>Array.from(c?.contents??c?.values?.()??c??[]);
-const owns=(actor,set,name)=>items(actor?.items).some(i=>i?.type==='power'&&i.name===name&&i.system?.powerSet===set);
+const owns=(actor,set,name)=>items(actor?.items).some(i=>i?.type==='power'&&!powerSuppressed(i)&&i.name===name&&i.system?.powerSet===set);
 const abilityCode=a=>({vigilance:'vig',agility:'agl'})[String(a??'').toLowerCase()]??String(a??'').toLowerCase();
 const source=(power,sign,index,total,why)=>({source:`Poder: ${power}${total>1?` (${index}/${total})`:''}`,sign,reason:`${why} — aplicável somente quando o teste for de ${sign>0?'percepção/furtividade':'furtividade/percepção'}; Mestre confirma, reroll manual`});
 const many=(power,n,sign,why)=>Array.from({length:n},(_,i)=>source(power,sign,i+1,n,why));

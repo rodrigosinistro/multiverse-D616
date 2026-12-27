@@ -8,7 +8,7 @@ import {activeElementalGuards,findCrossingElementalBarrier,guardTargetDefense,as
 import {POWER_CONDITIONS} from '../scripts/power-conditions.mjs';
 import {resolvePowerRoll} from '../scripts/power-rolls.mjs';
 const SYS='multiverse-d616';
-const catalog=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url))).items;
+const catalog=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url))).items;
 const item=name=>catalog.find(i=>i.name===name);
 const actor={uuid:'Actor.caster',system:{abilities:{ego:{defense:18},log:{defense:22}}},
   items:new Map([['tele4',{id:'tele4',name:'Telekinetic Protection 4',type:'power',system:{cost:'20 Focus'}}],

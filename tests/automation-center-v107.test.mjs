@@ -75,9 +75,9 @@ test('v108: formerly unscoped attacks now respect individual overrides, unknown 
 test('v108: catalog and search list only entries whose engine-specific checks exist',()=>{
   const catalog=automationCatalog();
   assert.deepEqual(Object.keys(catalog),['powerConditions','fantasticDamage','extraAttacks','elementalEffects','ongoingConditions','conditionRecovery','concentration','turnActions']);
-  assert.equal(catalog.powerConditions.length,Object.values(POWER_CONDITIONS).filter(r=>r.length).length);
+  assert.equal(catalog.powerConditions.length,Object.values(POWER_CONDITIONS).filter(r=>r.length).length+1);
   assert.equal(catalog.fantasticDamage.length,Object.keys(POWER_DAMAGE_FACTORS).length);
-  assert.equal(catalog.extraAttacks.length,6,'attack groups now have audited per-power switches');
+  assert.equal(catalog.extraAttacks.length,10,'attack groups now have audited per-power switches');
   const found=filteredAutomationCatalog('venom burst',catalog);
   assert.deepEqual(Object.keys(found),['powerConditions','fantasticDamage']);
   assert.equal(found.powerConditions.powers[0].power,'Venom Burst');
@@ -96,6 +96,6 @@ test('v107: power-condition and damage routes consult power-specific scopes, wit
   assert.match(damage,/automationEnabled\('fantasticDamage',undefined,powerName\)/);
   assert.match(core,/registerAutomationCenterMenu\(\)/);
   assert.match(core,/automationEnabled\('fantasticDamage',undefined,item\.name\)/);
-  assert.equal(manifest.version,'0.2.237');
+  assert.equal(manifest.version,'0.3.0');
   assert.ok(manifest.styles.includes('styles/automation-center.css'));
 });

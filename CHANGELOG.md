@@ -1,3 +1,483 @@
+## v0.3.0 — Consolidação estável e otimizada (2026-12-24)
+
+Versão consolidada do sistema Multiverse-D616 para Foundry VTT v14, a partir da v0.2.304 testada pelo mantenedor. Reúne as automações, correções e melhorias aprovadas ao longo das versões 0.2.x; esta consolidação não introduz novas regras, automações ou mudanças visuais.
+
+### Catálogo e criação de personagens
+
+- Uma única fonte oficial para o Charactermancer: os compêndios nativos. Consultas compartilhadas e cache invalidado seletivamente, sem carregar as antigas bases JSON duplicadas no cliente.
+- Pesquisa local e reutilização de linhas, índices de identidade e de pré-requisitos, mantendo regras de criação, Rank, concessões, poderes personalizados e permissões.
+- Sete compêndios preservados: 400 Powers, 79 Traits, 62 Tags, 41 Origins, 18 Occupations, 13 Items e 162 Macros (775 registros principais). Inclui os poderes e elementos do Godzilla Sourcebook adicionados e aprovados na série 0.2.x.
+
+### HUD, combate e comunicação
+
+- Atualizações incrementais de Health/Focus, reaproveitamento de consultas aos atalhos e eliminação de atualizações redundantes de layout e da barra de iniciativa.
+- Atualizações de fichas, Controle de Turno, VFX e chat filtradas ou agrupadas quando seguro; sincronização, autorização, estado de recursos e todas as regras existentes preservados.
+- Compatibilidade com APIs do Foundry v14 e revisão integrada em v14.371; módulos opcionais continuam opcionais.
+
+### Validação e distribuição
+
+- A v0.2.304 foi exercitada em combate pelo mantenedor. A análise posterior do console de 376 linhas não encontrou falhas explícitas atribuíveis ao D616. Avisos do renderizador gráfico e erros de um módulo externo foram identificados separadamente; não motivaram mudanças no motor do sistema.
+- A v0.3.0 preserva byte a byte o runtime e os compêndios dessa versão, exceto os campos de versão e URL de download do manifesto. README e documentação histórica preservados. Nenhuma nova migração de dados ou ajuste de poder nesta consolidação.
+- A suíte de regressão completa passou com **2.014 testes aprovados, zero falhas e zero ignorados**. A integridade da distribuição foi verificada. Roteiro de publicação manual e relatório em `audit/release-v030.md`.
+- O manifesto mantém a URL oficial da branch main e aponta o download para a release **v0.3.0**. ZIP integral pronto para publicação pelo mantenedor; nenhuma publicação automática foi realizada.
+
+## v0.2.304 — Validação integrada das otimizações pré-v0.3.0 (2026-12-24)
+
+- **Versão intermediária de teste**, baseada na v0.2.303 aprovada. Reúne as etapas 1–5 do plano de otimização; a v0.3.0 fica reservada à consolidação após o teste real desta versão.
+- **HUD e interface de combate (Etapa 3):** atualizações incrementais estritamente numéricas de Health/Focus, reaproveitamento das consultas aos atalhos por render, redução de escritas repetidas no layout e filtros de eventos irrelevantes da barra de iniciativa. Preservadas atualizações de permissões, visibilidade, poderes, condições, itens e demais mudanças relevantes.
+- **Turnos, efeitos e comunicação (Etapa 4):** elimina refresh de fichas causado exclusivamente por contadores de turno; evita percorrer combatentes quando a janela de Controle de Turno está oculta, recalcula ao reabrir e consulta o estado dos recursos uma vez por combatente. Agrupa atualizações redundantes de VFX no mesmo token e serializa as conciliações mantendo a autoridade do Mestre. Filtra mensagens e pacotes não aplicáveis aos handlers de chat/socket, sem alterar os protocolos, regras ou controles de dano.
+- **Compatibilidade e validação (Etapa 5):** revisão das APIs Foundry v14.371 utilizadas, integridade dos sete compêndios, verificação de sintaxe de 196 arquivos JS/MJS e simulação isolada com quatro clientes (Mestre, Assistente e dois jogadores), incluindo autorização, negação, concorrência, ACK, troca do Mestre ativo e sincronização de contadores. Mais detalhes nos relatórios `audit/optimization-stage3.md`, `audit/optimization-stage4.md` e `audit/optimization-stage5.md`.
+- **Preservação:** 400 Powers, 79 Traits, 62 Tags, 41 Origins, 18 Occupations, 13 Items e 162 Macros; bancos, ícones, recursos UI, CSS, templates e módulos de lotes nativos idênticos à v0.2.303. Nenhuma alteração nas regras ou automações de poderes aprovadas, nem na fonte única do Charactermancer já validada. README preservado.
+- **Validação automatizada do pacote:** 2.014 testes aprovados, zero falhas. Teste prático do pacote no Foundry VTT v14 ainda pendente: roteiro em `audit/validation-v304.md`. Sem publicação automática no GitHub.
+
+## v0.2.303 — Validação das otimizações do Charactermancer (2026-12-24)
+
+- **Versão intermediária de teste**, baseada na v0.2.302 aprovada; inclui as etapas 1 e 2 de otimização previstas para a v0.3.0.
+- **Catálogo único:** o Charactermancer consulta os compêndios Powers, Traits, Tags, Origins e Occupations como fontes oficiais, utilizando uma leitura de documentos completos por sessão e cache invalidado seletivamente. Compêndios adicionais visíveis e itens personalizados do mundo continuam disponíveis; itens privados não são consultados.
+- As seis antigas bases JSON foram retiradas dos carregamentos do jogo. Cópias congeladas estão apenas em `tests/fixtures/catalog-v302/`, para testes históricos; o ator modelo continua sendo carregado. Diagnóstico mantém manifesto reduzido de IDs, nomes e tipos. Os compêndios, quantidades, ícones e automações são idênticos à versão aprovada.
+- **Interface:** consultas indexadas, validação de pré-requisitos reaproveitando os fatos do personagem por renderização, busca local sem reconstruir a janela inteira ou aguardar 500 ms, reutilização das linhas das listas e listeners delegados. Revalidação ao selecionar poderes, sem alterar requisitos, limites de Rank, concessões, progressões ou entradas repetíveis.
+- **Validação:** 1.990 testes automatizados aprovados, incluindo 2.460 comparações de pré-requisitos. Teste real de Mestre/jogador e compatibilidade visual na instância Foundry do usuário pendentes. Documentação técnica em `audit/optimization-stage1.md`, `audit/optimization-stage2.md`; roteiro de teste em `audit/validation-v303.md`.
+- Nenhuma mudança de HUD, combate, condições, compêndios, README ou regras. Sem publicação no GitHub. A v0.3.0 continua reservada para a consolidação após otimizações posteriores.
+
+## v0.2.302 — Ícone Animal Control (2026-12-24)
+
+- Novo ícone original de cabeça de tigre, branco sobre fundo transparente, PNG 128 × 128, para os quatro poderes do conjunto Animal Control (Call Animal 1/2/3 e Command Animal), no compêndio de Powers e no catálogo do Charactermancer.
+- Alteração exclusivamente visual nos quatro registros. Compêndios, quantidades, automações, regras, configurações, README e todos os demais ícones preservados. Nenhuma migração dos itens já incorporados ao mundo ou dos ícones personalizados.
+- A proposta de centralizar os catálogos em uma fonte única fica para a etapa futura de otimização; nenhuma base removida nesta versão. Sem publicação no GitHub.
+
+## v0.2.301 — Lote 45: Consolidação dos compêndios (2026-12-24)
+
+- **Secret Wars:** restaurados nos compêndios os 10 registros já existentes e validados no Charactermancer: From Range, Hard to Kill, The Hunger; Ageless, Allspeak, Media Awareness, Signature Item e Worthy; Monstrous: Marvel Zombie e Weird Science: Power Cosmic. Preservados os IDs, dados, vínculos e Rank mínimo 5 da origem Power Cosmic. Animal continua no compêndio de Origins.
+- **Mythic, Mythic: Asgardian e Mythic: Olympian:** restaurada exclusivamente a concessão da tag Allspeak nas origens do compêndio, alinhando-as ao catálogo do Charactermancer.
+- **Call Animal 1/2/3 e Command Animal:** substituído apenas o caminho de ícone dependente de arquivos do mundo pelo ícone de poder distribuído no sistema.
+- Compêndios consolidados: 400 Powers, 79 Traits, 62 Tags, 41 Origins, 18 Occupations, 13 Items e 162 Macros_D616. Nenhuma regra, automação, HUD, configuração, personagem existente ou catálogo JSON modificado. Equipamentos e README preservados. Sem publicação no GitHub.
+- Validação e roteiro: `audit/lot45-v301.md`.
+
+## v0.2.300 — Lote 44: Slow-Motion Shoot-Dodge (2026-12-23)
+
+- **Slow-Motion Shoot-Dodge (Ranged Weapons):** uso inicial de Ação Padrão e 10 Focus, um ou dois alvos, Agility vs Agility e dano de metade/integral já existente. Acerto Fantástico confirmado pelo Mestre libera o mesmo ataque adicional gratuito do Lote 43 contra um alvo, sem novos custos; um novo Fantástico confirmado pode gerar outro ataque no mesmo turno.
+- **Proteção temporária:** no uso inicial efetivamente rolado (mesmo que erre), o token exato recebe um marcador removível; ataques contra sua Defesa de Agility recebem um Trouble no resolvedor existente, com Edge/Trouble manual e decisões por alvo preservadas. Termina ao mudar x/y/elevação, ao ser movido, ao iniciar o próximo turno ou ao sair do combate. Não cria condição fictícia nem desloca o personagem artificialmente. O ataque bônus não renova a proteção encerrada.
+- Fora do turno/token de combate válido, controle a duração manualmente. Controles individuais de dano existentes preservados e opções de ataque adicional/proteção na Central. Nenhuma alteração nos compêndios, Charactermancer, README ou regras personalizadas do Mestre.
+
+## v0.2.299 — Lote 43 · Ataques Fantásticos adicionais
+
+- **Chain Strikes (Martial Arts):** o primeiro uso conserva 5 Focus, Ação Padrão, Edge nativo e dano atual. Após acerto Fantástico confirmado pelo Mestre, disponibiliza um novo uso do mesmo poder contra um alvo, gratuito.
+- **Fast Attacks (Melee Weapons)** e **Weapons Blazing (Ranged Weapons):** preservam o ataque inicial, a metade do dano no acerto comum e dano integral no Fantástico. Depois de um acerto Fantástico confirmado, disponibilizam um ataque bônus contra um alvo à escolha, inclusive um alvo anterior.
+- Cada rolagem confirmada libera no máximo um ataque adicional, ainda que acerte dois alvos com Fantástico; o novo ataque pode gerar outro se também obtiver acerto Fantástico confirmado. Cartão de ataque adicional no chat, com seleção de um alvo no mapa e verificação de alcance/visão já existente. Disponível somente no turno de origem, sem nova Ação Padrão, Movimento ou custo de Focus. O novo uso percorre o próprio motor de rolagem do poder, preservando Edge/Trouble, modificadores, condições, efeitos de armas, automações personalizadas e confirmação de dano.
+- Falhas, ataques comuns, cura, resultados pendentes e acertos anulados/bloqueados não liberam ataque adicional; acerto Fantástico confirmado não bloqueado com dano 0 por RD pode liberar. Cancelamento ou erro antes da publicação restitui a oportunidade. Sem duplicação de uma oportunidade por alvo. Permissões e privacidade seguem o cartão original; o autor proprietário conectado usa o botão, o Mestre principal pode usar para autor desconectado.
+- Novas opções individuais na Central de Automações, grupo Ataques adicionais condicionais. Sem alterações nos outros poderes, regras de dano, catálogos, compêndios, Charactermancer ou README. Slow-Motion Shoot-Dodge permanece fora deste lote. Sem publicação no GitHub. Roteiro em `audit/lot43-v299.md`; validação prática no Foundry VTT v14 pendente.
+
+## v0.2.298 — Ajuste das animações Fantásticas
+
+- **FALHA FANTÁSTICA:** quando o Mestre avança o turno sem confirmar DANO, 1/2 DANO ou CURA, o sistema verifica os ataques com alvos do turno que terminou. Se a avaliação nativa confirmar falha em todos os alvos e pelo menos uma Falha Fantástica, exibe a animação laranja. Não classifica acertos ignorados, resultados pendentes, iniciativa ou testes comuns como falhas. A própria confirmação de dano/cura continua tendo prioridade.
+- A notificação usa recibo visual separado, com assinatura da rolagem e visibilidade nativa do chat; não finaliza o ataque, não cria card de dano, não gasta ações/recursos nem modifica condições. Sem reanunciar a mesma falha se o Mestre confirmar o card posteriormente.
+- **SUCESSO FANTÁSTICO:** removido o retrato. Permanecem somente texto branco com contorno vermelho fino e explosão de quadrinhos centralizada. Acerto Fantástico, cores, duração e entrada/saída permanecem iguais.
+- Escopo limitado aos dois ajustes solicitados. Compêndios, catálogo, Charactermancer, regras de combate e README preservados. Sem publicação no GitHub. Roteiro em `audit/fantastic-animations-v298.md`; validação em mesa no Foundry VTT v14 pendente.
+
+## v0.2.297 — Animações de resultados Fantásticos
+
+- **ACERTO FANTÁSTICO:** texto branco, contorno vermelho fino (1 px) e entrada/saída animadas.
+- **SUCESSO FANTÁSTICO:** mesmo texto, retrato da ficha do personagem que rolou e explosão de quadrinhos em vermelho e amarelo atrás do texto.
+- **FALHA FANTÁSTICA:** texto laranja, contorno vermelho fino (1 px).
+- Sobreposição temporária central de 2,5 segundos, sem bloquear mouse, mapa, HUD ou chat; suporta a preferência por movimento reduzido. Nenhum asset remoto ou módulo externo.
+- Resultados de ataques são exibidos após publicação da resolução confirmada pelo Mestre, usando os rótulos existentes, inclusive ataques com múltiplos alvos. Testes com TN explícito utilizam o resultado do motor atual; sem TN, apenas 6-M-6 natural inequívoco recebe Sucesso. Não anuncia iniciativa nem infere defesas ocultas. A visibilidade de conteúdo da mensagem determina quais clientes podem exibir a animação. Sem repetição por renderização do chat, atualizações sem mudança de resultado ou alvos com o mesmo rótulo.
+- Implementação isolada de apresentação; preservados poderes, automações, HUD, compêndios, Charactermancer, atalhos do Mestre e README. Sem publicação no GitHub. Testes e roteiro de validação em `audit/fantastic-animations-v297.md`; validação real no Foundry VTT v14 pendente.
+
+## v0.2.296 — Atalhos nativos de recuperação e novo dia
+
+- Dois botões nativos no menu de controles de Tokens, imediatamente abaixo de **Abrir Controle de Turno**: **Recuperação dos Jogadores** (coração) e **Novo Dia de Jogo** (sol). Visíveis e executáveis somente para Mestre e Mestre Assistente (User.isGM do Foundry); jogadores, inclusive Trusted, não têm acesso.
+- **Recuperação dos Jogadores:** incorpora a macro Recuperação Diária fornecida. Restaura Health e Focus até os máximos de todos os Actors do tipo character com dono jogador, mesmo fora da cena atual ou com dono desconectado. Nenhuma alteração em NPCs sem dono jogador, Karma, ações, condições ou relógio de jogo. Mantém o aviso com a lista de nomes.
+- **Novo Dia de Jogo:** incorpora a macro fornecida. Avança apenas 86.400 segundos no relógio mundial pelo método nativo do Foundry, publica o aviso de novo dia e notifica o Mestre. Os controladores com regras diárias continuam usando o relógio já existente; não altera flags de poderes diretamente nem recupera Health/Focus de forma independente. Botões executam separadamente, com proteção contra clique repetido durante a operação no mesmo cliente.
+- Preservados Controle de Turno, compêndios, Charactermancer, poderes, README e demais funcionalidades. Sem novas macros importáveis obrigatórias e sem publicação no GitHub. Testes e roteiro em audit/daily-gm-tools-v296.md; validação real no Foundry VTT v14 pendente.
+
+## v0.2.295 — Lote 42 · Três correções pontuais de poderes
+
+- **Disrupt Person (Phasing):** em acerto comum ou Fantástico, ignora toda a RD de Health daquela aplicação, inclusive RD temporária. Exibe o valor ignorado no cartão do Mestre; mantém o dobro do dano e Atordoado no Fantástico. Nenhuma alteração nos valores da ficha, nas regras de contato físico, na absorção de barreiras ou demais proteções que não sejam RD. Hurled Shield Block continua com seu fluxo de Reação e consumo, mas não reinsere RD de Health neste ataque.
+- **Leaping Leglock (Martial Arts):** aplica Caído também ao alvo após confirmação de dano em sucesso comum ou Fantástico. Mantém o atacante Caído, Agarrado no alvo e Atordoado adicional no Fantástico, sem modificar a falha ou os índices dos efeitos anteriores.
+- **Whirling Frenzy (Melee Weapons):** Melee contra defesa de Melee no catálogo do Charactermancer, no compêndio e na rolagem de itens existentes que ainda possuam a combinação legada Agility contra Agility. Sem migração de fichas ou mudança dos demais parâmetros. Mantém dano de metade/completo e efeito especial de arma.
+- Escopo limitado aos três poderes aprovados, conforme as divergências registradas no Lote 41. 400 poderes preservados, README intacto e sem publicação no GitHub. Validação automatizada e roteiro de teste em audit/lot42-v295.md; validação real no Foundry VTT v14 pendente.
+
+## v0.2.294 — Godzilla Sourcebook · novos poderes e elementos
+
+- Adicionados **Burrow** (Super-Strength, Rank 2, Permanente) e **Restoring Factor** (Basic, sem pré-requisito, Permanente) ao compêndio de Poderes e ao Charactermancer. 400 poderes; os 398 anteriores permanecem intactos.
+- Burrow concede Escavação na velocidade atual de Corrida, inclusive no rastreador de movimento. O Mestre valida o terreno e as paredes (terra e concreto não reforçado ou blindado).
+- Restoring Factor recupera Focus igual à Vigilance no fim do turno, sem exceder o máximo nem consumir ações. Fora de combate, atalho M para cada turno narrativo, como Healing Factor.
+- **Gravity** e **Plasma** disponíveis na seleção de elemento. Gravity indica recuo vertical no Sucesso Fantástico; o Mestre ajusta a distância e elevação. Plasma ignora até 2 níveis de RD Health no Sucesso Fantástico do alvo e aplica Em Chamas pelo fluxo de confirmação existente. A fraqueza gratuita **Weakness: Cadmium** é incluída no compêndio de Traits e no Charactermancer, concedida quando há poder de Elemental Control com Plasma, sem consumir escolha de Trait; o Mestre adjudica dano por cádmio e sua restrição de cura.
+- A sincronização da fraqueza remove apenas a cópia concedida automaticamente quando deixa de ser aplicável. Traits manuais e demais poderes preservados. Fonte: Godzilla Sourcebook, p. 35. Sem publicação no GitHub.
+
+## v0.2.293 — Lote 40 · Partial Phase e Shape-Shift
+
+- **Partial Phase:** segue novamente o fluxo padrão dos poderes descritivos. Ação Padrão, desconto automático de 5 Focus e descrição/efeito no chat, sem diálogo específico, aprovação do Mestre, rolagem adicional, marcador ou alteração de estado físico. Phase Self, Quick Phase, Phase Other e Phase Walk recuperam exatamente seu comportamento anterior ao Lote 40.
+- Marcadores de Partial Phase gerados pela v0.2.292 são retirados pelo Mestre ativo ao carregar o mundo/cena, somente quando identificados pela flag própria do poder; o proprietário também pode remover um marcador antigo ainda presente pela bandeja de condições. Solicitações antigas de Partial Phase não podem mais ser aprovadas nem gastar recursos.
+- **Shape-Shift:** aparece na bandeja de condições selecionadas com o botão × para Mestre e jogador proprietário. Remover encerra apenas a transformação correspondente, restaura imediatamente o tamanho natural do token (ou outra alteração de tamanho legítima em vigor) e elimina os deslocamentos/capacidades que aquela forma concedia. Não gasta ação nem Focus, não encerra Concentração e não modifica a ficha base. A ativação e a seleção de forma permanecem como na v0.2.292.
+- Teleport Blind, Copy Psyche e demais poderes preservados. Catálogo, compêndios e README sem alterações. Validação automatizada e roteiro em `audit/lot40-v293.md`. Sem publicação no GitHub.
+
+## v0.2.292 — Lote 40 · Poderes especiais
+
+- **Teleport Blind:** solicitação de destino desconhecido, Ação Padrão ou Movimento, 15 Focus, validação de distância (10×Rank em combate, 100×Rank fora de combate, com Power Control), elevação e limites da cena. O Mestre escolhe o destino concreto. Em matéria sólida, indica a área livre mais próxima, confirma os dados do teste de disrupção, e o sistema calcula o multiplicador pela distância de saída, o dano e a posição final. A confirmação de morte mantém o corpo no destino sólido; o Mestre adjudica/assinala a morte. Não concede uma segunda reserva de deslocamento. Teleport 1/2, Blink e demais teletransportes preservados. Mudanças de cena e identificação geométrica de sólidos continuam mediadas pelo Mestre.
+- **Shape-Shift:** transformação permanente aprovada pelo Mestre; Ação Padrão ou Reação em perigo; forma, categoria de tamanho natural ±1 e capacidades naturais escolhidas. Ajusta tamanho, modificadores e token com efeito próprio, sem sobrescrever o tamanho natural. Voo/natação com velocidades definidas pelo Mestre; outras capacidades registradas narrativamente. Retorno normal pelo mesmo poder. Não acumula uma segunda escolha de tamanho Grow/Shrink/Resize Other.
+- **Partial Phase:** 5 Focus e Ação Padrão, registra as partes tangíveis/intangíveis e permite encerrar a alteração. Quando associada a Phase Self/Quick Phase, remove o marcador se a concentração mudar ou terminar. Em modo misto não concede imunidade física total nem atravessamento automático de paredes; o Mestre valida cada contato. Phase Self integral e Phase Other preservados.
+- **Copy Psyche:** Ação Padrão e 15 Focus; registro de cópias em si, transmissão e exclusão de cópias, validação de vínculo exato e capacidade de uma mente extra por Rank. Alvo não disposto precisa estar Desmoralizado; teste de Logic contra sua defesa de Logic (empate favorece defesa). A mente original fica intacta. Carta privada do hospedeiro com remoção por teste de Logic, perda de 5 Focus na falha e limpeza das cópias ao ficar Arrasado. Lembrete de novo dia para o teste de Resilience TN 10; o Mestre controla a perda de Focus irrecuperável, Mind Reading sem vínculo, disputas de controle e restauração Fantástica. Sem copiar fichas, trocar poderes, permissões ou controlar o jogador.
+- Escopo restrito aos quatro poderes. Catálogo, compêndios e README preservados. Testes e roteiro em `audit/lot40-v292.md`. Sem publicação no GitHub; validação prática no Foundry v14 pendente.
+
+## v0.2.291 — Telepathic Network · Seleção restrita à cena
+
+- As listas de participantes e contatos a forçar mostram somente os personagens com tokens na cena de uso do poder. No cliente do jogador, tokens ocultos, fora da visão ou não renderizados não aparecem; o rótulo usa o nome do token no mapa. O personagem de origem é excluído e Actors duplicados são deduplicados. A seleção é validada também ao solicitar e na aprovação do Mestre.
+- A possibilidade de contato remoto permanece conforme a regra já aprovada, mas somente o Mestre pode informar um contato remoto pelo nome exato ou UUID do Actor em uma seção opcional da aprovação. O catálogo mundial e outras cenas nunca são exibidos nas listas. Contatos ambíguos ou inexistentes são rejeitados sem gasto.
+- Nenhuma alteração de custos, resistência, Focus, Concentração, HUD, lembretes, Cloak ou outros poderes. Catálogo, compêndios e README preservados. Testes em `tests/native-priority-lot39-v289.test.mjs`. Sem publicação no GitHub; validação prática no Foundry v14 pendente.
+
+## v0.2.290 — Lote 39 · Cloak, lembretes e resistência à rede
+
+- **Cloak / Cloak Group:** aplica a condição nativa Invisible usada pelo Group Invisibility, em efeitos próprios vinculados à Concentração exata. O Group acompanha os aliados dentro do alcance de 10 espaços (modificado por Power Control); sair remove apenas a invisibilidade do Cloak, retornar restabelece, encerrar a Concentração limpa os marcadores correspondentes. Não muda a imagem, posição ou flag hidden do token nem remove outras invisibilidades. Como a invisibilidade nativa é um estado visual do Actor, não diferencia observadores/câmeras; a detecção individual, o efeito mental e as exceções são mediados pelo Mestre. Fool, Grand Fool, Mirage e Grand Mirage não recebem invisibilidade.
+- **Lembretes do turno:** reapresenta ao Mestre, em carta privada, os poderes ativos do Lote 39 pertinentes ao combatente que inicia seu turno (fonte, protegido, observador elegível ou membro afetado). Somente se não existir jogador proprietário conectado; NPCs e personagens de jogadores desconectados são contemplados. Uma carta por concentração/turno, sem repetir aprovação, lançamento, gasto ou efeito. Botões Ver participantes, Testar detecção/Resistir quando pertinentes e Encerrar efeito atuam diretamente sobre a concentração, mesmo que a carta original seja removida. Observador do lembrete pré-selecionado no teste.
+- **Telepathic Network:** preserva a entrada voluntária sem teste. Por solicitação do usuário, o Mestre pode também forçar individualmente os contatos não dispostos, seguindo a mecânica de Telepathic Link (Logic vs defesa de Vigilance; empate favorece defesa, perda bloqueia nova tentativa até o próximo dia, Fantástico protege contra resistência durante o dia). Uma Ação Padrão e 5 Focus por uso da rede, não por participante. A falha de um contato não impede os demais; se todos falharem, o uso é gasto sem Concentração.
+- Cada vínculo forçado guarda o total confirmado do próprio teste. Atalho **M: Resistir ao Telepathic Network** no HUD persistente/clássico, com o mesmo fluxo de resistência do Link: Ação Padrão no turno do alvo, Logic contra o total registrado, 0 Focus, aprovação do Mestre, proteção Fantástica no mesmo dia e reativação pelo dia de jogo. Sucesso desliga só o participante e atualiza a cobertura das miragens dependentes; último participante encerra a rede. Falha consome a ação e mantém o vínculo; cancelamento não consome a ação. Redes voluntárias anteriores permanecem voluntárias; não se cria TN retroativo.
+- Nenhuma mudança na resolução original de Telepathic Link, nas configurações de movimento, na ficha, no catálogo, compêndios ou README. Testes e roteiro em `audit/lot39-fix-v290.md`. Testes reais no Foundry VTT v14 pendentes; sem publicação no GitHub.
+
+## v0.2.289 — Lote 39 · Ilusões telepáticas
+
+- **Cloak**, **Cloak Group**, **Fool** e **Grand Fool**: Ação Padrão, 5/10 Focus conforme o poder e Concentração. Grupos incluem o telepata e até um aliado adicional por Rank, selecionado dentro de 10 espaços. Alcance de percepção de 20 espaços × Rank da fonte; distâncias 3D e modificadores de alcance de Power Control. Aliados que saem do alcance de proteção deixam de estar protegidos até retornar. Sem alteração global do token, imagem, visão ou câmera.
+- Detecção pelo Mestre em carta privada, por observador e personagem protegido, com TN da defesa de Logic do telepata (igualar o TN é suficiente). O atributo do teste é selecionável pelo Mestre, com Vigilance como padrão, pois o texto não fixa o atributo. Fool/Grand Fool concedem Edge quando o observador conhece a identidade imitada. Sucesso registra apenas a detecção daquele observador para aquele protegido; não cancela a Concentração nem revela a ilusão aos demais. Não há gasto automático adicional de Ação/Reação/Focus na detecção.
+- **Mirage**: 10 Focus, Ação Padrão e Concentração, exige o vínculo ativo exato de Telepathic Link; sem distância ou teste adicional inventado. **Grand Mirage**: 10 Focus, Ação Padrão e Concentração, exige Telepathic Network ativa. O Mestre confirma todos os membros presentes no mesmo local; o sistema não deduz localização narrativa entre cenas. Encerrar o vínculo/rede encerra as miragens dependentes sem encerrar outros poderes.
+- **Telepathic Network**: suporte necessário ao Grand Mirage; 5 Focus, Ação Padrão e Concentração. Conecta até cinco outras pessoas por Rank, inclusive remotas sem token, sem limite de distância; Mestre confirma disposição, encontro/conhecimento prévio e mesma dimensão. O sistema mantém apenas o registro da rede, não transmite automaticamente conteúdo.
+- Conteúdo das ilusões e comunicações narrado verbalmente, sem texto obrigatório, sem VFX público ou ícone de poder no token para os sete poderes. O Mestre pode consultar os participantes atuais, testar detecção e encerrar pelo card. A Concentração permanece registrada na ficha de origem; a privacidade das cartas não implica sigilo técnico absoluto de documentos e flags.
+- Preservadas as versões aprovadas, inclusive o menu de movimento e cabeçalho compacto da ficha, os controladores anteriores, catálogo, compêndios e README. Testes simulados e roteiro em `audit/lot39-v289.md`; validação real no Foundry VTT v14 pendente. Sem publicação no GitHub.
+
+## v0.2.288 — Ficha de personagem · cabeçalho compacto
+
+- Removidos os campos **Team Maneuver** e o botão **Preparar manobra** apenas da apresentação da ficha de personagem. Dados, configurações anteriores, assistente e automatizações das Manobras de Equipe preservados; acesso normal pelo botão Equipe no HUD.
+- **Codename** ocupa a largura combinada de Health e Focus, diretamente acima dos recursos. Speed e Initiative ocupam a coluna direita, mantendo a lista e os valores de movimento aprovados na v0.2.287.
+- Nenhuma alteração nas fichas de NPC/veículo, regras, poderes, controladores de movimento, compêndios, catálogo ou README. Testes e validação estrutural em `audit/character-header-v288.md`. Validação visual real no Foundry pendente. Sem publicação no GitHub.
+
+## v0.2.287 — Lote 38 · Seletor nativo de movimento e alinhamento da ficha
+
+- **Planar, Balanço e Levitação** registrados no menu nativo de movimento de tokens do Foundry VTT v14 durante a inicialização. A seleção respeita os modos ativos e disponíveis do personagem, sem substituir opções nativas existentes nem gravar documentos durante a verificação. Movimentos medidos, não são teleportes; continuam usando paredes e dificuldade de terreno do voo quando disponível.
+- A seleção reaproveita o cálculo e os indicadores de deslocamento existentes (HUD e medição, inclusive saldo já gasto no turno). Nenhum novo limite, gasto, multiplicador ou alteração de regra de Levitation. 
+- Na ficha de personagem, valores de Speed em coluna alinhada à direita, rótulos à esquerda e espaço reservado abaixo do painel Initiative, sem modificar valores de combate ou fora de combate. O bloco pode ganhar altura para acomodar todos os modos.
+- Preservados os demais poderes, catálogos, compêndios, README e controle de turnos. Testes Node simulados e roteiro em `audit/lot38-hud-v287.md`; validação visual e real no Foundry VTT v14 pendente. Sem publicação no GitHub.
+
+## v0.2.286 — Lote 38 · Movimento específico
+
+- **Webgliding**, **Webslinging** e **Levitation** concedem automaticamente o modo Planar (2×), Balanço (3×) e Levitação (1×) da Corrida normal já calculada, inclusive em personagens existentes e NPCs. Sem acumular multiplicadores de outros poderes, repetir tamanho/Agility ou criar efeitos permanentes. Equipamentos utilizáveis seguem as mesmas concessões; remoção e supressão retiram a capacidade, preservando outras fontes.
+- Somente os três poderes recebem a concessão ausente; são preservados efeitos personalizados, Mists of Munnopor, Body Sheet e o cálculo existente de todas as demais velocidades. Levitation mantém Ação Padrão pelo atalho existente. O lote não cria novo seletor de movimento nem modifica o controle de ações; ancoragem e trajetória seguem arbitragem do Mestre.
+- Catálogo, compêndios, README e outros controladores preservados. Testes simulados e roteiro de validação em `audit/lot38-v286.md`; teste real no Foundry VTT v14 pendente. Sem publicação no GitHub.
+
+## v0.2.285 — Lote 37 · Manipulação de memória (Telepathy)
+
+- **Memory Blip** e **Edit Memory** exigem um Telepathic Link ativo com o alvo original, Ação Padrão e 5/15 Focus. Teste de Logic vs defesa de Logic (empate favorece a defesa); em Edit Memory o Mestre ajusta o TN à complexidade, respeitando a defesa como mínimo. Memory Blip limita a alteração a uma lembrança da última hora, com lacuna de até uma hora, validada narrativamente pelo Mestre.
+- Sucesso registra uma alteração permanente individual sem dano, sem novo slot de Concentração e independente da continuidade do vínculo, do combate e do dia de jogo. Fantástico registra 1 Trouble em testes futuros para recuperar a memória. Nenhum conteúdo da memória é armazenado, conforme o fluxo verbal com o Mestre.
+- O Mestre autoriza uma tentativa de recuperação quando houver boa razão narrativa para questionar a lembrança. Atalho M **Questionar memória** no HUD clássico/persistente aparece ao proprietário do alvo somente após liberação do Mestre; o Mestre pode testar ou liberar pelo card ou pelo HUD. Cast e rolagens em cartas privadas ao Mestre e respectivos participantes. Sem ícone de condição no token; o registro técnico continua acessível ao proprietário pela ficha/flags, portanto não é sigilo absoluto.
+- Recuperação: teste de Logic com TN definido pelo Mestre (o texto não fixa um número), sem consumo adicional de Ação/Reação/Focus. Falha preserva a alteração e encerra a autorização daquela tentativa. Sucesso recupera a lembrança original; Edit Memory permite lembrar tanto a original quanto a editada. Fonte identificada na mensagem de recuperação apenas no Fantástico. Alterações independentes não são removidas em conjunto. Não se reproduz VFX público para estes dois poderes reservados.
+- Preservados Lotes 35/36, outros controladores, catálogo, compêndios e README. Testes e roteiro em `audit/lot37-v285.md`; sem publicação no GitHub. Validação real Foundry VTT v14 pendente.
+
+## v0.2.284 — Lote 36 · Controle emocional (Telepathy)
+
+- **Sway Emotion**, **Control Emotion** e **Control Group Emotion** passam à resolução nativa com aprovação do Mestre, teste de Ego contra a defesa de Ego (empate favorece defesa), custo de 0/5/15 Focus e Ação Padrão. Sem dano automático. As emoções e ações narrativas são mediadas pelo Mestre; Sway no Fantástico indica que o personagem não percebe a influência e omite o ícone no token, sem prometer sigilo do chat entre jogadores.
+- Control Group Emotion permite escolher um ponto no mapa e múltiplos alvos dentro de 10 espaços desse ponto (alcance ajustado por Power Control). Um único resultado confirmado, após Edge/Trouble, é comparado às defesas individuais. O Mestre valida linha de visão e casos especiais. Uma única Concentração mantém as influências bem-sucedidas sem afetar alvos que falharam ou estejam imunes.
+- Control Emotion e Control Group Emotion geram atalho M de resistência nos HUDs clássico e persistente e botão no card, para o proprietário do alvo ou Mestre. O Mestre confirma se a emoção pode induzir ato normalmente repreensível. Resistência: Ego contra defesa atual do telepata, sem custo de Focus, Ação Padrão ou Reação adicional. Sucesso encerra apenas a influência escolhida; Fantástico identifica o telepata e protege contra novas influências dos três poderes emocionais por 24h de tempo de jogo. A macro de novo dia já existente avança esse prazo. Sway Emotion não gera resistência própria.
+- A bandeja de condições apresenta os efeitos por ID individual, sem criar condições manuais na paleta. Encerrar a Concentração limpa somente efeitos vinculados a ela; ao sair o último alvo, encerra-se a Concentração correspondente. A imunidade independe da Concentração. Se todos os alvos já estiverem imunes, a solicitação é encerrada sem gasto, mediante confirmação do Mestre. Se a rolagem falhar, a ação e Focus são gastos normalmente.
+- Alterações restritas ao Lote 36 e suas integrações com HUD/chat. Telepathic Link e seu atalho, demais poderes, catálogo, compêndios e README preservados. Testes simulados e roteiro em `audit/lot36-v284.md`. Validação real no Foundry VTT v14 pendente. Sem publicação GitHub.
+
+## v0.2.283 — Lote 35 · Atalho M de resistência ao Telepathic Link
+
+- O personagem alvo de um vínculo forçado com TN registrado passa a ter o atalho **Resistir: Telepathic Link**, com o ícone M nativo, no HUD persistente e clássico (POWERS), antes dos demais atalhos comuns no HUD persistente. O botão do card original permanece disponível. Não adiciona poder à ficha nem exige localizar o card no histórico visual.
+- Exibe o TN original, telepata e custo no tooltip. Atalho exclusivo ao proprietário do alvo e Mestre; fica indisponível durante proteção diária do Fantástico, fora do turno do alvo, sem Ação Padrão ou com pedido aguardando aprovação. Vínculo encerrado, voluntário e legado sem TN não geram atalho. Vínculos simultâneos têm entradas individuais.
+- O clique utiliza o pedido e a confirmação do Mestre existentes, com as mesmas revalidações, custos e resultados da v0.2.282. Não altera nenhuma regra de poder, concentração ou resistência. Atualizações relevantes do chat e mudança de dia/turno atualizam os atalhos por assinatura; o índice guarda apenas IDs de mensagens e evita varredura do histórico a cada movimento.
+- README, catálogo, compêndios, outras automações e aprimoramento v0.2.281 preservados. Testes Node simulados e roteiro em `audit/lot35-hud-v283.md`. Validação real no Foundry v14 pendente. Sem publicação no GitHub. Lote 36 ainda pendente.
+
+## v0.2.282 — Telepathic Link · resistência ao vínculo forçado (regra de mesa)
+
+- O resultado final confirmado de Logic do telepata é registrado no vínculo forçado e no card original. O botão **Resistir ao Telepathic Link** é disponibilizado somente ao proprietário do alvo e ao Mestre para vínculos elegíveis. Vínculos voluntários e vínculos legados sem TN registrado não recebem teste automático.
+- O jogador cria uma solicitação no chat; o Mestre ativo aprova e confirma o resultado do teste de Logic contra o TN original. Em combate, a tentativa exige o turno do alvo e consome uma Ação Padrão dele (sem Focus). Sucesso rompe apenas a Concentração deste vínculo; falha mantém o vínculo ativo. Recusa e cancelamento não gastam recursos. Fora de combate, o Mestre valida a ação narrativamente; com Controle de Turno desativado, registra o gasto manualmente.
+- Preservada a errata oficial: falha ao forçar impede nova tentativa no dia; Fantástico impede resistência no dia de jogo, inclusive reconexões forçadas protegidas pelo resultado anterior. No próximo dia, o TN original continua disponível enquanto o vínculo existir. Sem novos bloqueios diários por falha na resistência. Command, Orders, Domination, HUD e compêndios permanecem inalterados.
+- Confirmações revalidam autoria, Actor, efeito, TN, turno e Mestre ativo. Solicitações duplicadas são bloqueadas; links encerrados não podem ser usados para remover efeitos novos ou independentes. Roteiro de validação e comando de testes em `audit/lot35-v282.md`. Sem publicação no GitHub. Validação multiplayer real no Foundry VTT v14 pendente.
+
+## v0.2.281 — Otimização conservadora do HUD de ações
+
+- Atualizações de token exclusivamente em x/y solicitam atualização leve do HUD, preservando contadores e reconstrução por assinatura quando necessária. Mudanças de tripulação e demais campos continuam forçando atualização.
+- Nenhuma alteração de regras, poderes, compêndios ou README. Validação real no Foundry v14 pendente. Sem publicação no GitHub.
+
+## v0.2.280 — Lote 35 · errata oficial de Telepathic Link
+
+- Sucesso comum no teste que força Telepathic Link mantém o vínculo por Concentração, em vez de expirar após um turno, permitindo usar Command e outros poderes dependentes nas rodadas seguintes. Vínculos ativos criados nas versões anteriores não expiram por seu relógio legado. A remoção da Concentração encerra o vínculo; não recria vínculos já removidos.
+- Falha ainda impede nova tentativa no mesmo dia de jogo; Fantástico impede o alvo de bloquear o telepata pelo restante do dia. Preservadas as demais regras e efeitos de controle mental, a classificação verbal das ordens e a arbitragem do Mestre. Não foi acrescentado teste opcional de resistência ao vínculo, que não está previsto na errata.
+- Corrigido exclusivamente o texto do poder em Charactermancer e compêndio Powers local, inclusive apresentação de cópias antigas com o texto legado exato e resolução de pedidos antigos. Textos personalizados e demais registros preservados. Fonte: errata oficial do Core Rulebook, p.125, 20/12/2024.
+- Testes automatizados simulados; validação real multiplayer pendente. Sem publicação no GitHub.
+
+## v0.2.279 — Lote 35 · simplificação do controle mental
+
+- Command, Orders e Domination: removidos os campos de texto da ordem/intenção nas janelas de jogador e Mestre. O conteúdo é tratado verbalmente na mesa; o pedido e o efeito não armazenam a ordem, e o chat informa alvo, resultado, duração e descrição do poder.
+- Mantida no Mestre a classificação mecânica de Command/Orders (sem ferimento, ferir terceiros ou ferir o próprio alvo) para calcular Trouble. Domination continua com o teste e suas regras de resistência. A aprovação não exige checkbox.
+- Mensagem de sucesso esclarece que ações exigidas pela ordem são realizadas no turno do alvo. A duração e a iniciativa permanecem inalteradas; a execução continua narrativa sob decisão do Mestre, sem ação extra automática.
+- Preservados Telepathic Link, custos, testes, marcadores, histórico de Edge, concentração e os demais poderes. Testes automatizados simulados; validação final no Foundry v14 pendente. Sem publicação no GitHub.
+
+## v0.2.278 — Lote 35 · Telepathy: Controle Mental
+
+- Telepathic Link: vínculo individual validado pelo Mestre, inclusive com Actor conhecido fora da cena e sem limitação de distância. Aceitação voluntária ou Logic contra Vigilance quando bloqueado. Falha bloqueia nova tentativa até o próximo dia de jogo; sucesso comum forçado dura um turno; Fantástico impede bloqueio no restante do dia. Concentração nativa e encerramento pelo status ou pelo chat.
+- Command: 5 Focus, Logic contra Logic, ordem de uma ação por uma rodada. Orders: 15 Focus, alvo sem Focus, ordem executável em até uma hora. Marcadores no alvo e encerramento pelo Mestre. Ambos recebem Trouble ao ordenar ferimento de terceiros e dois ao ordenar ferimento do próprio alvo; um Edge por Fantástico fica reservado ao próximo uso do mesmo poder contra o mesmo alvo.
+- Domination: 20 Focus, alvo sem Focus, Logic contra Logic com Trouble. Condição Dominado permanente e separada do vínculo. Mestre pode solicitar resistência por ordem nociva, usando o TN original; Edge por Heroic e Edge adicional por autolesão. Não altera permissões, movimento ou controle do personagem.
+- Aprovação azul sem checkbox adicional, descrição e efeito preservados no chat, custos/ação e validação centralizados no Mestre ativo, revalidação de turno e alvo antes de aplicar, compensação de falhas. Temporização pelo relógio do mundo e iniciativa; execução narrativa e imunidades arbitradas pelo Mestre.
+- Catálogo, compêndios, README e poderes anteriores preservados. Testes automatizados simulados; validação multiplayer no Foundry VTT v14 pendente. Roteiro em `audit/lot35-v278.md`.
+
+## v0.2.277 — Lote 34 · Shield Bearer
+
+- Hurled Shield Bash, Hurled Shield Block, Hurled Shield Deflection e Rico-Shield: compêndio Powers alinhado ao texto já aprovado no catálogo Charactermancer (retorno no início do próximo turno, indisponibilidade do escudo e seus benefícios). Preparação de poderes existentes corrige somente o texto legado conhecido; textos personalizados são preservados.
+- Um marcador Escudo Arremessado vinculado ao combatente e à posição de combate é criado nas quatro rotas, inclusive Reações especializadas. Bloqueio de poderes Shield Bearer antes dos despachantes e durante a revalidação. Reação de Block conserva a RD do aliado para um ataque; Deflection conserva o Trouble manual no ataque original. Rico-Shield continua usando a cadeia existente, sem nova ação/Focus por ricochete. Nenhuma alteração em valores de custo, dano ou regra de alcance.
+- Enquanto o escudo estiver fora, modificadores próprios de Shield Bearer são retirados somente na preparação dos efeitos; a Concentração continua ativa, assim como outras fontes de RD. Shield Wall deixa de impor Trouble nesse intervalo. Retorno automático restaura os benefícios ainda mantidos, sem recriar Concentração encerrada.
+- Retorno na iniciativa do próprio personagem, incluindo transição da Rodada Bônus; limpeza ao fim/exclusão do combate, retirada do combatente e recuperação de marcadores órfãos. Reações com falha de confirmação de chat devolvem o marcador criado na própria transação e os recursos no fluxo já existente. Compatibilidade com registros antigos de efeitos de item desabilitados.
+- README e catálogo Charactermancer preservados, demais entradas e compêndios preservados. Testes Node com documentos simulados; validação real multiplayer pendente. Roteiro em `audit/lot34-v277.md`. Sem publicação no GitHub.
+
+## v0.2.276 — Swap Status · compatibilidade com duração do Foundry v14
+
+- Corrige o segundo bloqueio relatado para Em Chamas (Ablaze): o Foundry prepara o valor nulo de ActiveEffect.duration como Infinity para duração indefinida. Swap Status agora reconhece essa representação, incluindo condições independentes criadas no HUD e temporizadores geridos pelo sistema. Duração nativa finita e eventos nativos de expiração continuam sujeitos à arbitragem, evitando a perda do relógio.
+- Testes reproduzem a ausência da condição na antiga janela e sua presença nas janelas de jogador e Mestre, seleção, aprovação, transferência, retorno e cura, inclusive em reação. A simulação agora representa o valor armazenado e o valor preparado do Foundry v14.
+- Preservados os demais poderes, regras de troca, README, catálogo e compêndios. Validação real multiplayer pendente; roteiro em `audit/lot33-swap-status-v276.md`.
+
+## v0.2.275 — Correção do Lote 33 · Swap Status e condições elementais
+
+- Swap Status distingue proveniência de ataque elemental de vínculo real de automação. Ablaze aplicado pelo Fantástico de Fire passa a ser selecionável, assim como as condições elementais independentes equivalentes. Condições com vínculo de Concentração, agarrões, efeitos compostos e estados especiais permanecem sob arbitragem do Mestre.
+- Condições transferidas mantêm sua funcionalidade no destinatário. As de duração gerenciada por iniciativa preservam os turnos restantes, sem reiniciar o relógio nem transportar a identidade do ataque. A condição curada ou expirada não retorna ao finalizar a troca. Novos ataques e remoções não reutilizam a condição original reservada.
+- Fluxo de seleção e aprovação, os demais poderes dos Lotes 32 e 33, README, catálogo e compêndios preservados. Testes automatizados com documentos simulados; validação real multiplayer no Foundry VTT v14 pendente. Roteiro em `audit/lot33-swap-status-v275.md`.
+
+## v0.2.274 — Lote 33 · Elemental Form, Slip Free, Telekinetic Toss e Swap Status
+
+- Elemental Form: passivo. Ao atingir Health igual ou inferior a zero, ganha o marcador **Forma Elemental — Dispersa** e mantém o token representando o local da dispersão. Ao recuperar pelo menos 1 Health, o marcador próprio é removido e a forma se recompõe. Mensagem de transição no chat; não cria Health nem altera posição, visibilidade, propriedade ou concentração. Mantém a condição Incapacitado do sistema e bloqueia uso voluntário de itens/poderes e deslocamento pelo jogador enquanto disperso. Cura e Karma não tratam o personagem como morto exclusivamente pelo limite negativo de Health, mas preservam os demais impedimentos e decisões explícitas do Mestre.
+- Slip Free: Reação sem Focus, acionada pelo poder ou pelo lembrete no chat quando o personagem recebe Agarrado/Agarrado — Poder/Imobilizado. Seleção do mesmo vínculo, aprovação do Mestre, remoção apenas das condições elegíveis; não remove Paralisado, Caído, Atordoado ou contenções independentes. A Concentração do controlador é encerrada quando não restam contenções vinculadas, segundo o resolvedor existente. Estados combinados ou sem proveniência suficiente exigem arbitragem.
+- Telekinetic Toss: 10 Focus, Ação Padrão ou Reação com gatilho validado. Exige Telekinetic Grab ativo do próprio conjurador na pessoa arremessada. Alvo distinto, alcance 5×Rank medido da pessoa arremessada, Logic contra defesa de Agility (considera Brawling, empate favorece defesa), escolha de espaço adjacente livre pelo Mestre e deslocamento forçado. A pessoa arremessada sofre dano normal e cai inclusive na falha. No sucesso, o outro alvo também sofre dano normal; no Fantástico, também fica Caído. Não dobra o dano de nenhum deles. O card nativo de dano usa RD individual; o Mestre confirma o dano separadamente. A contenção do arremessado termina, preservando outros alvos da mesma Concentração. Trajetória, paredes, exceções de alcance e outras contenções ficam sujeitos a arbitragem do Mestre.
+- Swap Status: listas de envio/recebimento com seleção individual por condição e duração, referência das 19 condições elegíveis e indicação das condições atuais bloqueadas com seu motivo. Ficha privada: jogador indica condições desejadas numa lista pública de referência, sem revelar quais o alvo possui; Mestre recebe somente as condições efetivamente elegíveis e as solicitadas são pré-marcadas se disponíveis. Sem checkbox redundante de aprovação ou alteração na mecânica de Swap Items.
+- Revalidação de autoria, gatilhos, posições, vínculos e recursos pelo Mestre ativo; botões azuis, regras no chat e bloqueio de reprocessamento. README, compêndios e catálogo de poderes preservados. Testes Node com documentos simulados; validação multiplayer real pendente.
+
+## v0.2.273 — Lote 32 · Teleportation e status Jinx
+
+- Jinx ganhou a condição visível **Jinx** com ícone próprio no token e na lista de condições. O marcador pertence à maldição já existente e é removido no fim da concentração correspondente. A perda da próxima Ação Padrão no Fantástico continua independente. O Mestre ativo atualiza os efeitos de Jinx criados na v0.2.272, sem repetir o gasto ou a aplicação do poder.
+- Swap Items permite escolher os itens e armas de cada personagem, inclusive uma troca em sentido único. Custo zero, Ação Padrão ou Reação ao ser atacado, alcance de 2 espaços por Rank. O Mestre confirma o consentimento e, para alvo relutante, resolve Ego contra Vigilância com empate favorável à defesa. Itens originais ficam reservados, indisponíveis para uso durante a troca, e são devolvidos com seus IDs e estado de equipamento ao fim da concentração. Poderes vinculados ao equipamento acompanham a cópia temporária com IDs próprios. Itens fixos, efeitos vinculados ativos e ajustes complexos permanecem sujeitos à arbitragem.
+- Swap Status implementa a troca de condições aprovada na auditoria, com 5 Focus, Ação Padrão ou Reação ao ser atacado, alcance de 2 espaços por Rank e concentração. Corrige a apresentação em tempo de execução do texto que repetia Blink. O Mestre valida imunidades e duração. Preserva contagens de condições simples suportadas e restaura somente condições que ainda estejam ativas, sem transplantar metadados internos. Health, Focus perdido, Occupations, Traits, Tags, condições dependentes de outros poderes e efeitos especiais permanecem manuais. Compêndios e catálogo de personagens conservam os arquivos originais para consolidação posterior.
+- Teleport Object permite escolher um Tile e o destino no mapa, com prévia do token e do objeto. O Mestre confirma tamanho, Reach, destino e Tiles anexos. Também permite objetos narrativos sem Tile. Consome 10 Focus e uma Ação Padrão, sem novo crédito de movimento ou concentração. A translação preserva posições relativas e elevação. Alcance de Teleport em combate e fora dele, Ocupação da área e situações especiais avaliados antes de mover. Paredes, conteúdo sem representação, personagens transportados e viagens entre cenas permanecem assistidos.
+- Aprovação do Mestre por botões azuis, sem checkbox redundante. Avisos de alcance nas janelas do Mestre. Descrição e efeito no chat preservados após resolução, recusa e encerramento. Seleções revalidadas e escritas autorizadas pelo Mestre ativo, sem alteração de propriedade. Auditoria técnica e roteiro em `audit/lot32-v273.md`.
+- README e compêndios preservados. Testes Node automatizados com documentos simulados. Validação multiplayer real no Foundry VTT v14 pendente.
+
+## v0.2.272 — Lote 31: Magic (experimental)
+
+- Images of Ikonn: 5 Focus, Ação Padrão. Duplicatas por Rank de si ou de pessoa conhecida representada por token na cena; seleção de posições, aprovação, sigilo visual e marcadores de turno para autoimagem, remoção por acerto e encerramento reaproveitam Mirror Images. Aparências de outras pessoas não recebem os marcadores do conjurador. Modo de percepção: teste único de Ego com dois Edges (líquidos após modificadores), TN e revelação decididos pelo Mestre.
+- Winds of Watoomb: 10 Focus, raio de 10 espaços × Rank, cobertura visual verde-água móvel e redução de movimento somente de inimigos selecionados; sobreposição com Control Weather usa o menor multiplicador, sem reduzir alcance adicionalmente. Dispersão de névoa criada por poder detectado: Ego com Edge contra Ego, encerra Concentração adversária no sucesso e aplica Caído no Fantástico. Fumaça narrativa e transferência de dano residual do Shield of the Seraphim para Focus são assistidas; não aplica dano automaticamente. Reação exige escudo ativo e gatilho confirmado pelo Mestre.
+- Jinx: 5 Focus, Ação Padrão, Ego contra Ego, Trouble em testes de ação vinculado à Concentração; Fantástico reserva uma perda de Ação Padrão na próxima renovação regular do turno, preservando Reação e Movimento. A perda pontual permanece se a maldição terminar antes do turno. Várias perdas pendentes simultâneas são tratadas como uma; Time-Out Bubble e situações sem rastreador requerem arbitragem.
+- Seleções pelo jogador, resolução pelo Mestre ativo, botões azuis sem checkbox redundante, descrição e efeito preservados. Testes de Ego usam empate favorável à defesa; no insucesso, preservam Focus e consomem a ação conforme padrão dos lotes anteriores. Percepção de ilusão e dispersão são resoluções pontuais, sem nova Concentração. Pessoas sem token, mudanças na lista de inimigos, travessia parcial da área e dano residual do escudo permanecem manuais.
+- README, catálogo e compêndios preservados. Validação multiplayer real pendente.
+
+## v0.2.271 — Lote 30: Possess Vehicle (experimental)
+
+- Possess Vehicle (Magic): 10 Focus, Ação Padrão, contato/embarque escolhido pelo jogador e confirmado pelo Mestre sem checkbox. Controle vinculado à Concentração, suspenso fora de 20 espaços × Rank e retomado se retornar ao alcance. Sem alterações de propriedade, tripulação ou iniciativa; poder não equivale a embarcar.
+- Card de chat e botão no HUD do personagem permitem solicitar movimento remoto e teste de operação. Mestre aprova a ordem, movimenta o veículo pelo sistema e sincroniza tripulantes com Veículos 2.0. Velocidade dobrada, escalada e salto à velocidade de solo dobrada, penalidades climáticas consideradas. Uma ordem usa a Ação de Movimento inteira do conjurador (sem movimento parcial ou segunda ação automatizada); trajetória, paredes, saltos, elevação, contato e deslocamento adicional são arbitrados pelo Mestre. Teste de operação com Ego e Edge, TN e custo de ação definidos pelo Mestre.
+- Perímetro alaranjado local indica chamas infernais; dano por contato (multiplicador Rank, Health e Focus normais em Fantástico) é assistido, não aplicado automaticamente. Sem conceder acesso à ficha, sem iluminação/partículas reais, sem alteração permanente de velocidade. Bloqueio local de movimento e uso de itens do veículo por não-Mestres enquanto o controle estiver ao alcance; Mestre mantém acesso administrativo. Terminar Concentração libera controle sem restaurar posição anterior. Não executa automaticamente disputa de controle ou todos os testes nativos da ficha veicular.
+- README, catálogo, compêndios preservados. Validação simulada; testes multiplayer reais pendentes. Sem publicação no GitHub ou otimização geral.
+
+## v0.2.270 — Revisão do Lote 29: área climática e aprovação de alcance
+
+- Control Weather: botões do Mestre usam a classe azul padrão. Área ativa desenhada por cliente como cobertura translúcida e contorno recortados aos limites da cena, segue o conjurador e some ao terminar a Concentração. Sem alterar documentos, clima nativo ou fog of war; fonte oculta não desenhada para jogadores.
+- Verificação comum de ataques: violações concretas de alcance em clientes não-Mestre solicitam decisão em card privado, com detalhes renderizados somente ao Mestre. Sem gastar recursos antes da aprovação; recusa, expiração ou alteração da seleção/posição/turno cancela a tentativa. Avisos apenas de visão mantêm o fluxo anterior. Alcances especiais fora do preflight continuam assistidos. Sem alterar as penalidades climáticas.
+- README, catálogo, compêndios preservados. Testes simulados; validação multiplayer e visual real pendente.
+
+## v0.2.269 — Lote 29: Control Weather 1–4 (experimental)
+
+- Control Weather 1/2/3/4: Ação Padrão, 0/10/15/20 Focus, área circular centrada no token do usuário, diâmetro escolhido pelo jogador até 5 milhas × Rank, aprovação do Mestre sem checkbox redundante. Estados vinculados à Concentração e derivados por cena, sem editar as fichas afetadas. Escala: 5 pés por espaço; cobertura horizontal e tempestades sobrepostas usam a penalidade mais severa, sem acumular.
+- Alcance conhecido dos ataques na verificação de combate: metade nos níveis 1–3, quarto no nível 4, inclusive quando o Combate Inteligente geral está desabilitado (aviso revisável pelo Mestre). Velocidade no controle de turno e na prévia de movimento: normal/metade/metade/quarto. Nível 4 bloqueia deslocamentos normais no modo voo; pouso, deslocamento forçado e interiores ficam com o Mestre.
+- Control Weather 3: Elemental Blast (Electricity) do próprio conjurador oferece Ação Padrão ou Reação quando o clima está ativo, consumindo o recurso escolhido; gatilho do ataque confirmado manualmente pelo Mestre. Preserva custo, resolução e efeitos do Blast.
+- Cards com descrição e efeito completos, aprovação e encerramento. Efeitos climáticos visuais nativos, alcances especiais codificados em outros poderes, velocidades da ficha fora de combate e travessia de fronteiras climáticas em um único deslocamento permanecem assistidos. Sem alteração em README, catálogo, compêndios ou outros lotes específicos; sem otimização geral/publicação. Validação multiplayer real pendente.
+
+## v0.2.268 — Lote 28: Steal Powers e Swap Powers (experimental)
+
+- Steal Powers: Ação Padrão/Reação, alvo agarrado confirmado pelo Mestre, alcance de contato conforme Reach; ataque Ego contra Ego (empate favorece defesa), mínimo 15 Focus ou maior custo dos poderes do alvo. Bloqueia todos os poderes originais e concede temporariamente os que o usuário ainda não possui.
+- Swap Powers: Ação Padrão/Reação (usuário atacado), alcance 2×Rank, linha de visão confirmada pelo Mestre, ataque Ego contra Ego, mínimo 10 Focus ou maior custo dos poderes do alvo. Troca bilateral de poderes por concessões temporárias e bloqueio dos originais, preservando Swap Powers dos dois personagens e Traits. Mesmo nome em ambos não impede a troca. Alvo sem poderes pode receber os do usuário; custo considera todos os poderes do alvo, inclusive Swap Powers se possuído. Cópias de itens de mesmo nome/conjunto são consolidadas.
+- Ambos: aprovação sem checkbox redundante; falha consome ação/reação sem Focus, recusa/cancelamento sem consumo. Concentração do usuário controla as concessões e bloqueios; concentrações dos poderes bloqueados encerradas sem reativação automática. Revalidação de inventários e rollback bilateral de escritas recuperáveis. Descrição e efeito preservados no chat.
+- Interações com poderes já temporários, modificados ou bloqueados, equipamentos e benefícios narrativos continuam assistidas. Testes Node com mocks; validação multiplayer real pendente. Sem otimizações gerais, publicação no GitHub ou alterações no README, catálogo e compêndios.
+
+## v0.2.267 — Lote 27: Shut Down Powers e Steal Power
+
+- Aprovação dos lotes 23–26: botão Aprovar substitui checkbox redundante; mantém escolhas de resistência, consentimento, sobreposição e material sólido; agarrão obrigatório de Teleport Other é confirmado pelo próprio botão Aprovar.
+- Shut Down Powers: ataque Ego contra Ego (empate favorece defesa), 20 espaços, Ação Padrão, maior custo dos poderes ou mínimo 15 Focus. Steal Power: alvo agarrado confirmado pelo Mestre, Ação Padrão/Reação, um poder, mínimo 10 Focus ou custo maior. Focus cobrado no sucesso; falha consome ação/reação sem Focus.
+- Bloqueio temporário por ActiveEffect no alvo vinculado à Concentração; itens originais intactos. Steal Power concede cópia temporária se ainda não possuída. Bloqueia uso direto, efeitos transferidos e passivos integrados; encerra concentrações dos poderes bloqueados sem reativá-las no retorno. Interações com poderes modificados, equipamento e efeitos especiais/narrativos sob arbitragem.
+- Chat preserva descrição/efeito. Testes Node; validação multiplayer pendente. Sem publicação ou otimização geral.
+
+## v0.2.266 — Lote 26: Clone Moves e Copy Ability (experimental)
+
+- Clone Moves: Ação Padrão, Concentração, alvo até 10 espaços; Mestre confirma linha de visão. Copia poderes permitidos por Special Training, incluindo os cinco conjuntos de treinamento e os básicos autorizados (níveis numerados 1–2). Custo igual ao maior custo dos poderes elegíveis ou 5 Focus, com custo variável confirmado pelo Mestre. Cópias temporárias, sem duplicar poderes existentes ou alterar a origem; custos de uso permanecem normais.
+- Copy Ability: Ação Padrão, sem Focus, alvo até 10 espaços; jogador escolhe uma das seis habilidades, Mestre aprova. O valor efetivo do alvo na resolução substitui temporariamente o valor preparado do usuário, inclusive se menor. Defesa, dano, iniciativa futura, movimento e máximos de recursos seguem os cálculos derivados existentes; não altera o atributo salvo, não repõe recursos atuais e não rerrola iniciativa. Encerrar Concentração restaura a preparação normal.
+- Reutiliza o fluxo GM-autoritativo e cards com descrição/efeito do Lote 25. Preserva Mirror Images e demais recursos, README, catálogo e compêndios. Linha de visão, interações especiais de poderes copiados e básicos de expansões não classificados permanecem sob arbitragem; validação multiplayer real pendente.
+
+## v0.2.265 — Mirror Images: indicador de turno compartilhado
+
+- Replica localmente a textura e a transformação do indicador de turno nativo nas duplicatas visíveis durante o turno do personagem original, sem criar combatentes nem gravar documentos. Acompanha posição, animação e troca de turno; remove réplicas ao excluir imagens, encerrar combate ou trocar de cena. Se a réplica não puder ser desenhada, suprime o marcador original localmente para preservar o sigilo.
+- Mantém as correções de permissões e de descrição no chat da v0.2.264; sem mudanças nas regras de poderes, README, catálogo ou compêndios. Validação visual no Foundry real pendente.
+
+## v0.2.264 — Correção multiplayer: Mirror Images e regras no chat
+
+- O mascaramento visual de Mirror Images não grava mais a flag não utilizada `mirrorMasked` no documento Token. O hook refreshToken permanece exclusivamente visual em todos os clientes, incluindo jogadores sem propriedade. Evita solicitações de escrita redundantes e erros de permissão; mantém as permissões nativas e as operações de jogo sob autoridade do Mestre.
+- Cards de solicitação dos lotes 17–25: descrição e efeito do item são registrados junto à mensagem e preservados nas atualizações de conteúdo, inclusive aprovação, recusa e encerramento. Renderização local como fallback para mensagens antigas quando a ficha estiver acessível; mantém os destinatários originais e não grava documentos durante renderização.
+- Preserva Clone Powers, Copy Trait e os demais poderes. Sem alteração no README, catálogo ou compêndios. Validação multiplayer real pendente.
+
+## v0.2.263 — Lote 25: Power Control (Clone Powers e Copy Trait)
+
+- Clone Powers: Ação Padrão, alvo até 10 espaços, Concentração e custo igual ao maior custo dos poderes do alvo ou 15 Focus, o que for maior. Custo variável informado pelo jogador e confirmado pelo Mestre; limite de 5×Rank. Concede itens temporários com seus efeitos; custos de uso continuam normais. Poderes idênticos já possuídos não são duplicados, mas entram no cálculo do maior custo. Interações com poderes temporários, bloqueados ou modificados ficam sob arbitragem.
+- Copy Trait: Ação Padrão, alvo até 10 espaços, sem Focus; jogador escolhe um Trait e o Mestre confirma. Concede item temporário do tipo Trait, sem modificar a origem. Benefícios narrativos e alterações de tamanho que dependem de edição manual da ficha permanecem assistidos.
+- Ambos: revalidação do turno, alcance, seleção e custo; aprovação GM-autoritativa antes de cobrar recursos; descrição e efeito no chat; vínculo com a Concentração e limpeza por syncPowerControl. Recusa/cancelamento sem gasto. Compensação de recursos e remoção de concessões parciais em falhas recuperáveis.
+- Preserva o Lote 24 validado, README, catálogo e compêndios. Testes Node com mocks; validação real multiplayer pendente. Demais poderes de Power Control ficam para lotes seguintes. Sem otimizações gerais ou publicação no GitHub.
+
+## v0.2.262 — Revisão do Lote 24: sigilo visual, persistência de fase e descrição no chat
+
+- Mirror Images: reforçado o sigilo visual do token verdadeiro e das duplicatas. Enquanto a ilusão estiver ativa, o sistema mascara elementos visuais do token que poderiam denunciar a posição real (marcadores, underlays e destaques do canvas). As duplicatas também ocultam indicadores visuais desnecessários.
+- Mirror Images: mantém o preview circular de posicionamento e o encerramento automático da Concentração quando a última duplicata some.
+- Phase Other: os alvos permanecem em fase até o Mestre encerrar a Concentração do personagem de origem. O sistema não remove mais automaticamente o efeito quando os personagens se separam no mapa, permitindo movimentação independente por jogadores diferentes.
+- Phase Object: preserva o modo manual/narrativo quando não houver Tile válido em cena.
+- Chat: os cards destes poderes agora exibem também a descrição do poder, para leitura das regras durante a resolução e enquanto o efeito estiver ativo.
+- Sem alterações no README ou compêndios. Validação multiplayer real pendente.
+
+## v0.2.259 — Revisão do Lote 23: Teleportation multiplayer
+
+- Swap Places: troca as posições atuais de ambos mesmo com sobreposição geométrica de tokens (sem requisito de espaço livre para a troca); mantém limites da cena, alcance, oposição, recursos e retorno ao terminar a Concentração. A troca e o retorno usam a mesma regra de movimento forçado.
+- Os quatro poderes agora coletam alvos e destinos no cliente que os ativa, antes de enviar a solicitação. O Mestre recebe card com a seleção e escolhe somente condições (consentimento/oposição, agarrão, visão, gatilho, material sólido e espaço livre). Pode aprovar ou recusar sem escolher novamente os pontos. Cancelamento de seleção ou recusa não cobra Focus/recursos; solicitações antigas sem proposta precisam ser refeitas.
+- Snap usa o centro nativo do grid quadrado quando disponível. Validação informa quais tokens interferem no destino. Teleport Other/Together e Teleportal continuam exigindo espaço livre, mas o Mestre pode confirmar explicitamente que uma sobreposição é apenas visual ou legalmente permitida; não permite extrapolar alcance ou limites da cena. A travessia do portal continua verificando espaço de saída.
+- Sem alteração nos outros lotes, README, catálogo ou compêndios. Sem mudanças no renderizador, warnings gráficos ou publicação no GitHub. Testes Node com mocks; validação real multiplayer pendente.
+
+## v0.2.258 — Lote 23: Teleportation (experimental)
+
+- Swap Places: troca de posições atuais (inclusive elevação), Ação Padrão/Reação, sem custo de Focus; alcance 2×Rank, confirmação do Mestre de visão, gatilho e consentimento. Oposição: Ego contra Vigilância (empate favorece defesa); troca novamente as posições atuais ao encerrar a Concentração. Não resolve automaticamente o ataque que motivou a reação.
+- Teleport Other: 15 Focus/Ação Padrão ou Reação, agarrão confirmado e Ego contra Vigilância, alvo somente, destino livre em até 10×Rank espaços inclusive fora de combate. Teleporte em material sólido: modo assistido registra coordenadas e regra de disrupção após sucesso; dano e posicionamento finais permanecem manuais.
+- Teleport Together: 10 Focus/Ação Padrão, Movimento ou Reação; múltiplos alvos em contato (agarrão se involuntários), preserva formação relativa. Alcance 10×Rank em combate e 100×Rank fora. Reação exige gatilho de agarrão. Movimento consome a ação escolhida, sem debitar novamente o deslocamento forçado.
+- Teleportal: 15 Focus/Ação Padrão e Concentração; entrada adjacente e destino livre até 10×Rank em combate ou 1000×Rank fora. Dois Tiles visíveis vinculados à concentração; travessia bidirecional de tokens ao finalizar deslocamento sobre um portal, com alternativa manual pelo Mestre. Encerramento remove os dois marcadores. Tiles de objetos podem atravessar pelo card do Mestre, sem mover decoração automaticamente. Objetos sem documento, deslocamentos entre cenas, travessias intermediárias sem parar na célula, linha de visão/memória de destino e obstáculos sólidos são arbitrados pelo Mestre.
+- Resoluções pelo Mestre ativo, revalidação de alcance/turno/autoria, proteção contra duplicidade e rollback de recursos antes de escritas irreversíveis. Em erros após escrita potencialmente parcial, card bloqueado para revisão. Limites de Concentração e de Focus mantidos. Sem otimizações gerais; README, catálogo e compêndios preservados. Testes de regressão Node com mocks, validação multiplayer real pendente.
+
+## v0.2.257 — Revisão do Lote 22: Possuído e Time-Out Tag
+
+- Possession e Telepathic Possession temporárias: condição Possuído no alvo, vinculada à concentração específica; retirada ao encerrar a concentração, Exorcism ou exclusão do token de origem. Transferência permanente narrativa permanece manual. Não remove condições manuais ou vínculos de outros possuidores.
+- Time-Out Tag: condição nativa configurada no alvo durante o congelamento; o avanço de iniciativa ignora os congelados sem excluí-los do combate. Expiração calculada na posição de destino, inclusive ao atravessar rodadas; preserva a iniciativa dos demais e o Time-Out/Bubble. Tile continua com flag própria.
+- Diagnóstico dos logs: warnings de buffer gráfico aparecem durante desenho do canvas, sem stack do D616; nenhum patch no renderizador ou supressão de warnings. Otimizações gerais continuam adiadas.
+- Sem alteração no README, catálogo ou compêndios. Lote 23 ainda não iniciado.
+
+## v0.2.256 — 2026-12-07 — Lote 22: Time-Out Bubble, Time-Out Tag e Exorcism (experimental)
+
+- Time-Out Bubble: solicitação de Ação Padrão/Reação e 1–Rank rodadas (15 Focus por rodada, pagos na ativação). Mestre confirma gatilho e aliados a até Rank espaços, presentes na iniciativa. Fase exclusiva com usuário primeiro e demais em ordem de iniciativa; renovação dos recursos a cada rodada exclusiva, sem renovar Reação novamente na troca de participante. Ao encerrar, restaura turno/rodada normais e bancos dos participantes, incluindo reservas de teleporte anteriores quando ainda existentes. O Mestre pode encerrar antecipadamente sem estorno. Efeitos temporais concorrentes exclusivos não se acumulam.
+- Time-Out Tag: mantém iniciativa normal, congela um personagem ou Tile dentro do Reach; Mestre confirma consentimento ou agarrão físico anterior. Bloqueio de uso de poderes, rolagens pelas fichas/HUD/hotbar, consumo de recursos e movimento voluntário do alvo; Mestre pode reposicionar documentos para arbitragem. Personagem usa ActiveEffect próprio, Tile usa flag. Expiração após as rodadas contratadas na posição regular de ativação e encerramento manual pelo card; limpeza ao término do combate. Objetos sem Tile e interações narrativas são manuais; Actor vinculado compartilha os efeitos entre tokens.
+- Exorcism: resolve vínculo ativo do Lote 19 (Possession/Telepathic Possession) pelo Mestre, 15 Focus/Ação Padrão, Ego contra defesa de Ego do possuidor (empate favorece defesa). Falha preserva vínculo; sucesso remove somente concentração da possessão escolhida; Fantástico rompe todas as concentrações do possuidor e aplica Atordoado por um turno, com expiração do motor de condições quando participante do combate. Fora do combate ou sem iniciativa do possuidor, Mestre encerra Atordoado. Possessões narrativas e transferência mental permanente sem vínculo automatizado permanecem manuais.
+- Confirmações e revalidações pelo Mestre ativo; cancelamento antes de resolução não consome recursos. Proteção contra processamento repetido e compensação de Focus/ação/reação em falhas recuperáveis anteriores à aplicação do efeito. Erros após escrita irreversível bloqueiam nova resolução até revisão do Mestre.
+- Transições sintéticas da Bubble não devem avançar os relógios ordinários de condições/dano/manutenção; efeitos especiais nas rodadas exclusivas e interações narrativas permanecem sob arbitragem do Mestre. Não é uma simulação integral de todos os efeitos de tempo parado. Time-Out individual e os demais lotes mantidos. README, catálogo, compêndios preservados. Auditoria v0.2.252 permanece histórica. Sem otimizações gerais do Foundry e sem publicação no GitHub. Testes Node com mocks; validação real multiplayer no Foundry v14 pendente.
+
+## v0.2.255 — Revisão do Lote 21: seleção de alvo e sincronização de condições
+
+- Resurrect abre o seletor padrão D616 mesmo com modo manual: usa um alvo já marcado ou seleciona exatamente um no mapa; cancelar não altera os alvos nem cobra recursos. Mantém confirmação do Mestre, alcance de toque e ausência de requisito de status Morto. Revalida origem e turno após selecionar.
+- Fila compartilhada por Actor para exclusões da cura e do Lote 11 e atualização automática de Incapacitado/Desmoralizado, evitando duplicidade de exclusão entre essas rotinas. Condições automáticas usam o Mestre ativo. Erros reais de escrita continuam visíveis. Corrige também retorno de cancelamento dos diálogos do Lote 21 via adaptador padrão v14.
+- Cure-All e Restore mantêm regras e seleção anteriores. README, catálogo e compêndios preservados. Validação multiplayer real pendente. Lote 22 adiado para versão posterior. Não publicado no GitHub.
+
+## v0.2.254 — Revisão do Lote 21: Resurrect
+
+- Resurrect: jogador marca exatamente um alvo e o nome aparece na solicitação. Mestre confirma o alvo, contato, morte e integridade do corpo, e informa horas desde a morte. Não exige status de morte nem limiar negativo de Health. Mantém alcance, exclusão de autoalvo/avatar astral, TN, Focus, Ação Padrão, Edge/Trouble e resolução existentes. Solicitações antigas sem alvo explícito ainda permitem seleção pelo Mestre.
+- Cure-All e Restore preservados. README, catálogo e compêndios intactos. Validação multiplayer real pendente. Não publicado no GitHub.
+
+## v0.2.253 — 2026-12-01 — Lote 21: Healing (experimental)
+
+- Cure-All: Mestre escolhe alvo ao alcance e marca efeitos agudos individuais; Ego TN 12, 15 Focus e Ação Padrão. Sucesso remove apenas efeitos selecionados e elegíveis, recuperando ao menos 1 Health/Focus se a condição removida for Inconsciente/Incapacitado ou Desmoralizado. Fantástico usa o cálculo de recuperação D616 com Ego e Rank do usuário, limitado às perdas da aflição informadas pelo Mestre e aos máximos do alvo. Aflições sem efeito individual, efeitos mistos, doenças e elegibilidade clínica são arbitrados pelo Mestre. Não cura morte ou Arrasado nem remove transe astral ou concentração.
+- Restore: alvo Arrasado (status ou Focus ≤ −Max Focus), Ego TN 20; sucesso restaura 1 Focus, fantástico restaura o máximo, ambos deixam o usuário com 1 Focus; falha custa 20 Focus e não altera o alvo. Resurrect: alvo morto (Health ≤ −Max Health ou status de morte), Mestre informa horas completas desde a morte e confirma contato, morte recente e integridade do corpo; Ego TN 10 + horas. Sucesso restaura 1 Health, fantástico restaura o máximo; usuário fica com 1 Focus em sucesso ou paga 20 em falha. Os dois poderes removem apenas condições correspondentes e não restauram automaticamente a outra reserva.
+- Resolução pelo Mestre ativo, com validação do solicitante, turno, alcance, Focus e Ação Padrão; cancelamento antes da resolução não cobra recursos. Card de teste permite Edge/Trouble antes da confirmação e bloqueia alterações após confirmação. Proteção contra duplicidade; compensação de recursos em falha de escrita anterior à exclusão de efeitos. Caso uma exclusão de efeitos falhe, a solicitação fica bloqueada para revisão manual (não repetir automaticamente).
+- README, compêndios, catálogo e automações anteriores preservados. A matriz do Lote 20 permanece como fotografia da v0.2.252. Testes Node com documentos simulados; validação multiplayer real no Foundry v14 pendente. Não publicado no GitHub.
+
+## v0.2.252 — 2026-11-30 — Lote 20: auditoria estática dos 398 poderes
+
+- Auditoria somente documental: matriz por ID/Power Set, cruzamento do compêndio LevelDB com o Charactermancer, registro nativo, resolvedor de rolagens, condições e controladores. Relatórios em `audit/lot20-power-coverage-v252.csv`, `audit/lot20-power-summary-v252.json` e `audit/lot20-v252.md`; gerador reproduzível em `tools/build-lot20-audit.py`.
+- Classificações conservadoras e provisórias; menções textuais e testes com nomes são indícios, não prova de cobertura integral. Nenhuma alteração em mecânicas, regras, README, catálogo ou compêndios. Quatro divergências de texto em Shield Bearer registradas, sem modificar a regra de retorno do escudo. Não publicado no GitHub.
+
+## v0.2.251 — 2026-11-30 — Astral Form: voo e vínculo físico/astral (experimental)
+
+- Ambas as versões (Magic e Telepathy): projeção surge adjacente ao corpo, preferindo espaço livre dentro da cena, com movimento nativo `fly` e velocidade astral (Rank × Run; fora de combate 10×). Somente a projeção recebe essa velocidade; mantém movimento livre, invisibilidade e iniciativa única da v0.2.250.
+- Corpo recebe Inconsciente (Astral Form) como ActiveEffect dedicado. A projeção tem seu próprio marcador de Concentração vinculado ao efeito original; não herda o transe nem as demais concentrações do corpo. HUD mostra condições e modo de movimento da projeção selecionada, mantendo a reserva de ações e a Concentração vinculadas ao corpo.
+- Remoção do efeito/concentração do corpo, remoção/desativação da concentração espelhada, exclusão do avatar ou encerramento pelo Mestre limpa a projeção e somente o Inconsciente criado pela própria ativação. O corpo físico permanece; outras condições e concentrações não são apagadas pelo encerramento específico do Astral Form. Limpeza com trava por vínculo para evitar exclusões simultâneas.
+- Preserva README, compêndios, Time-Out, Possession e demais automações. Testes com mocks; validação real de visibilidade, voo e cancelamento multiplayer necessária. Sem publicação no GitHub.
+
+## v0.2.250 — 2026-11-30 — Revisão do Lote 19 (experimental)
+
+- HUD persistente: recursos de turno e ícone de movimento do personagem atribuído também sem seleção; Mestre continua dependendo de seleção. Avatar astral não cria segundo banco de recursos.
+- Time-Out: jogador seleciona 1 a Rank rodadas (15 Focus por rodada), Mestre confirma gatilho de reação. Fase exclusiva usa o avanço do rastreador de combate, renova recursos do usuário e preserva rodada normal; restaura turno interrompido e banco anterior ao término, sem estorno de Focus. Ações e movimentos dos demais bloqueados nas rotinas D616; efeitos narrativos e módulos externos permanecem sob arbitragem do Mestre. Requer Controle de Turno.
+- Possession / Telepathic Possession: usa Combatant exato na cobrança, fórmula de Ego/Logic com dados canônicos do Actor, aviso de recurso específico. Mantém Rank/Focus, alvo sem Focus e arbitragem do controle de corpo; não altera permissões. Log não identifica a causa única do aviso.
+- Astral Form: cria Token independente com Actor sintético, status invisível nativo, controle pelo proprietário do Actor, sem entrada extra na iniciativa; Mestre pode manifestar/ocultar a partir do Rank 4. Avatar eliminado ao encerrar concentração; corpo físico permanece no mapa. Avatar é representação, movimento livre e interações astrais com arbitragem do Mestre. Teste de visibilidade/permissões real Foundry necessário.
+- Botões Confirmar efeito (Mestre) dos lotes 18 e 19 usam classe de confirmação azul e branca em duas linhas. README e compêndios preservados. Não publicado no GitHub.
+
+## v0.2.249 — 2026-11-30 — Lote 19: poderes complexos assistidos e ajuste de Telekinetic Manipulation (experimental)
+
+- Telekinetic Manipulation: ativação envia diretamente solicitação ao Mestre ativo, que confirma alcance, linha de visão e oposição. Não exige Tile nem seleção inicial de objeto pelo jogador. O Mestre pode selecionar Tile opcional para movimentação automatizada; objeto narrativo mantém Concentração sem alterar o mapa. Logic contra defesa Agility quando há oposição, sem Focus e com Ação Padrão; cancelamento antes de confirmar não gasta recursos. Cards antigos continuam compatíveis.
+- Astral Form (Magic e Telepathy): confirmação do Mestre, 5 Focus/Ação Padrão e Concentração. Informa velocidade astral; criação de avatar, transe do corpo físico, visibilidade, interações e movimento continuam manuais. Não duplica Actor nem altera permissões.
+- Possession e Telepathic Possession: seleção de alvo sem Focus pelo Mestre, 20 Focus/Ação Padrão, teste Ego ou Logic com Trouble contra defesa correspondente e registro de TN de fuga em caso de sucesso. Elo Telepático confirmado pelo Mestre; transferência para corpo sem mente é autorizada sem teste, mas realizada manualmente. Controle de corpo, testes de fuga e Edge por Heroic/agressão permanecem manuais. Possess Vehicle não foi alterado.
+- Time-Out: combate ativo, Ação Padrão ou Reação (gatilho confirmado pelo Mestre), duração de 1 a Rank rodadas e pagamento antecipado de 15 Focus por rodada. Contador manual do Mestre, encerramento antecipado sem estorno automático. Não congela iniciativa, tokens ou HUD nem renova ações automaticamente; Mestre arbitra as rodadas exclusivas. Fora de combate, resolução manual.
+- README, compêndios e catálogo preservados. Testes Node com documentos simulados; validação real Foundry v14 pendente. Não publicado no GitHub.
+
+## v0.2.248 — 2026-11-30 — Lote 18: interações físicas assistidas (experimental)
+
+- Stick Around: escolha de duas entidades (tokens/Tiles) ou superfície fixa, alcance por Rank, 10 Focus, Ação Padrão/Reação e Concentração após confirmação GM. Bloqueia deslocamento independente dos tokens pelo jogador; Mestre pode movimentar o conjunto manualmente. Card permite teste de Melee não-combate TN 16 e encerramento voluntário; fim da Concentração desativa a ligação. Não cria Imobilizado global nem altera outras condições.
+- Repulse: escolha de repelir/arremessar, impulsionar o salto (Jump Speed + Rank) ou suspender a até 1 espaço de altitude; 5 Focus e recurso selecionado. Mestre confirma gatilho, contato, tamanho e limite de arremesso; resistência Melee não-combate TN 16 quando aplicável. Deslocamento GM sem cobrar movimento pessoal do alvo. Dano por colisão, queda, duração de suspensão e situações narrativas permanecem manuais.
+- Telekinetic Manipulation: seleciona Tile dentro de 5 espaços por Rank, sem Focus, Ação Padrão e Concentração; Mestre confirma linha de visão, caminho e oposição. Quando há oposição, teste Logic contra defesa Agility (empate favorece defesa). Card permite deslocar o Tile dentro do alcance durante a Concentração, com confirmação e eventual nova oposição. Objetos incorporados ao fundo do mapa precisam de Tile ou arbitragem manual.
+- Os testes especiais são lançados no motor d616 pelo Mestre, com modificador non-combat para Melee; Mestre pode confirmar o resultado após ajustes Edge/Trouble. Não há dano automático. Mantém o fluxo Power Cosmic/Powerful Hex, compêndios e README. Alterações de movimento e ações validadas em mocks Node; validação prática Foundry v14 pendente; não publicado no GitHub.
+
+## v0.2.247 — 2026-11-30 — Power Cosmic / Powerful Hex: todos os poderes do compêndio (experimental)
+
+- A janela do Mestre aceita todos os Items do tipo power no compêndio Powers, independentemente do Power Set, duração, tipo de ação ou existência de efeitos transferíveis. Rank, duplicidade, Focus, Ação Padrão e Concentração continuam validados. Demais pré-requisitos não são exigidos pela simulação.
+- Preserva o fluxo de concessão temporária aprovado na v0.2.246: poderes permanentes numerados custam 5 Focus × nível; os demais custam 5 Focus na aprovação. O custo original do poder ativo é pago ao utilizá-lo pela ficha/HUD, preservando custos variáveis, por turno e automações existentes. A janela mostra os dois custos e, quando determinado, o total inicial. A concessão não executa automaticamente o poder; a duração original do uso permanece intacta. A Concentração da simulação controla a permanência da cópia. Esta é uma adaptação ao fluxo de concessão, não uma implementação integral da ativação única do texto oficial.
+- Poderes sem automação própria continuam manuais; elementos, pré-requisitos contextuais, efeitos especializados e ações de uso seguem seus fluxos existentes. README e compêndios preservados. Validação prática Foundry v14 pendente; sem publicação no GitHub.
+
+## v0.2.246 — 2026-11-30 — Power Cosmic / Powerful Hex: escolha do Mestre (experimental)
+
+- Ativação pelo jogador abre automaticamente uma janela não modal no Mestre ativo. Arraste um poder do compêndio Powers; Rank, efeitos integrados, duplicidade, Focus e Concentração são verificados antes da proposta.
+- Proposta privada para o jogador solicitante: descrição, efeito, custo em Focus, Ação Padrão e Concentração. O jogador pode aprovar ou recusar; fechar equivale a cancelar. A autorização do Mestre para exceção de Rank do poder de origem continua explícita.
+- Mestre resolve somente após a resposta do solicitante. Revalida origem, Rank, custo, turno, recursos e evita resolução repetida. Mantém criação temporária e remoção ao encerrar a Concentração, sem gasto em cancelamento. Cards pendentes permitem reabrir a janela.
+- Escopo de simulações automatizadas preservado (passivos numerados Basic com efeitos transferíveis); outros poderes ainda requerem arbitragem manual. Power Slider, Resize Object e Disrupt Electronics mantidos. README, compêndios e Charactermancer preservados. Teste prático Mestre/Jogador no Foundry v14 pendente; sem publicação no GitHub.
+
+## v0.2.245 — 2026-11-29 — Correções do Lote 17 (experimental)
+
+- Resize Object: selecionar tamanho original e final, clicar no mapa e criar Tile sólido na cor do solicitante após autorização do Mestre, sem Tile pré-existente. Mantém Reach, Rank, Grow/Shrink e 10 Focus. Solicitações antigas de Tile continuam compatíveis.
+- Power Cosmic / Powerful Hex: mensagens específicas para Rank do poder simulado, Concentração e duplicidade. Mestre pode autorizar explicitamente uso de poder de origem já atribuído à ficha abaixo do Rank exigido, sem dispensar Rank do poder simulado nem limite de Concentração.
+- Confirmação do Mestre: fonte menor e altura flexível, com quebra de texto em até duas linhas ou mais conforme largura do chat.
+- Power Slider: comportamento mantido; qualquer acerto potencializado recebe os efeitos do Fantástico, sem transformar falha em sucesso.
+
+## v0.2.244 — 2026-11-29 — Lote 17: Power Control e objetos (experimental)
+- Power Slider: escolha Normal/Potencializado/Enfraquecido no HUD, confirmação do Mestre e expiração no combate ou após um dia de tempo do mundo. Reutiliza fatores e DM dos controladores existentes, sem acumular; efeitos opostos normalizam o poder afetado.
+- Resize Object: seleciona Tiles dentro do Reach, valida categorias Grow/Shrink, preserva proporção e centro, alteração permanente, 10 Focus e Ação Padrão na confirmação do Mestre. Objetos de cenário não representados por Tile permanecem manuais.
+- Disrupt Electronics: Mestre confirma travessia e poderes tecnológicos próprios do Actor, bloqueia seu uso e efeitos transferidos enquanto reiniciam até o fim do turno do alvo, 5 Focus/Ação Padrão. Controladores passivos por nome, efeitos já ativados e equipamentos ainda exigem arbitragem.
+- Power Cosmic / Powerful Hex: integração parcial para simular famílias passivas numeradas de Basic (Mighty, Accuracy, Brilliance, Discipline, Sturdy, Uncanny, Flight), Rank e custo 5×nível, uma Ação Padrão e Concentração; reutiliza cópia temporária e limpeza. Outras simulações permanecem manuais.
+- README, compêndios e Charactermancer preservados. Validação prática em Foundry v14 pendente. Não publicado no GitHub.
+
+## v0.2.243 — 2026-11-29 — Lote 16: Power Control e Blink Barrage (experimental)
+- Confirmação de efeitos do Mestre: botão azul de largura total, texto branco centralizado, sem reutilizar o seletor de dano.
+- Iniciativa: não captura alvos locais nem renderiza avaliação de ataque ou controles de dano, mesmo com tokens marcados; iniciativa e Edge/Trouble preservados.
+- Bump Power / Boost Powers: seleção de um poder ou todos de outro personagem a até 5 espaços; custo mínimo 5/15 Focus ou maior custo aplicável, com valores variáveis confirmados pelo Mestre. Efeito ligado à Concentração, sem editar os poderes. Alcance, área e duração integrados usam fator 2; DM +1 nos ataques diretos e modificadores passivos suportados; sucessos recebem benefícios Fantásticos sem forçar o dado M ou sucesso automático. Interações com Dampen, efeitos especializados e duração não integrada exigem Mestre.
+- Blink Barrage: reaproveita deslocamento de Blink e Trouble defensivo de Blur por uma rodada; em combate escolha de Ação Padrão, Movimento ou Reação, 5 Focus, reserva de teleporte igual a Rank. Gatilho, destino livre/visível ou conhecido e travessia não resolvida pelo movimento nativo continuam com o Mestre.
+- README, compêndios e Charactermancer preservados. Validação real no Foundry v14 pendente; nenhuma publicação no GitHub.
+
+## v0.2.242 — 2026-11-28 — Lote 15: Telespot, Penance Stare, Snap Shooting e Razorwebs (experimental)
+- Molecular Destabilization: seleção exclusiva do centro no mapa; defesa do objeto, Reach, prévia, explosão e confirmação do Mestre preservados. Compatibilidade de resolução dos cards antigos mantida.
+- Telespot: separa Ação Padrão (portal/interação sob arbitragem do Mestre) de Reação. Seleciona golpe físico pendente no turno atual; desvio automático apenas sem Fantástico, redirecionamento com Agility contra novo alvo (inclusive atacante), dano do golpe original com RD do novo alvo e dobro no Fantástico da reação. Confirmação do Mestre, proteção contra repetição e consumo do recurso escolhido. Efeitos especiais do ataque original, poderes de área, situações sem snapshot e uso ofensivo pela Ação Padrão permanecem manuais.
+- Penance Stare: metade do dano de Focus para alvos com Tag Heroic, no sucesso comum e Fantástico, antes de aplicar o dano; arredondamento para cima conforme fluxo de meio dano. A consequência narrativa permanece manual.
+- Snap Shooting: permite um ou dois alvos distintos, não três ou mais; mantém metade/dano total e Sangrando conforme texto do compêndio.
+- Razorwebs: Sangrando após Fantástico confirmado, sem exigir dano positivo após RD; ataques bloqueados por proteção continuam tratados pelo fluxo geral.
+- README e compêndios preservados. Validação prática no Foundry v14 pendente, sem publicação no GitHub.
+
+## v0.2.241 — 2026-11-28 — Correções de Molecular Destabilization, Brace for Impact e contra-ataques (experimental)
+- Molecular Destabilization: escolha separada do objeto (token ou ponto do cenário com Defesa Melee confirmada pelo Mestre); prévia de alvos na área, explosão de 2 espaços após acerto e confirmação do Mestre, com card de dano por alvo. Não exige marcar as vítimas como objeto. Mantém o alcance Reach, Fantástico e Dampen Power.
+- Brace for Impact (ambas as versões): permite reagir após o dano de Health confirmado, usando recibo vinculado ao turno e ao alvo. Escolha de Focus, confirmação pelo Mestre, gasto de Reação/Focus e recomposição de Health correspondente. Não duplica correção nem altera dano de Focus; se Health mudou desde o golpe, exige revisão manual. Fluxo anterior antes do dano preservado.
+- Riposte e Point-Blank Parry: seleção de alvo compatível com Foundry v14, usando Token.setTarget quando User.updateTokenTargets não existe; dispensa snapshot do multiplicador do ataque recebido, pois o contra-ataque usa sua própria rolagem.
+- README e compêndios preservados. Teste prático Mestre/Jogador pendente; não publicado no GitHub.
+
+## v0.2.240 — 2026-11-28 — Lote 14: contra-ataques e Brace for Impact (experimental)
+- Riposte e Point-Blank Parry: seleção de ataque anterior que errou no turno atual, validação de distância, alvo original, Reação e ataque normal com Edge/Trouble. Escolha de arma equipada para bônus DM não cumulativo; efeito especial da arma permanece manual.
+- Brace for Impact (Martial Arts e Shield Bearer): Reação com Focus variável, vinculada a um ataque físico de Health que acertou e ainda não teve dano aplicado. Confirmação pelo Mestre; abatimento do dano após RD e proteção, antes da absorção de energia; não reduz Focus nem modifica o escudo. Bloqueio de rerrolagem após confirmação.
+- Telespot permanece pendente de redirecionamento específico e escolha segura entre Standard e Reaction. Compêndios e README preservados; sem publicação. Teste real no Foundry v14 pendente.
+
+## v0.2.239 — 2026-11-28 — Lote 13: reações e explosão de objetos (experimental)
+- Reverse-Momentum Throw: seleção do ataque Melee que errou no turno atual, Defense Stance ativa, Reação/Focus, confirmação pelo Mestre, Caído e card separado com metade do dano hipotético (preserva M quando aplicável). O cálculo usa a RD do atacante que recebe o contra-golpe.
+- Blink Defense: Ego com Edge contra o resultado de Agility original, confirmação do Mestre; bloqueia o dano daquele projétil (inclusive card preparado), redireciona no Fantástico mediante novo confronto com a defesa do atacante, reutilizando DM/bônus do projétil e dado Marvel do teste defensivo. Projétil físico e elegibilidade do aliado dependem do Mestre.
+- Molecular Destabilization: objeto representado por token com Actor dentro do Reach, teste de Melee, confirmação do Mestre e dano aos demais tokens dentro de 2 espaços; no Fantástico, dobra o dano e ignora RD Health. O Mestre confirma o tamanho/natureza e a remoção do objeto. Área reduzida em Dampen Power.
+- Escopo inicial: reações para ataques de um só alvo, originados durante o turno atual, com snapshot de dano; golpes encadeados ou antigos sem snapshot e situações especiais dependem do Mestre. Não altera compêndios nem README. Teste real no Foundry v14 ainda necessário.
+
+## v0.2.238 — 2026-11-28 — Karma no HUD (experimental)
+- Botão azul Karma ao lado de Equipe nos HUDs nativos; menu de Edge, Trouble e recuperação de Health/Focus própria ou de aliado. Edge/Trouble apenas anunciam o gasto no chat (controle de uma vez por teste pelo Mestre).
+- Recuperação TN 10, Resilience/Vigilance do beneficiário, dado Marvel × Rank + habilidade, dobrado no Fantástico, limitado ao máximo. Ação Padrão no próprio turno em combate; aliado inconsciente/desmoralizado, Reach para Health e comunicação confirmada pelo Mestre para Focus. Sem rerrolagem posterior de recuperação já aplicada.
+- Fluxo de recuperação anterior reutiliza a mesma rotina. Jogador solicita ao Mestre ativo; gasto e atualização serializados. Foundry v14 ainda requer teste prático. README e compêndios preservados.
+
 ## v0.2.237 — 2026-11-27 — Publicação estável (base v0.2.236 validada)
 - Consolidação da versão v0.2.236, aprovada em teste prático no Foundry VTT v14, incluindo Copy Power e Dampen Power com redução de 1 no multiplicador do ataque afetado.
 - Inclui as evoluções acumuladas desde a publicação v0.2.178: automações de ataques e reações, proteções e Reinforcement, áreas ambientais, poderes de grupo, suporte e Power Control. Consulte as entradas anteriores para detalhes e limitações.

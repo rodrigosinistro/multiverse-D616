@@ -1,7 +1,9 @@
+import {jinxLossPlan,jinxTurnState,LOSS} from '../scripts/lot31-magic-rules.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {actorTimeTagged} from '../scripts/temporal-powers.mjs';
 import {resetTurnState} from '../scripts/combat/turn-tracker-core.mjs';
 
 const code=readFileSync(new URL('../scripts/combat/turn-tracker.mjs',import.meta.url),'utf8');
@@ -37,13 +39,15 @@ function setup({first='doctor',turn=0,bonusIds=['doctor'],spending={actionUsed:1
     game:{user:{id:'gm'}},
     ui:{notifications:{info(){}}},
     bonusRound:c=>c.bonus,
+    timeOutPhase:()=>null,
     isPrimaryGM:()=>true,
+    actorTimeTagged,combatantActor:c=>c?.actor??c?.token?.actor,
     stateFor:combatant=>({...combatant.state}),
     movementSpeedFor:()=>5,
     movementGrant:()=>null,
     clearMovementGrant:async()=>{},
     persistState:async(c,state)=>{writes++;c.state={...state};return true;},
-    resetTurnState,
+    resetTurnState,jinxLossPlan,jinxTurnState,LOSS,
   };
   vm.createContext(context);
   vm.runInContext(implementation,context);

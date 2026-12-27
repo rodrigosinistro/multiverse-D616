@@ -63,10 +63,10 @@ test('v0.2.91: persistent layout retains existing shortcut and actor.roll pipeli
   assert.match(css,/#mmrpg-native-action-hud\.is-persistent/);
   assert.match(css,/mmrpg-native-action-hud__resource\.health/);
   assert.match(css,/mmrpg-native-action-hud__resource\.focus/);
-  assert.match(source,/this\.renderPowers\(body, actor\)/);
+  assert.match(source,/this\.renderPowers\(body, actor, snapshot\)/);
   assert.match(source,/await item\.roll\(\)/);
   assert.match(source,/activateAttachedPower\(carrier,actionButton\.dataset\.powerId,actor\)/);
   assert.match(source,/const persistent = persistentMode\(\)/);
   assert.match(source,/applyPersistentPosition\(\)/);
-  assert.equal(JSON.parse(readFileSync(new URL('../system.json',import.meta.url))).version,'0.2.237');
+  assert.equal(JSON.parse(readFileSync(new URL('../system.json',import.meta.url))).version,'0.3.0');
 });

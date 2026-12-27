@@ -83,10 +83,12 @@ test('0.2.69 — integração: card congela valor por arma e exibe DR efetiva no
   assert.match(main,/createEmbeddedDocuments\('ActiveEffect',\[adamantiumEffectData\(this\.item\)\]\)/);
   assert.match(main,/adamantiumHealthDrIgnore: this\.type === 'weapon' && this\.system\.equipped/);
   assert.match(main,/chatMessage\.getFlag\('multiverse-d616','adamantiumHealthDrIgnore'\) \?\? 0/);
-  assert.match(main,/damageReduction:piercing\.effectiveDr/);
+  assert.match(main,/plasmaHealthDr\(piercing\.effectiveDr/);
+  assert.match(main,/disruptPersonHealthDr\(item,plasma\.effectiveDr/);
+  assert.match(main,/damageReduction:disrupt\.effectiveDr/);
   assert.match(main,/originalDamageReduction: piercing\.originalDr/);
   assert.match(main,/adamantiumIgnored: piercing\.ignored/);
   assert.match(helper,/entry\.adamantiumIgnored/);
   const manifest=JSON.parse(fs.readFileSync(new URL('system.json',root),'utf8'));
-  assert.equal(manifest.version,'0.2.237');
+  assert.equal(manifest.version,'0.3.0');
 });

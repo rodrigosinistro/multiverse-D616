@@ -11,7 +11,7 @@ import {
 } from '../scripts/native-priority-lot2.mjs';
 import {rollSignature} from '../scripts/multi-target-combat.mjs';
 const S='multiverse-d616';
-const catalog=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url))).items;
+const catalog=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url))).items;
 const official=(name,set)=>{
  const i=catalog.find(i=>i.name===name&&i.system.powerSet===set);
  assert.ok(i,`missing ${set}/${name}`);

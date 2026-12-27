@@ -6,7 +6,7 @@ import {activeNativeConcentratedPower,shieldWallTargetModifier} from '../scripts
 import {REGISTERED_AUTOMATIONS} from '../scripts/native-power-registry-data.mjs';
 import {resolveConditionEdges} from '../scripts/condition-edge.mjs';
 import {resolveNativePowerAutomation} from '../scripts/native-power-automations.mjs';
-const original=JSON.parse(readFileSync(new URL('../apps/charactermancer/data/powers.json',import.meta.url),'utf8')).items;
+const original=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items;
 const get=(name,set,actor)=>{
  const p=original.find(x=>x.name===name&&x.system.powerSet===set);
  assert.ok(p,`${name}/${set} is missing from Powers catalog`);
@@ -188,7 +188,7 @@ test('v190: Shield Wall imposes target Trouble only while Concentration is alive
 test('v190: Item.roll intercepts these powers BEFORE generic Focus/Concentration/Chat',()=>{
  const src=readFileSync(new URL('../multiverse-d616.mjs',import.meta.url),'utf8');
  assert.match(src,/if\(nativeSupportRule\(this\)\)return dispatchNativeSupportPower\(this,\{rollJinxTouch:mmD616RollJinxTouchCheck\}\)/);
- assert.ok(src.indexOf('if(nativeSupportRule(this))return')<src.indexOf('const preFocus = await mmPreSpendFocusForPowerUse'));
+ assert.ok(src.indexOf('if(nativeSupportRule(this))return')<src.indexOf('const preFocus = isAmplificationPower(this)?'));
  const stub=readFileSync(new URL('../scripts/native-power-support.mjs',import.meta.url),'utf8');
  assert.match(stub,/actor\.testUserPermission/);
  assert.match(stub,/userId/);
