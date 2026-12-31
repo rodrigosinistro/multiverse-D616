@@ -63,8 +63,8 @@ test('HUD contains explicit vehicle and disembark actions without mutating passe
 
 test('Disembark is GM-authorized but requested by any owning passenger; no movement is charged',()=>{
   const system=source('../scripts/vehicles/vehicle-system.mjs');
-  assert.match(system,/game\.socket\.emit\('system\.multiverse-d616'/);
-  assert.match(system,/senderId!==callerId/);
+  assert.match(system,/requestAuthority\('vehicleCrew'/);
+  assert.match(source('../scripts/multiplayer-authority.mjs'),/q.requesterId!==userId/);
   assert.match(system,/member\.actor\?\.testUserPermission\?\.\(caller,3\)/);
   assert.match(system,/movement:\{method:'teleport'\}/);
   assert.match(system,/d616VehicleSync:true/);
@@ -74,7 +74,7 @@ test('Disembark is GM-authorized but requested by any owning passenger; no movem
 test('User README is byte-for-byte unchanged and only CHANGELOG receives this release',()=>{
   const readme=source('../README.md');
   assert.doesNotMatch(readme,/v0\.2\.194/);
-  assert.match(source('../CHANGELOG.md'),/^## v0\.3\.0/);
+  assert.match(source('../CHANGELOG.md'),/^## v0\.3\.17/);
 });
 
 

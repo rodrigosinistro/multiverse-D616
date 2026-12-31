@@ -120,11 +120,11 @@ export async function commitReinforcement(actor,option,{combat=globalThis.game?.
   throw Error('Reinforcement exige uma Reação disponível no turno do defensor.');
  let spent=false;
  try{
-  spent=!!(await tracker.consumeReaction(combatant));
+  spent=(await tracker.consumeReaction(combatant,{receipt:true}));
   if(!spent)throw Error('O Mestre não conseguiu reservar a Reação de Reinforcement.');
   await actor.update({'system.focus.value':focus-option.overflow});
  }catch(error){
-  if(spent)try{await tracker.refundReaction?.(combatant);}catch(e){console.error('[D616] Reinforcement: estorno da Reação falhou',e);}
+  if(spent)try{await tracker.refundReaction?.(combatant,spent);}catch(e){console.error('[D616] Reinforcement: estorno da Reação falhou',e);}
   throw error;
  }
  return {redirected:option.overflow,powerName:power.name,threshold:option.threshold,raw:option.raw};

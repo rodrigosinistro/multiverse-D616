@@ -34,7 +34,7 @@ test('v185: 31 distinct official passive references added, no removal of 7 exist
  assert.equal(record('Healing Factor','Basic')?.status,'requires-configuration');
  assert.equal(record('Real Jinx','Luck')?.status,'native-active');
  assert.equal(record('Anger','Basic')?.status,'native-active');
- assert.equal(record('Lightning Actions','Super-Speed')?.status,'requires-configuration');
+ assert.equal(record('Lightning Actions','Super-Speed')?.status,'native-active');
 });
 
 test('v185: no power handlers are read from untrusted item flags and repeated names are isolated',()=>{

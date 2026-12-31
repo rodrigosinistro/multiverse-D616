@@ -11,10 +11,10 @@ ldb=importlib.util.module_from_spec(spec);spec.loader.exec_module(ldb)
 source=ldb.read_entries(ROOT/'packs/mmc-powers-v0186/000002.log')
 powers={v['_id']:v for k,v in source.items() if k.startswith('!items!')}
 folders={v['name']:v for k,v in source.items() if k.startswith('!folders!')}
-assert len(powers)==398 and len(folders)==27
+assert len(powers)==400 and len(folders)==27
 SELECTED={('Basic','Anger'):('native-active','anger','internal-dispatch'),
   ('Basic','Energy Absorption'):('reference-existing','energy-absorption','existing-pre-roll'),
-  ('Super-Speed','Lightning Actions'):('requires-configuration','lightning-actions','central-passive-power'),
+  ('Super-Speed','Lightning Actions'):('native-active','lightning-actions','native-round-resource-conversion'),
   **{('Elemental Control',f'Elemental Protection {i}'):('reference-existing','elemental-protection','existing-concentration-guard') for i in range(1,5)}}
 # Bounded registration of native and audited existing controllers.
 # Macros are INSPECTION references, not code to execute as GM.

@@ -1,3 +1,4 @@
+import {restraintIdentity} from './hold-provenance.mjs';
 /** v0.2.67 — release ONLY provenance-linked restraint Concentration.
  * Never dismiss all Concentrations or a power sustaining independent effects.
  */
@@ -24,7 +25,7 @@ function sourceActor(uuid){
  return allActors().find(a=>a.uuid===uuid)??null;
 }
 function associated(e,sourceUuid,concentrationId){
- const f=e?.flags?.[SYSTEM]?.powerCondition;
+ const f=restraintIdentity(e);
  return !e?.disabled&&f?.sourceActorUuid===sourceUuid&&f?.concentrationEffectId===concentrationId&&
    RESTRAINT_STATUSES.has(f.status);
 }
@@ -33,7 +34,7 @@ function associated(e,sourceUuid,concentrationId){
  * independently. The caster keeps concentration until the LAST one is gone.
  */
 export async function endConcentrationOnLastEscape(effect){
- const f=effect?.flags?.[SYSTEM]?.powerCondition;
+ const f=restraintIdentity(effect);
  if(!activeGM()||!f?.concentrationEffectId||!RESTRAINT_POWERS.has(f.powerName)||
     !RESTRAINT_STATUSES.has(f.status))return false;
  const key=`${f.sourceActorUuid}:${f.concentrationEffectId}`;
@@ -53,11 +54,11 @@ export async function endConcentrationOnLastEscape(effect){
  * Unlike the Fantastic result, ordinary hits cannot maintain the chains.
  * Other live restraints of the SAME concentration are always preserved.
  */
-export async function endUnneededHellfireConcentration(sourceActorUuid,itemId){
+export async function endUnneededHellfireConcentration(sourceActorUuid,itemId,effectId=null){
  if(!activeGM()||!itemId)return false;
  const actor=sourceActor(sourceActorUuid);
  if(!actor)return false;
- const concentration=values(actor.effects).find(e=>!e.disabled&&
+ const concentration=values(actor.effects).find(e=>!e.disabled&&(!effectId||e.id===effectId)&&
    e.flags?.[SYSTEM]?.concentrationPower?.itemId===itemId);
  if(!concentration)return false;
  if(allActors().some(a=>values(a.effects).some(e=>associated(e,actor.uuid,concentration.id))))return false;

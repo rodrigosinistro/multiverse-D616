@@ -1,4 +1,5 @@
-import { resolveConditionEdges, resolveConditionReroll, localTargetActors } from './condition-edge.mjs';
+import { resolveConditionReroll } from './condition-edge.mjs';
+import {prepareAttributeRoll,withAttributeAction} from './attribute-rolls.mjs';
 
 /**
  * Multiverse-D616 (Foundry VTT v14)
@@ -67,9 +68,18 @@ function getItemTooltipData(item) {
   return { type, title, cost, range, action, trigger, duration, desc, effect };
 }
 
+const MMHT_FIELDS = ["Type", "Title", "Cost", "Range", "Action", "Trigger", "Duration", "Desc", "Effect"];
+
+function clearMmhtDataset(el) {
+  if (!el?.dataset || !el.classList?.contains?.("mmht-hotbar")) return;
+  for (const field of MMHT_FIELDS) delete el.dataset[`mmht${field}`];
+  el.classList.remove("mmht-hotbar");
+}
+
 function applyMmhtDataset(el, data) {
   if (!el || !data) return;
 
+  for (const field of MMHT_FIELDS) delete el.dataset[`mmht${field}`];
   el.dataset.mmhtType = data.type;
   el.dataset.mmhtTitle = data.title;
 
@@ -137,18 +147,19 @@ async function rollAbilityMacro(actorUuid, abilityKey, mode = "value") {
   const speaker = ChatMessage.getSpeaker({ actor });
   const messageMode = game.settings.get("core", "messageMode");
 
-  const meleeAttack = safeMode==='value' && key==='mle' && Boolean(game.user?.targets?.size);
-  const conditionEdges=resolveConditionEdges({actor,targetActors:meleeAttack?localTargetActors():[],
-    ability:key,attack:meleeAttack,kind:meleeAttack?'close':'',targeted:meleeAttack,action:'standard'});
+  const prepared=await prepareAttributeRoll(actor,key,safeMode,{label});
+  if(!prepared)return null;
+  const {conditionEdges}=prepared;
   const roll = new CONFIG.Dice.MarvelMultiverseRoll(
     formula,actor.getRollData(),conditionEdges.edgeMode?{edgeMode:conditionEdges.edgeMode}:{}
   );
-  const message=await roll.toMessage(
-    {speaker,flavor:`ability: ${label}`,
+  const message=await withAttributeAction(actor,prepared,speaker,()=>roll.toMessage(
+    {speaker,flavor:`ability: ${label}${prepared.flags.damageType?`<br/>damagetype: ${prepared.flags.damageType}`:""}`,
       title:safeMode==='noncom'?`${label} (Non-Combat)`:label,
-      flags:{[SYSTEM_ID]:{conditionEdges,...(meleeAttack?{nativeLot13BasicAttack:true}:{})}}},
+      flags:{[SYSTEM_ID]:prepared.flags}},
     {messageMode}
-  );
+  ));
+  if(!message)return null;
   if(conditionEdges.sources.length&&conditionEdges.autoCount)
     await resolveConditionReroll(message,conditionEdges);
 
@@ -190,7 +201,7 @@ async function createAbilityMacro(data, slot) {
     });
   }
 
-  game.user.assignHotbarMacro(macro, slot);
+  await game.user.assignHotbarMacro(macro, slot);
 
   // Ensure MMHT tooltips are applied to the newly assigned hotbar slot
   setTimeout(() => {
@@ -201,7 +212,7 @@ async function createAbilityMacro(data, slot) {
   return false;
 }
 
-function enableAbilityDrag(app, html) {
+export function enableAbilityDrag(app, html) {
   // Only on editable sheets (owners). Observers shouldn't be able to create roll macros.
   const isEditable = !!(app?.isEditable ?? app?.options?.editable);
   if (!isEditable) return;
@@ -227,6 +238,7 @@ function enableAbilityDrag(app, html) {
       "dragstart",
       (ev) => {
         try {
+          if (!(app?.isEditable ?? app?.options?.editable)) return;
           const actorUuid = app?.actor?.uuid;
           if (!actorUuid) return;
 
@@ -248,6 +260,8 @@ function enableAbilityDrag(app, html) {
   }
 }
 
+let hotbarPatchGeneration = 0;
+
 function patchHotbarTooltips(app, html) {
   const root = html?.[0] ?? html;
   if (!root?.querySelectorAll) return;
@@ -257,7 +271,9 @@ function patchHotbarTooltips(app, html) {
   // for every macro button.
   const hotbarMap = game.user?.hotbar ?? {};
   const entries = Object.entries(hotbarMap);
-  if (!entries.length) return;
+  const generation = ++hotbarPatchGeneration;
+  // A reused slot or icon can outlive its old macro, including empty slots.
+  for (const el of root.querySelectorAll(".mmht-hotbar")) clearMmhtDataset(el);
 
   // Cache item lookups per UUID to avoid repeated fromUuid calls.
   const cache = new Map(); // uuid -> tooltipData|null
@@ -288,6 +304,7 @@ function patchHotbarTooltips(app, html) {
   (async () => {
     let patched = 0;
     for (const [slot, macroId] of entries) {
+      if (generation !== hotbarPatchGeneration) return;
       try {
         if (!macroId) continue;
 
@@ -306,7 +323,8 @@ function patchHotbarTooltips(app, html) {
           data = item ? getItemTooltipData(item) : null;
           cache.set(itemUuid, data);
         }
-        if (!data) continue;
+        if (generation !== hotbarPatchGeneration) return;
+        if (game.user?.hotbar?.[slot] !== macroId || findSlotRoot(slot) !== slotEl || !data) continue;
 
         applyToSlotAndIcon(slotEl, data);
         patched++;
@@ -330,7 +348,10 @@ Hooks.on("renderActorSheet", (app, html) => {
 // Enable hotbar drop for abilities
 Hooks.on("hotbarDrop", (bar, data, slot) => {
   if (data?.type !== "MMAbility") return;
-  void createAbilityMacro(data, slot);
+  void createAbilityMacro(data, slot).catch(error => {
+    console.error("[multiverse-d616] Falha ao criar/atribuir macro de atributo", error);
+    ui.notifications?.error?.("Não foi possível criar ou atribuir a macro de atributo.");
+  });
   return false;
 });
 

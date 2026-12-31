@@ -54,7 +54,7 @@ function gmEnvironment(env){
   let uses=0;globalThis.game={user:{id:'gm',isGM:true,active:true},
     users:{activeGM:{id:'gm',isGM:true,active:true},get(id){return id==='player'?env.user:{id:'gm',isGM:true,active:true}}},
     scenes:{get:id=>id===env.scene.id?env.scene:null},combat:env.combat,
-    multiverseD616:{turnTracker:{async trackItemUse(){uses++},
+    multiverseD616:{turnTracker:{async trackItemUse(){uses++;return true;},
       getState(){return {reactionUsed:0,reactionMax:1}}}}};
   globalThis.ChatMessage={getSpeaker:()=>({}),async create(){}};
   return {get uses(){return uses},restore(){globalThis.game=old.game;globalThis.ChatMessage=old.ChatMessage}};

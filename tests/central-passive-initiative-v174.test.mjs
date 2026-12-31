@@ -22,8 +22,8 @@ test('v174: Foundry v14 Combatant gets actual forced initiative roll when owning
  assert.equal(roll.options.rollMode,'publicroll');
  assert.equal(roll.options.forceMarvelM,true);
  assert.equal(roll.options.initiativePassiveMarvelM,true);
- assert.equal(applyBenefits(c.actor).extraActions,1);
- assert.equal(applyBenefits(c.actor).extraReactions,1);
+ assert.equal(applyBenefits(c.actor).extraActions,0);
+ assert.equal(applyBenefits(c.actor).extraReactions,0);
 });
 
 test('v174: Combatants without the owned power keep native initiative roll unchanged',()=>{

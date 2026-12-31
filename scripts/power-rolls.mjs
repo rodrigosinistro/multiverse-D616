@@ -128,6 +128,14 @@ export function normalizeRollAbility(value) {
   return ABILITIES.has(key) ? key : null;
 }
 
+/** The published sign-language check has no opponent or specified TN.
+ * Preserve an explicitly configured opposed check, but never let unrelated
+ * marked targets turn the canonical unopposed check into a targeted roll. */
+export function isUnopposedSignLanguageCheck(item,roll=resolvePowerRoll(item)){
+  return item?.type==='power'&&item.name==='Understand Sign Language'&&
+    item.system?.powerSet==='Translation'&&roll.checkOnly&&!roll.attack&&!roll.attackTarget;
+}
+
 export function resolvePowerRoll(item) {
   const data = item?.system ?? {};
   const isPower = item?.type === 'power';
@@ -142,6 +150,15 @@ export function resolvePowerRoll(item) {
   // Mixed or otherwise customized values and other power sets stay untouched.
   const legacyWhirling=isPower && item.name==='Whirling Frenzy' && data.powerSet==='Melee Weapons' &&
     normalizeRollAbility(data.ability)==='agl' && normalizeRollAbility(data.attackTarget)==='agl';
+  // v0.3.2: recognize the canonical families, including legacy owned copies.
+  const esp=isPower && item.name==='ESP' && data.powerSet==='Telepathy' && !data.attack;
+  const legacyEsp=esp && normalizeRollAbility(data.ability)==='log' &&
+    normalizeRollAbility(data.attackTarget)==='log';
+  const language=isPower && data.powerSet==='Translation' &&
+    ['Understand Spoken Language','Understand Written Language'].includes(item.name);
+  const legacyLanguage=language && !data.attack &&
+    normalizeRollAbility(data.ability)==='log' && !normalizeRollAbility(data.attackTarget) &&
+    !(Number(data.rollTargetNumber)>0);
   const ability = legacyCrimson ? 'ego' : legacyWhirling ? 'mle' :
     normalizeRollAbility(data.ability) ?? normalizeRollAbility(mapped?.ability);
   // Covering Fire was shipped with an incorrect Agility defense; its
@@ -149,10 +166,10 @@ export function resolvePowerRoll(item) {
   // an edited Actor Item untouched unless it matches the broken default.
   const legacyCover=isPower && item.name==='Covering Fire' &&
     normalizeRollAbility(data.attackTarget)==='agl';
-  const attackTarget = legacyCrimson || legacyWhirling ? 'mle' : legacyCover ? 'vig' :
+  const attackTarget = legacyCrimson || legacyWhirling ? 'mle' : legacyCover || legacyEsp ? 'vig' :
     normalizeRollAbility(data.attackTarget) ?? normalizeRollAbility(mapped?.attackTarget);
-  const targetNumber = Math.max(0, Number(data.rollTargetNumber ?? mapped?.targetNumber ?? 0) || 0);
-  const checkOnly = isPower && (Boolean(data.powerCheck) || Boolean(mapped?.checkOnly));
+  const targetNumber = legacyLanguage ? 13 : Math.max(0, Number(data.rollTargetNumber ?? mapped?.targetNumber ?? 0) || 0);
+  const checkOnly = isPower && (Boolean(data.powerCheck) || Boolean(mapped?.checkOnly) || esp || (language && !data.attack));
   const attack = Boolean(mapped?.attack || data.attack) && !checkOnly;
   // The source says the effects deal Focus damage after applying Health DR.
   // In particular, the legacy Suppressive Fire document incorrectly says
@@ -163,7 +180,7 @@ export function resolvePowerRoll(item) {
     (item.name==='Suppressive Fire' && String(data.damageType).trim().toLowerCase()==='health'));
   return {
     ability, attackTarget, targetNumber,
-    checkOnly, attack, optional: Boolean(mapped?.optional), fantasticDamage: Boolean(mapped?.fantasticDamage),
+    checkOnly, attack, optional: Boolean(mapped?.optional || esp), fantasticDamage: Boolean(mapped?.fantasticDamage),
     damageType: legacyFocusType ? 'focus' : (data.damageType || mapped?.damageType || ''),
     edgeMode: String((legacyCrimson ? mapped?.edgeMode : data.attackEdgeMode) || mapped?.edgeMode || '').trim().toLowerCase(),
     canRoll: Boolean(ability) && !(isPower && mapped?.noRoll),

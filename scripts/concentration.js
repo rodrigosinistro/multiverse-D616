@@ -1,4 +1,6 @@
+import {authorityGM,requestAuthority,registerAuthorityHandler,keyedQueue} from './multiplayer-authority.mjs';
 import {isLot39} from './lot39-rules.mjs';
+import {getAttachedPowers,findUsableAttachedPower} from './item-attached-powers.mjs';
 /**
  * Multiverse-D616 — Concentration tracker
  * - When using an Item with duration "Concentration/Concentração", increase condition up to Actor Rank (cap 6).
@@ -57,7 +59,7 @@ export function isRemovableConcentrationStatusId(statusId) {
 export const CONCENTRATION_POWER_PREFIX = "mmrpg.concentration-power.";
 
 const internalOperations = new Map();
-const actorQueues = new Map();
+const concentrationWrite = keyedQueue();
 
 function actorKey(actor) {
   return String(actor?.uuid ?? actor?.id ?? "");
@@ -86,20 +88,9 @@ export async function removeInheritedConcentrationEffects(actor, ids) {
   return runInternalOperation(actor, () => actor.deleteEmbeddedDocuments('ActiveEffect', ids));
 }
 
-function queueActorOperation(actor, operation) {
-  const key = actorKey(actor);
-  const previous = actorQueues.get(key) ?? Promise.resolve();
-  const queued = previous
-    .catch(() => undefined)
-    .then(operation)
-    .catch((error) =>
-      console.error(`[${MODULE_ID}] Failed to synchronize Concentration effects`, error)
-    )
-    .finally(() => {
-      if (actorQueues.get(key) === queued) actorQueues.delete(key);
-    });
-  actorQueues.set(key, queued);
-  return queued;
+function queueActorOperation(actor,operation){
+  return concentrationWrite(actorKey(actor),operation).catch(error=>
+    console.error(`[${MODULE_ID}] Failed to synchronize Concentration effects`,error));
 }
 
 function effectStatusIds(effect) {
@@ -460,13 +451,36 @@ export async function interruptConcentrationForCondition(effect) {
   } finally { concentrationBreaksPending.delete(key); }
 }
 
+// A disabled maintained Power has already lost its dependent effects. End
+// that activation completely instead of leaving an occupied slot or allowing
+// the effect checkbox to resurrect an unpaid activation. The normal Power
+// use path validates Rank/Focus again. Do not touch manual level statuses.
+async function endManagedConcentrations(actor,predicate){
+  if(!actor||isInternalOperation(actor))return;
+  const effects=getConcentrationPowerEffects(actor).filter(e=>e.id&&
+    concentrationPowerFlags(e)?.transient===true&&predicate(e));
+  if(!effects.length)return;
+  const occupied=effects.filter(e=>concentrationPowerFlags(e)?.countsTowardLevel!==false).length;
+  await runInternalOperation(actor,async()=>{
+    await actor.deleteEmbeddedDocuments('ActiveEffect',effects.map(e=>e.id));
+    if(occupied)await setConcentrationLevel(actor,Math.max(0,getConcentrationLevel(actor)-occupied));
+  });
+}
+function initiatingClient(userId){
+  return !userId||!game.user?.id||userId===game.user.id;
+}
 export function registerConcentrationEffectHooks() {
   Hooks.on("createActiveEffect", (effect) => {
     if (game.multiverseD616?.automationEnabled?.('concentration') !== false && breaksConcentration(effect))
       void interruptConcentrationForCondition(effect).catch(e =>
         console.error(`[${MODULE_ID}] Concentration interruption failed`, e));
   });
-  Hooks.on("updateActiveEffect", (effect, changes) => {
+  Hooks.on("updateActiveEffect", (effect, changes, _options, userId) => {
+    const actor=effect?.parent;
+    if(changes?.disabled===true&&effect.disabled&&actor&&initiatingClient(userId)&&
+      !isInternalOperation(actor)&&concentrationPowerFlags(effect)?.transient===true){
+      void queueActorOperation(actor,()=>endManagedConcentrations(actor,e=>e.id===effect.id&&e.disabled));
+    }
     // Only an activation or the addition of a new status should interrupt.
     if (changes?.statuses !== undefined || changes?.disabled === false ||
       changes?.["flags.core.statusId"] !== undefined) {
@@ -474,6 +488,20 @@ export function registerConcentrationEffectHooks() {
         void interruptConcentrationForCondition(effect).catch(e =>
           console.error(`[${MODULE_ID}] Concentration interruption failed`, e));
     }
+  });
+  Hooks.on("deleteItem",(item,_options,userId)=>{
+    const actor=item?.actor??item?.parent;
+    if(!actor?.deleteEmbeddedDocuments||!initiatingClient(userId)||isInternalOperation(actor))return;
+    // Only exact owned item/attached power IDs. Another copy of the same
+    // named power or an unrelated item on this Actor is never affected.
+    const ids=new Set([item.id,...getAttachedPowers(item).map(p=>p.id)].filter(Boolean));
+    if(!ids.size)return;
+    void queueActorOperation(actor,()=>endManagedConcentrations(actor,e=>{
+      const id=concentrationPowerFlags(e)?.itemId;
+      if(!ids.has(id))return false;
+      const owned=Array.from(actor.items?.contents??actor.items?.values?.()??actor.items??[]);
+      return !owned.some(i=>i.id===id||getAttachedPowers(i).some(p=>p.id===id));
+    }));
   });
   Hooks.on("deleteActiveEffect", (effect, _options, userId) => {
     const actor = effect?.parent;
@@ -501,10 +529,7 @@ export function registerConcentrationEffectHooks() {
  * both GM and player can answer the prompt.
  */
 const pending = new Map();
-const pendingMutations = new Map();
-const CONCENTRATION_SOCKET = `system.${MODULE_ID}`;
-const CONCENTRATION_SOCKET_SCOPE = "m616-concentration";
-const CONCENTRATION_MUTATION_TIMEOUT_MS = 12000;
+const PROMPT_LIFETIME=180000;
 
 function escapeHtml(value) {
   const text = String(value ?? "");
@@ -538,7 +563,7 @@ function canUserAnswerConcentrationPrompt(actor, user) {
 }
 
 function primaryActiveGM() {
-  return game.users?.find?.((user) => user.active && user.isGM) ?? null;
+  return authorityGM();
 }
 
 function isPrimaryActiveGM() {
@@ -559,127 +584,81 @@ async function resolveUuidDocument(uuid) {
   return null;
 }
 
-function concentrationMutationRequestId() {
-  try {
-    const random = foundry?.utils?.randomID?.(16);
-    if (random) return `${game.user?.id ?? "user"}-${random}`;
-  } catch (_e) {}
-  return `${game.user?.id ?? "user"}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
-
-async function finalizeConcentrationPrompt(messageId, value, responseLabel, responderId) {
-  const entry = pending.get(messageId);
-  if (!entry) return false;
-
-  const responder = game.users?.get?.(responderId);
-  if (responder && !canUserAnswerConcentrationPrompt(entry.actor, responder)) return false;
-
-  pending.delete(messageId);
-  const message = game.messages?.get?.(messageId);
-  if (message) {
-    const safeLabel = escapeHtml(responseLabel || "Escolha registrada");
-    const safeUser = responder?.name ? ` por ${escapeHtml(responder.name)}` : "";
-    try {
-      await message.update({
-        content: `${entry.baseContent}<p style="margin-top:6px;"><i>${safeLabel}${safeUser}</i></p>`,
-        [`flags.${MODULE_ID}.resolved`]: true,
-      });
-    } catch (_e) {}
-  }
-
-  entry.resolve(value);
+function promptFlag(message,key){return message?.getFlag?.(MODULE_ID,key)??message?.flags?.[MODULE_ID]?.[key];}
+async function closeExpiredPrompt(message){
+  if(!message||promptFlag(message,'resolved'))return false;
+  await message.update({
+    content:`${message.content??''}<p><i>Solicitação de Concentração encerrada sem ativação. Utilize o poder novamente se necessário.</i></p>`,
+    [`flags.${MODULE_ID}.resolved`]:true,
+  });
   return true;
 }
-
-function emitConcentrationPromptResponse(messageId, value, responseLabel) {
-  game.socket.emit(CONCENTRATION_SOCKET, {
-    scope: CONCENTRATION_SOCKET_SCOPE,
-    type: "PROMPT_RESPONSE",
-    messageId,
-    value,
-    responseLabel,
-    responderId: game.user?.id,
-  });
+async function finalizeConcentrationPrompt(messageId,value,responder){
+  const entry=pending.get(messageId),message=game.messages?.get?.(messageId);
+  if(!entry){
+    // A reloaded initiating client cannot resume Item.roll's lost Promise.
+    // Close its stale prompt, never complete an activation on its behalf.
+    const ownerId=promptFlag(message,'promptOwnerId');
+    const actor=await resolveUuidDocument(promptFlag(message,'actorUuid'));
+    if(ownerId&&responder?.active&&canUserAnswerConcentrationPrompt(actor,responder)&&
+      ['concMaxPrompt','concReplacePrompt'].includes(promptFlag(message,'type'))&&
+      (ownerId===game.user?.id||(isPrimaryActiveGM()&&(!game.users?.get?.(ownerId)?.active||
+        Number(promptFlag(message,'promptExpiresAt'))<=Date.now()))))
+      await closeExpiredPrompt(message);
+    return false;
+  }
+  if(!responder?.active||!canUserAnswerConcentrationPrompt(entry.actor,responder))return false;
+  const choice=Object.values(entry.responseMap).find(r=>r.value===value);
+  if(!choice||entry.expiresAt<=Date.now())return false;
+  pending.delete(messageId);clearTimeout(entry.timer);
+  try{
+    await message?.update({content:`${entry.baseContent}<p style="margin-top:6px;"><i>${escapeHtml(choice.label)} por ${escapeHtml(responder.name??'')}</i></p>`,
+      [`flags.${MODULE_ID}.resolved`]:true});
+    entry.resolve(value);
+    return true;
+  }catch(error){entry.resolve(false);throw error;}
 }
-
-function registerConcentrationSocket() {
-  const g = (game.multiverseD616 = game.multiverseD616 || {});
-  if (g._concentrationSocketRegistered) return;
-  g._concentrationSocketRegistered = true;
-
-  game.socket.on(CONCENTRATION_SOCKET, (data) => {
-    if (!data || data.scope !== CONCENTRATION_SOCKET_SCOPE) return;
-
-    if (data.type === "PROMPT_RESPONSE") {
-      void finalizeConcentrationPrompt(
-        data.messageId,
-        data.value,
-        data.responseLabel,
-        data.responderId
-      );
-      return;
-    }
-
-    if (data.type === "MUTATION_REQUEST") {
-      if (!isPrimaryActiveGM()) return;
-      void (async () => {
-        let ok = false;
-        let error = "";
-        try {
-          await applyConcentrationMutationRequest(data);
-          ok = true;
-        } catch (mutationError) {
-          error = String(mutationError?.message ?? mutationError ?? "Falha desconhecida");
-          console.error(`[${MODULE_ID}] Concentration GM mutation failed`, mutationError);
-        }
-
-        game.socket.emit(CONCENTRATION_SOCKET, {
-          scope: CONCENTRATION_SOCKET_SCOPE,
-          type: "MUTATION_RESULT",
-          requestId: data.requestId,
-          requesterId: data.requesterId,
-          ok,
-          error,
-        });
-      })();
-      return;
-    }
-
-    if (data.type === "MUTATION_RESULT") {
-      if (data.requesterId !== game.user?.id) return;
-      const entry = pendingMutations.get(data.requestId);
-      if (!entry) return;
-      pendingMutations.delete(data.requestId);
-      window.clearTimeout(entry.timeout);
-      if (data.ok) entry.resolve(true);
-      else entry.reject(new Error(data.error || "Falha ao sincronizar a troca de Concentração."));
-    }
-  });
+function expireLocalPrompt(messageId){
+  const entry=pending.get(messageId);if(!entry)return;
+  pending.delete(messageId);clearTimeout(entry.timer);entry.resolve(false);
+  void closeExpiredPrompt(game.messages?.get?.(messageId)).catch(console.warn);
 }
-
-async function createConcentrationPrompt(actor, { type, content, responseMap }) {
-  const speaker = ChatMessage.getSpeaker({ actor });
-  const whisper = concentrationWhisperRecipients(actor);
-  const msg = await ChatMessage.create({
-    speaker,
-    content,
-    whisper,
-    flags: {
-      [MODULE_ID]: {
-        type,
-        actorUuid: actor.uuid,
-        resolved: false,
-      },
-    },
+async function closeAbandonedPrompts(){
+  for(const message of game.messages?.contents??[]){
+    const type=promptFlag(message,'type'),ownerId=promptFlag(message,'promptOwnerId');
+    if(!['concMaxPrompt','concReplacePrompt'].includes(type)||!ownerId||promptFlag(message,'resolved'))continue;
+    // At ready the origin's memory is empty; at runtime only cancel expired
+    // or disconnected origins. This also closes prompts after reload.
+    if((ownerId===game.user?.id&&!pending.has(message.id))||
+       (isPrimaryActiveGM()&&(!game.users?.get?.(ownerId)?.active||Number(promptFlag(message,'promptExpiresAt'))<=Date.now()))){
+      if(pending.has(message.id))expireLocalPrompt(message.id);
+      else try{await closeExpiredPrompt(message);}catch(e){console.warn('[D616] Concentração: prompt antigo',e);}
+    }
+  }
+}
+function registerConcentrationSocket(){
+  const g=game.multiverseD616??={};
+  if(g._concentrationSocketRegistered)return;
+  g._concentrationSocketRegistered=true;
+  registerAuthorityHandler('concentrationPrompt',(data,user)=>finalizeConcentrationPrompt(data?.messageId,data?.value,user));
+  registerAuthorityHandler('concentrationMutation',async(data,user)=>{
+    if(!isPrimaryActiveGM())throw Error('A Concentração deve ser processada pelo Mestre principal.');
+    return applyConcentrationMutationRequest(data,user);
   });
-
-  return new Promise((resolve) => pending.set(msg.id, {
-    resolve,
-    actor,
-    type,
-    baseContent: content,
-    responseMap,
-  }));
+  void closeAbandonedPrompts();
+  Hooks.on('updateUser',()=>{void closeAbandonedPrompts();});
+}
+async function createConcentrationPrompt(actor,{type,content,responseMap}){
+  const expiresAt=Date.now()+PROMPT_LIFETIME;
+  const msg=await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor}),content,
+    whisper:concentrationWhisperRecipients(actor),flags:{[MODULE_ID]:{
+      type,actorUuid:actor.uuid,resolved:false,promptOwnerId:game.user.id,promptExpiresAt:expiresAt,
+    }}});
+  return new Promise(resolve=>{
+    const timer=setTimeout(()=>expireLocalPrompt(msg.id),PROMPT_LIFETIME);
+    timer?.unref?.();
+    pending.set(msg.id,{resolve,actor,type,baseContent:content,responseMap,expiresAt,timer});
+  });
 }
 
 async function postMaxPrompt(actor, sourceName, current, max) {
@@ -769,6 +748,10 @@ async function replaceConcentrationPowerLocal(actor, item, effectToReplace) {
     throw new Error("Concentration replacement effect is unavailable.");
   }
 
+  if(!getReplacementCandidates(actor,item).some(e=>e.id===effectToReplace.id))
+    throw Error('A Concentração escolhida não é uma ativação válida.');
+  if(getConcentrationLevel(actor)<Math.min(getActorRank(actor),COND_MAX))
+    throw Error('O limite de Concentração mudou. Use o poder novamente.');
   const existingNewEffect = findConcentrationPowerEffect(actor, item);
   const previousCounts = concentrationPowerFlags(existingNewEffect)?.countsTowardLevel;
   let resultingEffectId = existingNewEffect?.id ?? null;
@@ -832,90 +815,48 @@ async function removeConcentrationStatusLocal(actor, statusId) {
   return true;
 }
 
-export async function requestRemoveConcentrationStatus(actor, statusId) {
-  if (!actor || !isRemovableConcentrationStatusId(statusId)) return false;
-  if (!canUserAnswerConcentrationPrompt(actor, game.user)) {
-    throw new Error("Você só pode remover a Concentração dos seus próprios personagens.");
+export async function requestRemoveConcentrationStatus(actor,statusId){
+  if(!actor||!isRemovableConcentrationStatusId(statusId))return false;
+  if(!canUserAnswerConcentrationPrompt(actor,game.user))
+    throw Error('Você só pode remover a Concentração dos seus próprios personagens.');
+  const gm=primaryActiveGM();
+  if(!gm||gm.id===game.user?.id)return concentrationWrite(actorKey(actor),()=>removeConcentrationStatusLocal(actor,statusId));
+  return requestAuthority('concentrationMutation',{operation:'REMOVE_STATUS',actorUuid:actor.uuid,statusId},gm);
+}
+function ownedConcentrationPower(actor,data){
+  const id=String(data?.itemId??'');
+  if(!id)return null;
+  const item=actor.items?.get?.(id)??Array.from(actor.items?.contents??actor.items?.values?.()??actor.items??[]).find(i=>i.id===id);
+  if(item){
+    if(data.itemUuid&&item.uuid!==data.itemUuid)return null;
+    return item.type==='power'&&itemHasConcentration(item)?item:null;
   }
-  const gm = primaryActiveGM();
-  if (game.user?.isGM || !gm) return removeConcentrationStatusLocal(actor, statusId);
-
-  const requestId = concentrationMutationRequestId();
-  return new Promise((resolve, reject) => {
-    const timeout = window.setTimeout(() => {
-      pendingMutations.delete(requestId);
-      reject(new Error("O Mestre não respondeu à remoção da Concentração a tempo."));
-    }, CONCENTRATION_MUTATION_TIMEOUT_MS);
-    pendingMutations.set(requestId, { resolve, reject, timeout });
-    game.socket.emit(CONCENTRATION_SOCKET, {
-      scope: CONCENTRATION_SOCKET_SCOPE,
-      type: "MUTATION_REQUEST",
-      operation: "REMOVE_STATUS",
-      requestId,
-      requesterId: game.user.id,
-      actorUuid: actor.uuid,
-      statusId,
-    });
+  const attached=findUsableAttachedPower(actor,id);
+  return attached&&itemHasConcentration(attached)?attached:null;
+}
+async function applyConcentrationMutationRequest(data,requestingUser){
+  const actor=await resolveUuidDocument(data?.actorUuid);
+  if(!requestingUser?.active||!actor||!canUserAnswerConcentrationPrompt(actor,requestingUser))
+    throw Error('Usuário sem permissão para alterar a Concentração deste personagem.');
+  return concentrationWrite(actorKey(actor),async()=>{
+    if(data.operation==='REMOVE_STATUS')return removeConcentrationStatusLocal(actor,data.statusId);
+    const item=ownedConcentrationPower(actor,data);
+    if(!item)throw Error('O Power não está disponível neste personagem.');
+    if(data.operation==='ACTIVATE')return activateConcentrationSlot(actor,item);
+    if(data.operation!=='REPLACE_POWER')throw Error('Operação de Concentração desconhecida.');
+    const effect=getReplacementCandidates(actor,item).find(e=>e.id===data.effectId);
+    if(!effect)throw Error('A Concentração escolhida não está mais disponível.');
+    await replaceConcentrationPowerLocal(actor,item,effect);
+    return true;
   });
 }
-
-async function applyConcentrationMutationRequest(data) {
-  const requestingUser = game.users?.get?.(data?.requesterId);
-  const actor = await resolveUuidDocument(data?.actorUuid);
-  if (!requestingUser || !actor || !canUserAnswerConcentrationPrompt(actor, requestingUser)) {
-    throw new Error("Usuário sem permissão para alterar a Concentração deste personagem.");
-  }
-
-  if (data.operation === "REMOVE_STATUS") {
-    return removeConcentrationStatusLocal(actor, data.statusId);
-  }
-  if (data.operation !== "REPLACE_POWER") {
-    throw new Error(`Operação de Concentração desconhecida: ${data.operation ?? "?"}`);
-  }
-
-  let item = await resolveUuidDocument(data.itemUuid);
-  if (!item && data.itemId) item = actor.items?.get?.(data.itemId) ?? null;
-  const effect = actor.effects?.get?.(data.effectId) ??
-    Array.from(actor.effects ?? []).find((candidate) => candidate.id === data.effectId) ?? null;
-  if (!item || !effect) {
-    throw new Error("O Power ou a Concentração escolhida não está mais disponível.");
-  }
-
-  await replaceConcentrationPowerLocal(actor, item, effect);
-  return true;
+function concentrationItemRequest(actor,item,operation,extra={}){
+  return {operation,actorUuid:actor.uuid,itemUuid:item.uuid,itemId:String(item.id??item._id??''),...extra};
 }
-
-async function replaceConcentrationPower(actor, item, effectToReplace) {
-  const gm = primaryActiveGM();
-
-  // GMs execute locally. If no GM is connected, preserve the previous owner
-  // behavior as a fallback so a solo player-owned world is not blocked.
-  if (game.user?.isGM || !gm) {
-    return replaceConcentrationPowerLocal(actor, item, effectToReplace);
-  }
-
-  const requestId = concentrationMutationRequestId();
-  const payload = {
-    scope: CONCENTRATION_SOCKET_SCOPE,
-    type: "MUTATION_REQUEST",
-    requestId,
-    requesterId: game.user?.id,
-    operation: "REPLACE_POWER",
-    actorUuid: actor?.uuid,
-    itemUuid: item?.uuid,
-    itemId: String(item?.id ?? item?._id ?? ""),
-    effectId: effectToReplace?.id,
-  };
-
-  return new Promise((resolve, reject) => {
-    const timeout = window.setTimeout(() => {
-      pendingMutations.delete(requestId);
-      reject(new Error("O Mestre não respondeu à solicitação de troca de Concentração a tempo."));
-    }, CONCENTRATION_MUTATION_TIMEOUT_MS);
-
-    pendingMutations.set(requestId, { resolve, reject, timeout });
-    game.socket.emit(CONCENTRATION_SOCKET, payload);
-  });
+async function replaceConcentrationPower(actor,item,effectToReplace){
+  const gm=primaryActiveGM();
+  if(!gm||gm.id===game.user?.id)return concentrationWrite(actorKey(actor),()=>replaceConcentrationPowerLocal(actor,item,effectToReplace));
+  return requestAuthority('concentrationMutation',concentrationItemRequest(actor,item,'REPLACE_POWER',{effectId:effectToReplace.id}),gm);
 }
 
 export function registerConcentrationChatHooks() {
@@ -929,7 +870,7 @@ export function registerConcentrationChatHooks() {
     try {
       if (actorUuid && typeof fromUuidSync === "function") actor = fromUuidSync(actorUuid);
     } catch (_e) {}
-    if (actor && !canUserAnswerConcentrationPrompt(actor, game.user)) return;
+    if (!actor || !canUserAnswerConcentrationPrompt(actor, game.user)) return;
 
     const buttons = html.querySelectorAll("button[data-m616-action]");
     for (const button of buttons) {
@@ -962,16 +903,14 @@ export function registerConcentrationChatHooks() {
 
         for (const other of buttons) other.disabled = true;
 
-        if (entry) {
-          void finalizeConcentrationPrompt(
-            message.id,
-            response.value,
-            response.label,
-            game.user?.id
-          );
-        } else {
-          emitConcentrationPromptResponse(message.id, response.value, response.label);
-        }
+        void (async()=>{
+          try{
+            if(entry){await finalizeConcentrationPrompt(message.id,response.value,game.user);return;}
+            const owner=game.users?.get?.(promptFlag(message,'promptOwnerId'));
+            const target=owner?.active?owner:primaryActiveGM();
+            await requestAuthority('concentrationPrompt',{messageId:message.id,value:response.value},target);
+          }catch(error){ui.notifications?.warn?.(String(error.message??error));for(const other of buttons)other.disabled=false;}
+        })();
       });
     }
   });
@@ -981,71 +920,41 @@ export function registerConcentrationChatHooks() {
  * Entry point called at the beginning of Item.roll()
  * @returns {Promise<boolean>} true to continue, false to cancel
  */
-export async function handleConcentrationOnUse(actor, item) {
-  if (game.multiverseD616?.automationEnabled?.('concentration') === false) return true;
-  if (!actor || !item) return true;
-  if (!itemHasConcentration(item)) return true;
-
-  const max = Math.min(getActorRank(actor), COND_MAX);
-  const cur = getConcentrationLevel(actor);
-  const existing = findConcentrationPowerEffect(actor, item);
-  const existingCounts = concentrationPowerFlags(existing)?.countsTowardLevel;
-
-  // Reusing a Power that already occupies a valid Concentration slot refreshes
-  // its name, icon, Description and AutoAnimations without consuming a slot.
-  if (existing && existingCounts !== false) {
-    await createOrRefreshConcentrationPowerEffect(actor, item);
-    return true;
+async function activateConcentrationSlot(actor,item){
+  const max=Math.min(getActorRank(actor),COND_MAX),cur=getConcentrationLevel(actor);
+  const existing=findConcentrationPowerEffect(actor,item);
+  if(existing && !existing.disabled && concentrationPowerFlags(existing)?.countsTowardLevel!==false){
+    await createOrRefreshConcentrationPowerEffect(actor,item);return {activated:true};
   }
-
-  if (cur >= max) {
-    const ok = await postMaxPrompt(actor, item?.name ?? "ação", cur, max);
-    if (!ok) return false;
-
-    const candidates = getReplacementCandidates(actor, item);
-    if (!candidates.length) {
-      ui.notifications.warn(
-        `${actor.name} está no limite de Concentração, mas nenhum Power ativo foi encontrado para substituir.`
-      );
-      return false;
-    }
-
-    const selectedEffectId = await postReplacementPrompt(actor, item, candidates);
-    if (!selectedEffectId) return false;
-
-    const selectedEffect = candidates.find((effect) => effect.id === selectedEffectId);
-    if (!selectedEffect) {
-      ui.notifications.warn("A Concentração escolhida não está mais ativa.");
-      return false;
-    }
-
-    try {
-      await replaceConcentrationPower(actor, item, selectedEffect);
-      return true;
-    } catch (error) {
-      console.error(`[${MODULE_ID}] Failed to replace the Concentration Power effect`, error);
-      ui.notifications.error(
-        `Não foi possível substituir ${selectedEffect.name} por ${item?.name ?? "o novo Power"}.`
-      );
-      return false;
-    }
-  }
-
-  // Below the Rank limit, the new Power simply occupies the next slot.
-  await setConcentrationLevel(actor, cur + 1);
-  try {
-    await createOrRefreshConcentrationPowerEffect(actor, item, {
-      countsTowardLevel: true,
-      forceCountsTowardLevel: true,
-    });
-    return true;
-  } catch (error) {
-    await setConcentrationLevel(actor, cur);
-    console.error(`[${MODULE_ID}] Failed to create the Concentration Power effect`, error);
-    ui.notifications.error(
-      `Não foi possível criar a condição de Concentração para ${item?.name ?? "o Power"}.`
-    );
-    return false;
+  const occupied=getConcentrationPowerEffects(actor,{activeOnly:true}).filter(e=>concentrationPowerFlags(e)?.countsTowardLevel!==false).length;
+  if(Math.max(cur,occupied)>=max)return {activated:false,full:true,current:Math.max(cur,occupied),max};
+  await setConcentrationLevel(actor,Math.max(cur,occupied)+1);
+  try{
+    await createOrRefreshConcentrationPowerEffect(actor,item,{countsTowardLevel:true,forceCountsTowardLevel:true});
+    return {activated:true};
+  }catch(error){await setConcentrationLevel(actor,cur);throw error;}
+}
+export async function handleConcentrationOnUse(actor,item){
+  if(game.multiverseD616?.automationEnabled?.('concentration')===false||!actor||!item||!itemHasConcentration(item))return true;
+  try{
+    const gm=primaryActiveGM();
+    const result=gm&&gm.id!==game.user?.id
+      ?await requestAuthority('concentrationMutation',concentrationItemRequest(actor,item,'ACTIVATE'),gm)
+      :await concentrationWrite(actorKey(actor),()=>activateConcentrationSlot(actor,item));
+    if(result?.activated)return true;
+    if(!result?.full)return false;
+    // Never hold the mutation lock while a human is deciding.
+    if(!await postMaxPrompt(actor,item.name??'ação',result.current,result.max))return false;
+    const candidates=getReplacementCandidates(actor,item);
+    if(!candidates.length){ui.notifications?.warn?.('Nenhum Power ativo disponível para substituir.');return false;}
+    const id=await postReplacementPrompt(actor,item,candidates);
+    if(!id)return false;
+    const selected=candidates.find(e=>e.id===id);
+    if(!selected)return false;
+    return (await replaceConcentrationPower(actor,item,selected))!==false;
+  }catch(error){
+    console.error(`[${MODULE_ID}] Concentração não confirmada`,error);
+    ui.notifications?.error?.(String(error.message??error));return false;
   }
 }
 

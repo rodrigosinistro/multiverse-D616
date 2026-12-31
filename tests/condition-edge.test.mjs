@@ -69,11 +69,17 @@ test('v188: Trouble e Edge líquidos nunca disparam rerolls automáticos',async(
  await resolveConditionReroll(msg,{autoCount:1,edgeMode:1});assert.equal(calls.length,0);
 });
 test('todas as principais origens de rolagem importam o motor de condições',()=>{
- for(const name of ['multiverse-d616.mjs','scripts/native-action-hud.mjs','scripts/power-escapes.mjs']){
+ for(const name of ['multiverse-d616.mjs','scripts/power-escapes.mjs']){
    const src=readFileSync(new URL('../'+name,import.meta.url),'utf8');
    assert.match(src,/resolveConditionEdges/,name);
    assert.match(src,/resolveConditionReroll/,name);
  }
+ for(const name of ['scripts/native-action-hud.mjs','scripts/hotbar-extensions.js']){
+   const src=readFileSync(new URL('../'+name,import.meta.url),'utf8');
+   assert.match(src,/prepareAttributeRoll/,name);
+   assert.match(src,/resolveConditionReroll/,name);
+ }
+ assert.match(readFileSync(new URL('../scripts/attribute-rolls.mjs',import.meta.url),'utf8'),/resolveConditionEdges/);
 });
 
 test('Force temporário conta como uma única origem mesmo com vários efeitos, sem duplicar Edge do item',()=>{

@@ -61,11 +61,11 @@ test('v210: malformed acknowledgements fail closed',()=>{
 
 test('v210: both GM success and error paths emit sender-authenticated routed acknowledgements',()=>{
   const src=readFileSync(new URL('../scripts/combat/turn-tracker.mjs',import.meta.url),'utf8');
-  assert.match(src,/if\(!turnTrackerResultForRecipient\(payload,sender,game\.user\?\.id\)\)return/);
+  assert.match(src,/if\(!turnTrackerResultForRecipient\(payload,sender,game\.user\?\.id\)\|\|sender.id!==primaryGM\(\)\?\.id\)return/);
   assert.match(src,/if\(spendAcks\.has\(payload\.requestId\)\)spendAcks\.get\(payload\.requestId\)\(payload\.success\)/);
   const emissions=src.match(/game\.socket\.emit\(SOCKET_NAME,createTurnTrackerResult\(\{/g)??[];
-  assert.equal(emissions.length,2,'success and caught-error ACK must both be routed');
+  assert.equal(emissions.length,3,'turn and Focus success and caught-error ACK must be routed');
   const senders=src.match(/senderUserId:game\.user\.id/g)??[];
-  assert.equal(senders.length,2);
+  assert.equal(senders.length,3);
   assert.doesNotMatch(src,/type:'turnTrackerResult',requestId:payload\.requestId,userId:requestingUser\.id/);
 });

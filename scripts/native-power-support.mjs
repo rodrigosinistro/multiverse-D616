@@ -9,6 +9,8 @@
  * the entire packet in one changed field. updateActor userId authenticates
  * its sender. A normal untrusted socket message is NOT used.
  */
+import {automationEnabled} from './automation-settings.mjs';
+import {withFocusLock} from './focus-transactions.mjs';
 import {focusSpendLimit,focusAvailable,validateFocusSpend} from './focus-cost.mjs';
 import {promptD616FocusExtra,chooseD616Dialog} from './dialog-v14.mjs';
 import {resolveNativePowerAutomation} from './native-power-automations.mjs';
@@ -330,31 +332,34 @@ export async function executeNativeSupportTransaction({caster,item,scene,sourceT
   }):null;
   if(jinx&&!jinx.ok)throw new Error(jinx.reason);
   const state=game.multiverseD616?.turnTracker;
-  if(rule.action==='reaction'&&combat?.started){
-    const combatant=list(combat.combatants).find(c=>c.actor?.uuid===caster.uuid||c.actorId===caster.id);
+  const combatant=combat?.started?list(combat.combatants).find(c=>c.actor?.uuid===caster.uuid||c.actorId===caster.id):null;
+  const tracked=Boolean(combatant&&automationEnabled('turnActions'));
+  if(rule.action==='reaction'&&combat?.started&&automationEnabled('turnActions')){
     const resource=combatant?state?.getState?.(combatant):null;
     if(!resource||!Number.isFinite(Number(resource.reactionUsed))||!Number.isFinite(Number(resource.reactionMax))||
       Number(resource.reactionUsed)>=Number(resource.reactionMax))throw new Error('O personagem não possui Reação disponível.');
   }
-  const start=focusAvailable(caster);
   if(!canChange(caster))throw new Error('Focus do personagem está indisponível.');
-  // Lock the touch roll BEFORE mutating resources. A repeated request with a
-  // new request ID cannot apply the same hit or spend the same attack again.
-  // Retro EDGE/TROUBLE also refuses to modify a settled touch check.
-  if(jinx)await jinx.message.setFlag(SYSTEM,'nativeJinxTouchResolved',{
-    processed:true,hit:jinx.hit,sign:jinx.fantastic?'fantastic':'normal',
-    sceneId:scene.id,sourceTokenId:sourceToken.id,targetTokenId:targetTokens[0].id,
-  });
-  // Costs are committed by this one GM-owned transaction, not Item.roll().
-  if(spent>0)await caster.update({'system.focus.value':start-spent});
-  let committed=0;
+  let committed=0,turnReceipt=null,paid=false,touchLocked=false;
   try{
+    if(tracked){
+      turnReceipt=await state?.trackItemUse?.(item,null,combatant,null,{receipt:true});
+      if(!turnReceipt)throw Error('Recurso de turno indisponível. Nenhum Focus gasto.');
+    }
+    // A denied resource does not settle a Jinx touch or create any effects.
+    if(jinx){await jinx.message.setFlag(SYSTEM,'nativeJinxTouchResolved',{
+      processed:true,hit:jinx.hit,sign:jinx.fantastic?'fantastic':'normal',
+      sceneId:scene.id,sourceTokenId:sourceToken.id,targetTokenId:targetTokens[0].id,
+    });touchLocked=true;}
+    await withFocusLock(caster,async()=>{
+      const check=validateFocusSpend(caster,spent);if(!check.ok)throw Error(check.reason);
+      if(spent>0){await caster.update({'system.focus.value':focusAvailable(caster)-spent});paid=true;}
+    });
     const events=[];
     if(rule.kind==='fortune'){
       if(jinx&&!jinx.hit){
         // A missed touch still uses its Standard Action and the initial 5 Focus,
         // but NEVER creates Concentration, maintenance or an enemy Trouble.
-        try{await state?.trackItemUse?.(item);}catch(error){console.warn('[D616] Tracker Jinx You:',error);}
         events.push(`Jinx You: teste Melee ${jinx.total} contra Defesa ${jinx.defense} — ERROU. Nenhum Trouble aplicado`);
         try{await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:caster}),
           ...nativePowerResultMessage(item,`<p><strong>Jinx You</strong> — toque não acertou; Focus gasto: ${spent}. Nenhuma Concentração ou Trouble criada.</p>`)});}
@@ -368,7 +373,6 @@ export async function executeNativeSupportTransaction({caster,item,scene,sourceT
       events.push(`${item.name}: efeito de ${rule.sign>0?'Edge':'Trouble'} aplicado em ${applied.changed} alvo(s) durante a Concentração`);
       if(jinx)events.push(jinx.fantastic?'Toque Melee FANTÁSTICO: dano Melee normal pelo card, não dobrado':'Toque Melee acertou: Jinx You ativado');
       if(item.name==='Lucky Us')events.push(`${caster.name}: Edge do próprio lançador`);
-      try{await state?.trackItemUse?.(item);}catch(error){console.warn('[D616] Tracker de sorte:',error);}
       try{await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:caster}),
         ...nativePowerResultMessage(item,`<p><strong>${esc(item.name)}</strong> — automação nativa.</p><p>${events.map(esc).join('; ')}</p><p>Focus inicial: ${spent}; manutenção por turno ativa. Rerolls manuais.</p>`)});}catch(error){console.warn('[D616] Chat de sorte:',error);}
       return {ok:true,events,spent};
@@ -422,7 +426,6 @@ export async function executeNativeSupportTransaction({caster,item,scene,sourceT
     if(rule.kind==='tactical-once'&&item.name==='Combat Support')
       await caster.update({[`flags.${SYSTEM}.nativeCombatSupportUsedCombatId`]:combat.id});
     if(rule.kind==='rally')await caster.update({[`flags.${SYSTEM}.nativeSupportRallyCombatId`]:combat.id});
-    try{await state?.trackItemUse?.(item);}catch(error){console.warn('[D616] Tracker de suporte:',error);}
     try{await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:caster}),
       ...nativePowerResultMessage(item,`<p><strong>${esc(item.name)}</strong> — automação nativa.</p><p>${events.map(esc).join('; ')}.</p><p>Focus gasto: ${spent}. ${rule.kind==='stand'||rule.kind==='clear'?'Reação registrada quando o rastreador estiver habilitado.':''}</p>`)});}
     catch(error){console.warn('[D616] Chat de suporte:',error);}
@@ -430,7 +433,11 @@ export async function executeNativeSupportTransaction({caster,item,scene,sourceT
   }catch(error){
     // Only refund if NO target was changed; otherwise a partial result is real
     // and the caster cannot receive the benefit for free.
-    if(!committed&&spent>0){try{await caster.update({'system.focus.value':focusAvailable(caster)+spent});}catch(refund){console.error('[D616] Estorno de suporte falhou',refund);}}
+    if(!committed){
+      if(paid)try{await withFocusLock(caster,()=>caster.update({'system.focus.value':Number(caster.system.focus.value)+spent}));}catch(refund){console.error('[D616] Estorno de suporte falhou',refund);}
+      if(turnReceipt)try{await (rule.action==='reaction'?state?.refundReaction?.(combatant,turnReceipt):state?.refundAction?.(combatant,turnReceipt));}catch(refund){console.error('[D616] Estorno de suporte (turno) falhou',refund);}
+      if(touchLocked)try{await jinx.message.unsetFlag?.(SYSTEM,'nativeJinxTouchResolved');}catch(refund){console.error('[D616] Falha ao liberar toque Jinx',refund);}
+    }
     throw new Error(committed?`Efeito parcial aplicado (${committed} alvo/s): ${error?.message??error}. Focus não foi estornado.`:String(error?.message??error));
   }
 }

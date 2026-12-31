@@ -77,7 +77,7 @@ test('v196: 5 powers roundtrip as single atomic string, GM validates, commits on
   globalThis.Hooks={on(kind,callback){hooks.set(kind,[...(hooks.get(kind)??[]),callback])}};
   globalThis.game={user:env.gm,users:{activeGM:env.gm,get(id){return id===env.player.id?env.player:env.gm}},
    scenes:{get(id){return id===env.scene.id?env.scene:null}},combat:env.combat,
-   multiverseD616:{turnTracker:{async trackItemUse(){trackerUses++},getState(){return {reactionUsed:0,reactionMax:1}}}}};
+   multiverseD616:{turnTracker:{async trackItemUse(){trackerUses++;return true;},getState(){return {reactionUsed:0,reactionMax:1}}}}};
   globalThis.ChatMessage={getSpeaker:()=>({}),async create(){}};
   const update=env.channel.update.bind(env.channel);
   env.channel.update=async patch=>{if(patch[`flags.${SYSTEM}.${RESULT}`])replies.push(patch);return update(patch)};

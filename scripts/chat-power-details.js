@@ -1,10 +1,11 @@
+import {chatSpeakerActor} from './chat-speaker-actor.mjs';
 
 const MODULE_ID = "multiverse-d616";
 const VERSION = "1.7.5";
 const DEBUG = false;
 
 const FIELDS = ["action","duration","cost","trigger","range"];
-const lastPowerByActor = new Map(); // actorId -> {itemId, uuid, at}
+const lastPowerByActor = new Map(); // actor UUID (or id for legacy callers) -> {itemId, uuid, at}
 const processed = new Set(); // message ids já tratados
 
 const log  = (...a)=>{ if (DEBUG) console.log(`[${MODULE_ID}]`, ...a); };
@@ -79,10 +80,11 @@ Hooks.on("renderActorSheet", (app, html) => {
       const itemId = el?.dataset?.itemId;
       const it = itemId ? actor.items?.get(itemId) : null;
       if (!it || (it.type||"").toLowerCase()!=="power") return;
-      const last = lastPowerByActor.get(actor.id);
+      const key = actor.uuid ?? actor.id;
+      const last = lastPowerByActor.get(key);
       const t = now();
       if (last && last.itemId === itemId && (t - last.at) < 250) return;
-      lastPowerByActor.set(actor.id, { itemId, uuid: it.uuid, at: t });
+      lastPowerByActor.set(key, { itemId, uuid: it.uuid, at: t });
       log("capture click", { actor: actor.name, item: it.name });
     });
   } catch(e){ err(e); }
@@ -99,8 +101,9 @@ Hooks.on("renderChatMessageHTML", async (message, html) => {
 
     // No captured power means this legacy path cannot add metadata.
     // Reject before reading rendered innerText (which can force layout).
-    const actorId = message.speaker?.actor;
-    const capture = actorId ? lastPowerByActor.get(actorId) : null;
+    if (!lastPowerByActor.size) return;
+    const actor = chatSpeakerActor(message);
+    const capture = actor ? lastPowerByActor.get(actor.uuid ?? actor.id) : null;
     if (!capture || (now() - capture.at) > 5000) return;
 
     // Abort if this looks like a roll/result or DR helper card
@@ -122,7 +125,6 @@ Hooks.on("renderChatMessageHTML", async (message, html) => {
 
     // resolve o item
     let item = null;
-    const actor = actorId ? game.actors?.get(actorId) : null;
     if (actor && capture.itemId) item = actor.items?.get(capture.itemId) ?? null;
     if (!item && capture.uuid) {
       try { const doc = await fromUuid(capture.uuid); if (doc?.documentName === "Item") item = doc; } catch {}
@@ -158,8 +160,7 @@ Hooks.on("renderChatMessageHTML", async (message, html) => {
 // renderChatMessageHTML hook with a native HTMLElement.
 Hooks.on("renderChatMessageHTML", async (message, html) => {
   try {
-    const actorId = message?.speaker?.actor;
-    if (!actorId) return;
+    if (!message?.speaker?.actor && !message?.speaker?.token) return;
     const el = html;
     const contentEl = el.querySelector?.(".message-content") || el;
     if (!contentEl || contentEl.querySelector?.(".mcpd-card")) return;
@@ -173,7 +174,7 @@ Hooks.on("renderChatMessageHTML", async (message, html) => {
     const powerName = m?.[1]?.trim();
     if (!powerName) return;
 
-    const actor = game.actors?.get(actorId);
+    const actor = chatSpeakerActor(message);
     if (!actor) return;
     const target = norm(powerName);
     const item = actor.items?.find(it => (it.type||"").toLowerCase()==="power" && norm(it.name)===target) ?? null;

@@ -107,3 +107,14 @@ test('v183: player writes authorized actor request rather than using unauthentic
   assert.match(code,/processPlayerEnergyAbsorptionRequest\(actor,request,userId\)/);
   assert.match(code,/userId===game\.users\?\.activeGM\?\.id/);
 });
+
+test('v0317: authenticated Assistant can delegate Energy Absorption to the primary GM',async()=>{
+ const e=env();try{
+   const assistant={id:'assistant',active:true,isGM:true};game.users.set(assistant.id,assistant);
+   handlePlayerEnergyAbsorptionActorUpdate(e.actor,{['flags.'+SYS+'.'+reqkey]:e.req()},assistant.id);
+   const deadline=Date.now()+1000;
+   while(!e.actor.getFlag(SYS,reskey)&&Date.now()<deadline)await new Promise(r=>setImmediate(r));
+   assert.equal(e.actor.getFlag(SYS,reskey)?.ok,true);assert.equal(e.actor.system.focus.value,45);
+   assert.equal(e.reaction(),1);assert.ok(pendingAbsorption(e.actor));
+ }finally{e.restore()}
+});

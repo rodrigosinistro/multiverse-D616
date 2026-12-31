@@ -114,7 +114,7 @@ test('v197: GM handles Concentration and upkeep with actual D616 services; clean
  const e=prepare('Evil Eye','Luck');const reset={Hooks:globalThis.Hooks,game:globalThis.game,ChatMessage:globalThis.ChatMessage,CONFIG:globalThis.CONFIG};
  globalThis.Hooks={once(){},on(){}};
  globalThis.game={user:{id:'gm',isGM:true},users:{activeGM:{id:'gm'}},actors:{contents:[e.caster,e.enemy]},
-  scenes:{contents:[e.scene]},combat:e.combat,multiverseD616:{automationEnabled:()=>true,turnTracker:{async trackItemUse(){}}}};
+  scenes:{contents:[e.scene]},combat:e.combat,multiverseD616:{automationEnabled:()=>true,turnTracker:{async trackItemUse(){return true;}}}};
  globalThis.CONFIG={statusEffects:[]};
  globalThis.ChatMessage={getSpeaker:()=>({}),async create(){}};
  try{
@@ -152,7 +152,7 @@ test('v197: repeated GM/player atomic activation with unchanged scene/token/targ
  globalThis.Hooks={once(){},on(name,callback){events.set(name,[...(events.get(name)??[]),callback]);}};
  globalThis.game={user:gm,users:{activeGM:gm,get(id){return id===player.id?player:gm;}},
    actors:{contents:[channel]},scenes:{get(id){return id===e.scene.id?e.scene:null},contents:[e.scene]},
-   combat:e.combat,multiverseD616:{automationEnabled:()=>true,turnTracker:{async trackItemUse(){}}}};
+   combat:e.combat,multiverseD616:{automationEnabled:()=>true,turnTracker:{async trackItemUse(){return true;}}}};
  globalThis.CONFIG={statusEffects:[]};globalThis.ChatMessage={getSpeaker:()=>({}),async create(){}};
  try{
   const {registerNativeSupportRequestHooks,encodeSupportPacket,decodeSupportPacket}=await import('../scripts/native-power-support.mjs');
@@ -175,13 +175,13 @@ test('v197: repeated GM/player atomic activation with unchanged scene/token/targ
  }finally{Object.assign(globalThis,old)}
 });
 
-test('v197: Operations Center Edge expires on next source turn; token move ends its Concentration',async()=>{
+test('v197: Operations Center Edge expires on next source turn; Movement Action ends its Concentration',async()=>{
  const e=prepare('Operations Center','Tactics');e.caster.system.abilities.vig.defense=15;
  const old={Hooks:globalThis.Hooks,game:globalThis.game,ChatMessage:globalThis.ChatMessage,CONFIG:globalThis.CONFIG};
  const events=new Map();
  globalThis.Hooks={once(){},on(name,cb){events.set(name,[...(events.get(name)??[]),cb]);}};
  globalThis.game={user:{id:'gm',isGM:true},users:{activeGM:{id:'gm'}},actors:{contents:[e.caster,e.ally]},
- scenes:{contents:[e.scene]},combat:e.combat,multiverseD616:{automationEnabled:()=>true,turnTracker:{async trackItemUse(){}}}};
+ scenes:{contents:[e.scene]},combat:e.combat,multiverseD616:{automationEnabled:()=>true,turnTracker:{async trackItemUse(){return true;}}}};
  globalThis.ChatMessage={getSpeaker:()=>({}),async create(){}};globalThis.CONFIG={statusEffects:[]};
  try{
   await executeNativeSupportTransaction(request(e,[e.friend]));
@@ -193,7 +193,9 @@ test('v197: Operations Center Edge expires on next source turn; token move ends 
   for(const cb of events.get('updateCombat'))cb(e.combat,{round:2});
   for(let i=0;i<15&&e.ally.effects.length;i++)await new Promise(r=>setImmediate(r));
   assert.equal(e.ally.effects.length,0);
-  for(const cb of events.get('updateToken'))cb(e.origin,{x:150});
+  assert.equal(events.has('updateToken'),false,'raw coordinate changes never remove concentration');
+  const {endMovementConcentration}=await import('../scripts/movement-concentration.mjs');
+  assert.equal(await endMovementConcentration(e.caster),1);
   for(let i=0;i<15&&e.caster.effects.some(x=>x.flags?.[NS]?.concentrationPower?.transient);i++)await new Promise(r=>setImmediate(r));
   assert.equal(e.caster.effects.some(x=>x.flags?.[NS]?.concentrationPower?.transient),false);
  }finally{Object.assign(globalThis,old)}

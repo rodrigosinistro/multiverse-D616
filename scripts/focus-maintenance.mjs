@@ -1,3 +1,4 @@
+import {withFocusLock} from './focus-transactions.mjs';
 import {dampenFactor} from './power-control-rules.mjs';
 import { automationEnabled } from './automation-settings.mjs';
 /** Multiverse-D616 v0.2.9 — persistence and upkeep for per-turn Focus powers.
@@ -12,6 +13,7 @@ import {findUsableAttachedPower} from './item-attached-powers.mjs';
 const SYSTEM = 'multiverse-d616';
 const MAINTENANCE = 'focusMaintenance';
 const busy = new Set();
+const uncertainPayments=new Map();
 function flags(effect) { return effect?.flags?.[SYSTEM]?.[MAINTENANCE] ?? null; }
 export function maintenanceEffects(actor) {
   return Array.from(actor?.effects ?? []).filter(effect => !effect.disabled && flags(effect)?.itemId);
@@ -118,6 +120,8 @@ export async function processFocusMaintenanceTurn(combat) {
   if (busy.has(lock)) return;
   busy.add(lock);
   try {
+    await withFocusLock(actor,async()=>{
+    if(combatTurnKey(combat)!==key||!primaryProcessor())return;
     for (const effect of maintenanceEffects(actor)) {
       const info = flags(effect);
       if (!info || info.lastPaidKey === key || !effect.id) continue;
@@ -146,13 +150,28 @@ export async function processFocusMaintenanceTurn(combat) {
         await announce(actor, item.name, amount, effect, true, check.reason);
         continue;
       }
-      // First stamp this turn, so a duplicate combat update cannot charge twice.
-      await effect.update({ [`flags.${SYSTEM}.${MAINTENANCE}.lastPaidKey`]: key,
-        [`flags.${SYSTEM}.${MAINTENANCE}.turnsElapsed`]: Number(info.turnsElapsed ?? 0) + 1 });
-      const now = focusAvailable(actor);
-      await actor.update({ 'system.focus.value': now - amount });
+      const paymentKey=`${actor.uuid??actor.id}:${effect.id}`;
+      if(uncertainPayments.get(paymentKey)===key)continue;
+      const now=focusAvailable(actor);
+      await actor.update({'system.focus.value':now-amount});
+      try{
+        await effect.update({ [`flags.${SYSTEM}.${MAINTENANCE}.lastPaidKey`]: key,
+          [`flags.${SYSTEM}.${MAINTENANCE}.turnsElapsed`]: Number(info.turnsElapsed??0)+1 });
+      }catch(error){
+        // The debit succeeded but the stamp did not. Refund within the same
+        // actor lock; if rollback also fails, do not debit twice in this client.
+        try{await actor.update({'system.focus.value':Number(actor.system.focus.value)+amount});}
+        catch(refundError){
+          uncertainPayments.set(paymentKey,key);
+          if(uncertainPayments.size>256)uncertainPayments.delete(uncertainPayments.keys().next().value);
+          console.error('[D616] Manutenção: estorno não confirmado; Mestre deve conferir.',refundError);
+        }
+        throw error;
+      }
+      uncertainPayments.delete(paymentKey);
       await announce(actor, item.name, amount, effect);
     }
+    });
   } catch (err) {
     console.error(`[${SYSTEM}] Falha na manutenção de Focus`, err);
     ui.notifications?.error?.('Falha ao atualizar manutenção de Focus; confira o console.');

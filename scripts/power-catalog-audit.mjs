@@ -1,3 +1,4 @@
+import {isLightningActions} from './combat/lightning-actions.mjs';
 /**
  * Read-only audit of the bundled Charactermancer power catalog.
  * Derived from catalog metadata and runtime resolver: this is NOT a
@@ -29,7 +30,7 @@ export function auditPowerCatalog(items = []) {
     if (!String(system.effect ?? '').trim()) issue('high','effect','No effect description');
     if (!String(system.description ?? '').trim()) issue('review','description','Missing short description');
     const action=String(system.action??'').trim();
-    if(action && classifyItemAction(item).kind==='none' && !['permanent','passive'].includes(action.toLowerCase()))
+    if(action && !isLightningActions(item) && classifyItemAction(item).kind==='none' && !['permanent','passive'].includes(action.toLowerCase()))
       issue('review','action','Action text cannot be classified by the turn tracker');
     if (resolved.attack) {
       totals.attacks++;

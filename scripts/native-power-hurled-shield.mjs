@@ -103,7 +103,7 @@ export async function commitHurledShieldBlock({caster,item,sourceToken,targetTok
     round:Number(combat.round),turn:Number(combat.turn),thrownInBonusRound:shieldCombatBonus(combat)};
   let used=false,spent=false,effectId=null,posted=false,thrown=null;
   try{
-    used=Boolean(await tracker.trackItemUse(item));
+    used=await tracker.trackItemUse(item,null,null,null,{receipt:true});
     if(!used)throw new Error('A Reação não foi autorizada.');
     await caster.update({'system.focus.value':focus-5});spent=true;
     const created=await targetToken.actor.createEmbeddedDocuments('ActiveEffect',[{
@@ -128,7 +128,7 @@ export async function commitHurledShieldBlock({caster,item,sourceToken,targetTok
       catch(e){console.error('[D616] Hurled Shield Block: falha ao remover efeito na reversão.',e);}}
     if(!posted&&spent){try{await caster.update({'system.focus.value':Number(caster.system.focus.value)+5});}
       catch(e){console.error('[D616] Hurled Shield Block: estorno Focus falhou.',e);}}
-    if(!posted&&used){try{await tracker.refundReaction?.(sourceCombatant);}
+    if(!posted&&used){try{await tracker.refundReaction?.(sourceCombatant,used);}
       catch(e){console.error('[D616] Hurled Shield Block: estorno de Reação falhou.',e);}}
     throw error;
   }

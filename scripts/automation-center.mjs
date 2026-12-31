@@ -8,6 +8,7 @@ import {
   getAutomationPowerOverrides, automationEnabled,
 } from './automation-settings.mjs';
 import {POWER_CONDITIONS} from './power-conditions.mjs';
+import {POWER_ESCAPE_RULES} from './power-escapes.mjs';
 import {CONDITION_VFX_SETTING,configuredConditionVfx,validateConditionVfx} from './condition-token-vfx.mjs';
 import {POWER_DAMAGE_FACTORS} from './power-fantastic-damage.mjs';
 import {ELEMENTAL_FANTASTIC_RULES} from './elemental-fantastic.mjs';
@@ -56,7 +57,10 @@ export function automationCatalog(){
   for(const [power,rules] of Object.entries(POWER_CONDITIONS)){
     if(!rules.length)continue;
     const summary=[...new Set(rules.map(r=>r.label||STATUS_LABELS[r.status]||r.status||'Efeito'))].join(', ');
-    items.powerConditions.push(makeEntry(power,`Condições: ${summary}.`));
+    const escape=POWER_ESCAPE_RULES[power];
+    const escapeText=escape?` Fuga pelo botão M com Melee contra ${escape.tn?'TN '+escape.tn:'a defesa de Melee do controlador'}.`:'';
+    const trigger=power==='Spider-Strike'?' no Sucesso Fantástico após a confirmação do dano':'';
+    items.powerConditions.push(makeEntry(power,`Condições: ${summary}${trigger}.${escapeText}`));
   }
   items.powerConditions.push(makeEntry('Slow-Motion Shoot-Dodge','1 Trouble em ataques contra a Defesa de Agility até deslocamento ou próximo turno; marcador removível.'));
   for(const [power,[normal,fantastic]] of Object.entries(POWER_DAMAGE_FACTORS))
@@ -235,7 +239,7 @@ export class D616AutomationCenter extends ApplicationBase{
               </div>
               <p class="d616-auto__hint" data-vfx-hint hidden>Reproduz a animação já configurada na aba Visuais do poder. Requer Sequencer ativo e arquivo de animação disponível. Não altera dano nem condições.</p>
               <p class="d616-auto__hint" data-effect-hint>Os efeitos são aplicados ao personagem que rolou o poder ou que está iniciando/terminando o turno.</p>
-              <div class="d616-auto__example" data-lightning-example hidden><strong>Exemplo: Lightning Actions</strong><p>Enquanto possuir Lightning Actions · +1 Ação Padrão · +1 Reação · dado Marvel vira M automaticamente na Iniciativa. O efeito opcional Edge na Iniciativa fica disponível para outros poderes.</p><button type="button" data-load-lightning-example>Preencher Lightning Actions</button></div>
+              <div class="d616-auto__example" data-lightning-example hidden><strong>Lightning Actions — errata oficial</strong><p>Automação nativa: o jogador escolhe a conversão uma vez por rodada; M automático na iniciativa. As antigas regras +Ação/+Reação/M deste poder são ignoradas para evitar duplicidade.</p></div>
               <div class="d616-auto__example" data-passive-example hidden><strong>Exemplo: Blazing Fast Fists</strong><p>Poder de origem: Blazing Fast Fists · Edge · Ataques corpo a corpo. O benefício é considerado na rolagem de um ataque, inclusive com arma corpo a corpo.</p><button type="button" data-load-example>Preencher este exemplo</button></div>
               <div class="d616-auto__example" data-power-example hidden><strong>Exemplo: Elemental Blast</strong><p>Ao rolar Elemental Blast · Edge · Ataques à distância. O poder original já traz Edge; a regra personalizada não duplica a vantagem nativa.</p><button type="button" data-load-power-example>Preencher este exemplo</button></div>
             </div>
@@ -301,7 +305,6 @@ export class D616AutomationCenter extends ApplicationBase{
       if(event.target.closest('[data-new-rule]')){void this._switchRule(null);return;}
       if(event.target.closest('[data-reset-rule]')){this._editRule(null);return;}
       if(event.target.closest('[data-load-example]')){this._loadPassiveExample();return;}
-      if(event.target.closest('[data-load-lightning-example]')){this._loadLightningExample();return;}
       if(event.target.closest('[data-load-power-example]')){this._loadPowerExample();return;}
       if(event.target.closest('[data-convert-target]')){this._convertPowerRuleToTarget();return;}
       if(event.target.closest('[data-add-effect]')){this._changeEffects('add');return;}
@@ -612,21 +615,6 @@ export class D616AutomationCenter extends ApplicationBase{
       trigger:'passiveAttack',powerName:'Blazing Fast Fists',effectType:'edge',attackScope:'melee'}))
       form.elements.namedItem(key).value=value;
     this.element.querySelector('[data-editor-title]').textContent='Nova automação — exemplo';
-    this._syncRuleFields();this._refreshRules();this._updateEditorSaveHint();
-  }
-  _loadLightningExample(){
-    const form=this.element?.querySelector?.('[data-rule-form]');if(!form)return;
-    this._ruleEditingId=null;
-    form.reset();
-    form.elements.namedItem('name').value='Lightning Actions — recursos e iniciativa';
-    form.elements.namedItem('trigger').value='passivePower';
-    form.elements.namedItem('powerName').value='Lightning Actions';
-    this._renderEffectEditors([
-      {effectType:'extraAction'},
-      {effectType:'extraReaction'},
-      {effectType:'initiativeMarvelM'},
-    ]);
-    this.element.querySelector('[data-editor-title]').textContent='Nova automação — Lightning Actions';
     this._syncRuleFields();this._refreshRules();this._updateEditorSaveHint();
   }
   _loadPowerExample(){

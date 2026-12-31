@@ -7,7 +7,7 @@
           {{!-- Portrait --}}
           <div class="mm-hero-portrait-block">
             <div class="mm-hero-portrait">
-              <img src="{{actor.img}}" {{#if editable}}data-edit="img"{{/if}} title="{{actor.name}}"/>
+              <img data-d616-portrait src="{{#if portraitSrc}}{{portraitSrc}}{{else}}{{actor.img}}{{/if}}" {{#if editable}}data-edit="img"{{/if}} title="{{actor.name}}"/>
             </div>
             {{!-- Rank & Karma --}}
             <div class="mm-rank-block">
@@ -261,6 +261,3 @@
     </div>
   </section>
 </form>
-
-{{log system}}
-

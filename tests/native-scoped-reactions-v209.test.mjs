@@ -114,10 +114,10 @@ test('v209: GM tracker persists ordered ledger, resets, and limits generic HUD s
   const src=readFileSync(new URL('../scripts/combat/turn-tracker.mjs',import.meta.url),'utf8');
   assert.match(src,/reactionSpendOrder:\[\]/);
   assert.match(src,/\[\.\.\.current\.reactionSpendOrder,scopeToSpend\?\?GENERIC_REACTION\]/);
-  assert.match(src,/genericUsed\+delta>genericReactionMaximum\(actor\)/);
+  assert.match(src,/genericUsed\+delta>genericReactionMaximum\(actor,current\.lightningKey===lightningRoundKey\(combat,combatant\)\?current\.lightningMode:null\)/);
   assert.match(src,/order\.slice\(0,Math\.max\(0,next\.reactionUsed\)\)/);
   assert.match(src,/next\.scopedReactionUsed=nativeReactionUsage\(next\.reactionSpendOrder\)/);
-  assert.match(src,/itemId:payload\.itemId,genericMax:genericReactionMaximum\(actor\)/);
-  assert.match(src,/waitForAck:preferredResource!=null\|\|resources\.includes\('reaction'\)/);
+  assert.match(src,/itemId:payload\.itemId,genericMax:genericReactionMaximum\(actor,current\.lightningKey===lightningRoundKey\(combat,combatant\)\?current\.lightningMode:null\)/);
+  assert.match(src,/requestUpdate\(combatant,\{operation:\x27consume\x27,resources,itemId:item\?\.id[\s\S]*?\{receipt:true\}\)/);
   assert.match(src,/scopedReactionUsed:\[\],reactionSpendOrder:\[\]/);
 });

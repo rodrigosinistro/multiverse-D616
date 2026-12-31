@@ -1384,7 +1384,7 @@ export const REGISTERED_AUTOMATIONS = Object.freeze([
     "macroId": "b973532de7089d86",
     "handlerId": "shield-wall",
     "status": "native-partial",
-    "executionMode": "existing-concentration-native-trouble"
+    "executionMode": "existing-concentration-native-trouble-movement-action-interruption"
   },
   {
     "schemaVersion": 1,
@@ -1461,7 +1461,7 @@ export const REGISTERED_AUTOMATIONS = Object.freeze([
     "macroId": "c462587bac116d2b",
     "handlerId": "reactive-dodge",
     "status": "native-partial",
-    "executionMode": "native-post-attack-manual-trouble"
+    "executionMode": "native-post-attack-manual-trouble-confirmed-miss-jump"
   },
   {
     "schemaVersion": 1,
@@ -1483,7 +1483,7 @@ export const REGISTERED_AUTOMATIONS = Object.freeze([
     "macroId": "17e57e8d7835c083",
     "handlerId": "power-roll-condition",
     "status": "reference-existing",
-    "executionMode": "existing-attack-roll-condition-only"
+    "executionMode": "existing-attack-roll-condition-and-confirmed-free-movement"
   },
   {
     "schemaVersion": 1,
@@ -1581,8 +1581,8 @@ export const REGISTERED_AUTOMATIONS = Object.freeze([
     "sourceUuid": "Compendium.multiverse-d616.powers.Item.udQL9oQ3jtyI2Ypc",
     "macroId": "fc4c80e61885addd",
     "handlerId": "lightning-actions",
-    "status": "requires-configuration",
-    "executionMode": "central-passive-power"
+    "status": "native-active",
+    "executionMode": "native-round-resource-conversion"
   },
   {
     "schemaVersion": 1,
@@ -1758,7 +1758,7 @@ export const REGISTERED_AUTOMATIONS = Object.freeze([
     "macroId": "20a0dc67cd34d58f",
     "handlerId": "fortune",
     "status": "native-partial",
-    "executionMode": "native-fortune-edge-movement-interruption"
+    "executionMode": "native-fortune-edge-movement-action-interruption"
   },
   {
     "schemaVersion": 1,

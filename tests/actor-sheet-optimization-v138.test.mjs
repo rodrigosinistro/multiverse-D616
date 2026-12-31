@@ -1,3 +1,4 @@
+import {portraitSource,watchPortrait} from '../scripts/portrait-images.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -84,6 +85,7 @@ function makeHarness({type='character', count=80, withItems=true}={}) {
   context.foundry.applications.ux={TextEditor:{implementation:{
     async enrichHTML(raw){enrichCalls++;return `ENRICHED:${raw}`;}
   }}};
+  Object.assign(context,{portraitSource,watchPortrait});
   vm.createContext(context);
   vm.runInContext(`${script}\nglobalThis.Sheets138={MarvelMultiverseCharacterSheet,MarvelMultiverseNPCSheet};`,context);
   return {

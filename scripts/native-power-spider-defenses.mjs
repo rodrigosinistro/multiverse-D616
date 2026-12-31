@@ -12,6 +12,7 @@
  * from other official reaction powers with different effects.
  */
 import {nativePowerResultMessage} from './native-power-chat.mjs';
+import {isSpiderDodge,chooseSpiderDodgeSource} from './spider-movement.mjs';
 
 const NS='multiverse-d616';
 const LEGACY_FIELD='nativePreparedDodge';
@@ -55,7 +56,7 @@ export function reactiveDodgeChatData(item){
   if(!isNativeReactiveDodge(item))return null;
   const detail=item.name==='Slow-Motion Dodge'
     ? 'Aplique 1 TROUBLE manualmente ao ataque que está sendo resolvido, se ele atingir a Defesa de Agility.'
-    : 'Aplique 1 TROUBLE manualmente se o ataque foi feito com Agility. Se o ataque errar após o reroll, o salto opcional é decidido pelo jogador e Mestre.';
+    : 'Aplique 1 TROUBLE manualmente se o ataque foi feito com Agility. Se o Mestre confirmar que o ataque errou, o salto opcional estará disponível no modo Salto do token quando a reação estiver vinculada ao ataque.';
   return nativePowerResultMessage(item,
     `<p><strong>Reação declarada:</strong> ${detail}</p>`+
     '<p><strong>Atacante ou Mestre:</strong> use o botão TROUBLE no dado do <em>card original</em> do ataque; '+
@@ -73,22 +74,27 @@ export async function declareNativeReactiveDodge(item,{
   createMessage=data=>globalThis.ChatMessage?.create?.(data),
   speaker=options=>globalThis.ChatMessage?.getSpeaker?.(options),
   applyMode=data=>data,
+  selectSource=chooseSpiderDodgeSource,
 }={}){
   const check=checkNativeReactiveDodgeUse(item?.actor,item,combat);
   if(!check.ok)throw new Error(check.reason);
   const data=reactiveDodgeChatData(item);
   if(!data||typeof createMessage!=='function')throw new Error('Chat não disponível para esta Reação.');
-  const consumed=await tracker.trackItemUse(item);
+  const sourceId=isSpiderDodge(item)?await selectSource(item,check.combatant,combat):'manual';
+  if(!sourceId)return false;
+  const linked=sourceId!=='manual';
+  const consumed=linked?await tracker.declareSpiderDodge?.(check.combatant,item,sourceId):await tracker.trackItemUse(item,null,null,null,{receipt:true});
   if(!consumed)throw new Error('Não foi possível consumir a Reação. Nenhum efeito foi aplicado.');
   try{
     const message=await createMessage(applyMode({
       speaker:typeof speaker==='function'?speaker({actor:item.actor}):{},
       ...data,
+      ...(linked?{content:data.content+'<p>Reação vinculada ao ataque original. Mestre: adjudique o TROUBLE antes de confirmar o resultado; o crédito de salto só será liberado em caso de erro.</p>'}:{}),
     }));
     return message;
   }catch(error){
-    if(tracker.refundReaction){
-      try{await tracker.refundReaction(check.combatant);}catch(refundError){
+    if(linked||tracker.refundReaction){
+      try{if(linked)await tracker.cancelSpiderDodge?.(check.combatant,sourceId);else await tracker.refundReaction(check.combatant,consumed);}catch(refundError){
         console.warn('[D616] Reação defensiva: falha ao estornar Reação após erro do chat.',refundError);
       }
     }

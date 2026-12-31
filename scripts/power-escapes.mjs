@@ -3,7 +3,8 @@ import { resolveConditionEdges, resolveConditionReroll } from "./condition-edge.
  * No guessed generic DCs.  The GM alone removes power-produced ActiveEffects;
  * their status provenance allows manual effects and elemental specials to survive.
  */
-import { getMarvelOutcome, normalizeConditionDefense } from './power-conditions.mjs';
+import { getMarvelOutcome, normalizeConditionDefense, rememberSpiderStrikeEscape } from './power-conditions.mjs';
+import {restraintIdentity} from './hold-provenance.mjs';
 import { chooseD616Dialog } from './dialog-v14.mjs';
 const SYSTEM='multiverse-d616';
 const FLAG='powerCondition';
@@ -14,12 +15,13 @@ export const POWER_ESCAPE_RULES=Object.freeze({
   'Webgrabbing': {ability:'mle',tn:16, statuses:['grabbed','pinned']},
   'Webcasting': {ability:'mle',tn:16, statuses:['paralyzed','pinned']},
   'Webtrapping': {ability:'mle',tn:16, statuses:['paralyzed']},
+  'Spider-Strike': {ability:'mle',tn:20, statuses:['paralyzed']},
   'Crimson Bands of Cyttorak': {ability:'mle',tn:20,statuses:['paralyzed','pinned']},
   'Hellfire Chains': {ability:'mle',tn:20,statuses:['grabbed','paralyzed']},
   // The source specifies an opposed Melee test, not a fixed TN.
   'Coiling Crush': {ability:'mle',defense:'mle',statuses:['paralyzed']},
 });
-const escapeFlag=e=>e?.flags?.[SYSTEM]?.[FLAG];
+const escapeFlag=restraintIdentity;
 const collectionValues=c=>Array.from(c?.contents??c?.values?.()??c??[]);
 const activeGM=()=>Boolean(game?.user?.isGM && (!game.users?.activeGM||game.users.activeGM.id===game.user.id));
 const owner=(actor,user)=>Boolean(user?.isGM||actor?.testUserPermission?.(user,CONST?.DOCUMENT_OWNERSHIP_LEVELS?.OWNER??3));
@@ -28,6 +30,17 @@ function sourceActorFromMessage(message){
   const s=message?.speaker;
   const scene=game.scenes?.get?.(s?.scene);
   return scene?.tokens?.get?.(s?.token)?.actor ?? game.actors?.get?.(s?.actor)??null;
+}
+// Opposed restraints retain their actual controller in effect provenance.
+async function sourceActorForEscape(group){
+  if(!group?.defense)return null;
+  const source=sourceActorFromMessage(game.messages?.get?.(group.sourceMessageId));
+  if(source && (!group.sourceActorUuid || source.uuid===group.sourceActorUuid))return source;
+  if(!group.sourceActorUuid)return null;
+  try{
+    const actor=await fromUuid(group.sourceActorUuid);
+    return actor?.uuid===group.sourceActorUuid ? actor : null;
+  }catch{return null;}
 }
 function powerFromFlag(f){
   if(f?.powerName)return f.powerName;
@@ -38,7 +51,7 @@ function powerFromFlag(f){
 export function listPowerEscapes(actor){
   const groups=new Map();
   for(const effect of collectionValues(actor?.effects)){
-    if(effect?.disabled)continue;
+    if(effect?.disabled||effect?.duration?.expired===true)continue;
     const f=escapeFlag(effect);
     if(!f?.messageId||!f?.recipientUuid)continue;
     // New effects carry powerName, even if the original roll is GM-only.
@@ -109,9 +122,9 @@ export async function attemptPowerEscape(actor,groupId,{mode="action"}={}){
   if(!owner(actor,game.user)){ui.notifications?.warn?.('Você não pode rolar por esse personagem.');return false;}
   const group=listPowerEscapes(actor).find(x=>x.id===groupId);
   if(!group){ui.notifications?.warn?.('A condição não está mais ativa.');return false;}
-  const source=sourceActorFromMessage(game.messages?.get?.(group.sourceMessageId));
+  const source=await sourceActorForEscape(group);
   const target=effectiveEscapeTN(group,source);
-  if(target<=0){ui.notifications?.warn?.('Não foi possível determinar o número-alvo da tentativa.');return false;}
+  if(target<=0){ui.notifications?.warn?.(group.defense ? 'Não foi possível localizar o controlador ou sua defesa. Solicite ajuda ao Mestre.' : 'Não foi possível determinar o número-alvo da tentativa.');return false;}
   const combatant=combatantForActor(actor);
   if(game.combat?.started && !combatant){
     ui.notifications?.warn?.('Inclua o personagem no combate antes de tentar escapar.');return false;
@@ -159,8 +172,10 @@ async function actorFromEscapeData(data){
 }
 function escapeEffectMatch(effect,info,rule){
   const f=escapeFlag(effect);
-  return !effect.disabled && f?.messageId===info.sourceMessageId && f?.recipientUuid===info.recipientUuid &&
-    f?.sourceActorUuid===info.sourceActorUuid && rule.statuses.includes(f.status);
+  return !effect.disabled && effect.duration?.expired!==true &&
+    f?.messageId===info.sourceMessageId && f?.recipientUuid===info.recipientUuid &&
+    f?.sourceActorUuid===info.sourceActorUuid && powerFromFlag(f)===info.power &&
+    f.sourceItemId===info.sourceItemId && rule.statuses.includes(f.status);
 }
 const inProgress=new Set();
 export async function resolvePowerEscapeMessage(message){
@@ -181,16 +196,21 @@ export async function resolvePowerEscapeMessage(message){
     if(!group)return false;
     const rule=POWER_ESCAPE_RULES[group.power];
     if(!rule)return false;
-    const source=sourceActorFromMessage(game.messages?.get?.(group.sourceMessageId));
+    const source=await sourceActorForEscape(group);
     const tn=effectiveEscapeTN(group,source);
-    if(!tn)return false;
+    if(!tn){ui.notifications?.warn?.('Não foi possível localizar o controlador da contenção.');return false;}
     const roll=message.rolls[0];
     const outcome=getMarvelOutcome(roll,tn);
     if(!outcome)return false;
     // A successful release is final: never revive conditions on a later reroll.
     if(previous?.rollTotal===roll.total && previous?.tn===tn && previous?.fantastic===outcome.fantastic)return true;
     const ids=collectionValues(actor.effects).filter(e=>escapeEffectMatch(e,group,rule)).map(e=>e.id);
-    if(outcome.success&&ids.length)await actor.deleteEmbeddedDocuments('ActiveEffect',ids);
+    if(outcome.success&&ids.length){
+      await actor.deleteEmbeddedDocuments('ActiveEffect',ids);
+      // The original chat card may have been cleared. The escape itself is final.
+      try {await rememberSpiderStrikeEscape(group);}
+      catch(error){console.warn('[D616] Spider-Strike: falha ao registrar a fuga no ataque original',error);}
+    }
     await message.setFlag(SYSTEM,'escapeResolution',{
       success:outcome.success,fantastic:outcome.fantastic,tn,rollTotal:roll.total,
       removed:outcome.success?ids.length:0,

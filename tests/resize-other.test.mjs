@@ -1,3 +1,4 @@
+import {authorityHarness} from './helpers/authority-documents.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {isResizeOtherPower,availableResizeOtherChoices,hasGrabbedStatus,withinTouch,
@@ -150,7 +151,7 @@ test('Authoritative GM request validates ownership and applies to target without
  }),/fora do limite/);
 });
 
-test('The GM socket rejects unowned casters and emits a denial',async()=>{
+test('The GM document authority rejects unowned casters and emits a denial',async()=>{
  const {a,source,target,item}=setup();
  a.items.contents.push(item);a.items.get=key=>a.items.contents.find(i=>i.id===key);
  a.testUserPermission=()=>false;
@@ -160,15 +161,13 @@ test('The GM socket rejects unowned casters and emits a denial',async()=>{
  globalThis.fromUuid=async uuid=>entries.get(uuid)??null;
  globalThis.CONFIG={MULTIVERSE_D616:sizeConfig};
  globalThis.canvas={scene:{id:'TEST'},grid:{size:100}};
- let listener;let reply;
- globalThis.game={user:gm,multiverseD616:{},users:{activeGM:gm,get:()=>player},
-   socket:{on:(name,cb)=>{listener=cb},emit:(name,data)=>{reply=data}}};
+ const harness=authorityHarness({on(){}});
+ globalThis.game={user:gm,multiverseD616:{},users:{activeGM:gm,get:id=>id===gm.id?gm:player}};
  registerResizeOtherSocket();
- listener({scope:'resize-other-v0214',type:'REQUEST',requestId:'REQ',requesterId:'PLAYER',
+ const req=harness.incoming('resizeOther',{
   casterUuid:a.uuid,itemId:item.id,targetTokenUuid:target.uuid,casterTokenUuid:source.uuid,
-  choice:'big',voluntary:true});
- await new Promise(resolve=>setImmediate(resolve));
- assert.equal(reply?.type,'RESULT');assert.equal(reply?.ok,false);
+  choice:'big',voluntary:true},player.id);
+ const reply=await req.completion;assert.equal(reply?.ok,false);
  assert.equal(target.width,1);
 });
 
@@ -185,19 +184,18 @@ test('A GM must confirm another user’s claim that an ungrabbed NPC is willing'
  globalThis.canvas={scene:{id:'TEST'},grid:{size:100}};
  let confirmCount=0;
  globalThis.foundry={applications:{api:{DialogV2:{confirm:async()=>{confirmCount++;return false;}}}}};
- let listener;let reply;
- globalThis.game={user:gm,multiverseD616:{},users:{activeGM:gm,get:()=>player},
-  socket:{on:(_name,cb)=>{listener=cb},emit:(_name,data)=>{reply=data}}};
+ const harness=authorityHarness({on(){}});
+ globalThis.game={user:gm,multiverseD616:{},users:{activeGM:gm,get:id=>id===gm.id?gm:player}};
  registerResizeOtherSocket();
- listener({scope:'resize-other-v0214',type:'REQUEST',requestId:'NO-CONSENT',requesterId:'PLAYER',
+ const no=harness.incoming('resizeOther',{
   casterUuid:a.uuid,itemId:item.id,targetTokenUuid:target.uuid,casterTokenUuid:source.uuid,
-  choice:'big',voluntary:true});
- await new Promise(resolve=>setImmediate(resolve));
+  choice:'big',voluntary:true},player.id);
+ const reply=await no.completion;
  assert.equal(confirmCount,1); assert.equal(reply?.ok,false); assert.equal(target.width,1);
  globalThis.foundry.applications.api.DialogV2.confirm=async()=>{confirmCount++;return true;};
- listener({scope:'resize-other-v0214',type:'REQUEST',requestId:'YES-CONSENT',requesterId:'PLAYER',
+ const yes=harness.incoming('resizeOther',{
   casterUuid:a.uuid,itemId:item.id,targetTokenUuid:target.uuid,casterTokenUuid:source.uuid,
-  choice:'huge',voluntary:true});
- await new Promise(resolve=>setImmediate(resolve));
- assert.equal(confirmCount,2); assert.equal(reply?.ok,true); assert.equal(target.width,3);
+  choice:'huge',voluntary:true},player.id);
+ const approved=await yes.completion;
+ assert.equal(confirmCount,2); assert.equal(approved?.ok,true); assert.equal(target.width,3);
 });

@@ -220,9 +220,9 @@ export async function resolveLot40(m,{confirm=approve,roll=rollLogic,move=moveTo
     const state=tracker?.getState?.(cb);
     if(!state||state.movementUsed>=state.movementMax)throw Error('Movimento indisponível.');
     moveBefore=state.movementUsed;delta=state.movementMax-moveBefore;
-    reserved=!!await tracker.consumeMovement(cb,item.id);
-   }else if(k==='blind')reserved=!!await tracker?.consumeAction?.(cb);
-   else reserved=!!await tracker?.trackItemUse?.(item,r.resource,cb);
+    reserved=await tracker.consumeMovement(cb,item.id,{receipt:true});
+   }else if(k==='blind')reserved=await tracker?.consumeAction?.(cb,{receipt:true});
+   else reserved=await tracker?.trackItemUse?.(item,r.resource,cb,null,{receipt:true});
    if(!reserved)throw Error('Recurso de turno indisponível.');
   }
   verify();let outcome={success:true,fantastic:false};
@@ -252,7 +252,7 @@ export async function resolveLot40(m,{confirm=approve,roll=rollLogic,move=moveTo
  }catch(e){
   if(c&&!committed){
    try{if(paid)await c.a.update({'system.focus.value':Number(c.a.system.focus.value)+cost(c.item)});
-    if(reserved&&c.r.turn===turn()){if(c.r.resource==='movement')await tracker?.refundMovement?.(cb,delta);else if(c.r.resource==='reaction')await tracker?.refundReaction?.(cb);else await tracker?.refundAction?.(cb);}
+    if(reserved&&c.r.turn===turn()){if(c.r.resource==='movement')await tracker?.refundMovement?.(cb,delta,reserved);else if(c.r.resource==='reaction')await tracker?.refundReaction?.(cb,reserved);else await tracker?.refundAction?.(cb,reserved);}
     await finish(m,'canceled','<p>Não aplicado: '+esc(e.message)+'.</p>');}catch(err){warn(err);}
   }else if(c)try{await finish(m,'review','<p>Aplicação iniciada; Mestre: confira o estado, sem repetir a solicitação. '+esc(e.message)+'</p>');}catch(err){warn(err);}
   warn(e);return false;

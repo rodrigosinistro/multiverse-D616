@@ -1,3 +1,4 @@
+import {waitD616Dialog} from './dialog-v14.mjs';
 import {loanOriginal} from './lot32-state.mjs';
 /**
  * Multiverse D616 v0.2.72 — Powers stored ON equipment (weapon or ordinary item).
@@ -197,7 +198,7 @@ export async function editAttachedPower(carrier, id) {
   };
   globalThis.document?.addEventListener?.('click',browseHandler,true);
   let result;
-  try { result = await DialogV2.wait({
+  try { result = await waitD616Dialog({
     window:{title:`Editar Poder — ${entry.data.name}`},
     position:{width:610},classes:['mm-attached-power-dialog'],content,rejectClose:false,
     buttons:[
@@ -219,7 +220,7 @@ export async function editAttachedPower(carrier, id) {
       }},
     ],
   }); } finally {globalThis.document?.removeEventListener?.('click',browseHandler,true);}
-  return result ? updateAttachedPower(carrier,id,result) : null;
+  return result && typeof result === "object" ? updateAttachedPower(carrier,id,result) : null;
 }
 
 export function makeAttachedPowerDocument(carrier, id, actor = carrier?.actor) {

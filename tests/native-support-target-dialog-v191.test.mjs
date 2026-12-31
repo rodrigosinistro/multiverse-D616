@@ -41,7 +41,7 @@ function context({caster,target,combat=false,syntheticSource=false,marked=true}=
     ChatMessage:globalThis.ChatMessage,ui:globalThis.ui};
   globalThis.game={user:{id:'gm',isGM:true,get targets(){return new Set(targetIds.map(id=>({document:tokens.get(id)})));},
     async updateTokenTargets(ids){targetIds=ids.slice();}},users:{activeGM:{id:'gm',isGM:true}},combat:combatObj,
-    settings:{get:()=> 'manual'},multiverseD616:{turnTracker:{async trackItemUse(){committed++;},
+    settings:{get:()=> 'manual'},multiverseD616:{turnTracker:{async trackItemUse(){committed++;return true;},
       getState:()=>({reactionUsed:0,reactionMax:1})}}};
   globalThis.canvas={scene,tokens:{controlled:syntheticSource?[]:[{document:origin}]}};
   globalThis.foundry={applications:{api:{DialogV2:{wait:async data=>{
@@ -72,7 +72,7 @@ test('v191: support dialog is forced even when smart-target setting is manual; f
       assert.match(env.dialogs[0].window.title, /Alvos/, name);
       assert.deepEqual(env.dialogs[0].buttons.map(b=>b.action),['marked','new','cancel'],name);
       assert.equal(env.targets.length,1);
-      assert.equal(env.committed,1,`${name} must use transaction only once`);
+      assert.equal(env.committed,combat?1:0,`${name} must use transaction only once`);
       assert.equal(env.chatMessages,1);
       if(name==='Healing Hands')assert.equal(target.system.health.value,40);
       if(name==='Soothing Touch')assert.equal(target.system.focus.value,50);

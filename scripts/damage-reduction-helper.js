@@ -1,3 +1,7 @@
+import {createChatKeyIndex} from './chat-key-index.mjs';
+import {authorityGM,registerAuthorityHandler,requestAuthority,keyedQueue} from './multiplayer-authority.mjs';
+import {withFocusLock,withHealthLock} from './focus-transactions.mjs';
+import {validatePowerDamageRecipients} from './power-target-rules.mjs';
 import {confirmLot43BonusDamage} from './fantastic-bonus-attacks.mjs';
 import {installFantasticTurnMisses} from './fantastic-turn-misses.mjs';
 import {dismissMirrorHit,endMirrorOnHit} from './native-priority-lot24.mjs';
@@ -21,7 +25,7 @@ import {armExploitFromDamage,postExploitSpecial,canceledCatchEntry} from './nati
 import { confirmFaltineDamage } from './ongoing-power-effects.mjs';
 import { confirmPowerDamageFromCard, getMarvelOutcome } from "./power-conditions.mjs";
 import { confirmCustomTargetDamageFromCard } from "./custom-automations.mjs";
-import {tryAbsorbHealthDamage} from './energy-absorption-custom.mjs';
+import {tryAbsorbHealthDamage,pendingAbsorption} from './energy-absorption-custom.mjs';
 import { activeElementalGuards, selectGuard, selectElementalDefense, assessGuardHit, damageAfterGuardProtection, consumeGuard, guardTargetDefense, findCrossingElementalBarrier } from "./elemental-shields.mjs";
 import { applyElementalFantasticFromDamageMessage, eligibleElementalDamageResults, postElementalFantasticConfirmation } from "./elemental-fantastic.mjs";
 import {reinforcementOption,commitReinforcement,infusionEligibleTargets} from './native-priority-lot5.mjs';
@@ -63,10 +67,31 @@ Hooks.once("ready", () => {
   game.multiverseD616 ??= {};
   game.multiverseD616.applyCustomRecurringDamage = applyCustomRecurringDamage;
   game.multiverseD616.applyAttackQuickAction = applyAttackQuickAction;
+  registerAuthorityHandler('damageConfirm',async (payload,user)=>{
+    if(!user.isGM||game.user.id!==authorityGM()?.id)throw Error('Confirmação exige Mestre autorizado.');
+    const card=game.messages?.get?.(payload?.messageId);
+    if(!card||!['full','half','heal'].includes(payload.action))throw Error('Card de dano inválido.');
+    // Parse old cards from their stored content on the authority, not the caller.
+    const root=legacyDamageRoot(card);
+    if(!getStructuredEntries(card).length&&!isDamageMessage(card,root))throw Error('Card de dano inválido.');
+    const result=await confirmDamageMessage(card,payload.action,root,null,payload.modes);
+    return result??{resolved:false};
+  });
+  registerAuthorityHandler('damageQuick',async(payload,user)=>{
+    if(!user.isGM||game.user.id!==authorityGM()?.id)throw Error('Confirmação exige Mestre autorizado.');
+    const source=game.messages?.get?.(payload?.sourceId);
+    if(!source||!['full','half','heal'].includes(payload.action))throw Error('Ataque inválido.');
+    return await applyAttackQuickAction(source,payload.action)??{resolved:false};
+  });
+  // Index only cards with the original source relation. A receipt is checked
+  // on the LIVE card (including after the asynchronous preview), not cached.
+  const damageCardsBySource=createChatKeyIndex(card=>card?.getFlag?.(MODULE_ID,'sourceMessageId')??null);
+  for(const event of ['createChatMessage','updateChatMessage','deleteChatMessage']){
+    Hooks.on(event,card=>damageCardsBySource.observe(game.messages,card,{deleted:event==='deleteChatMessage'}));
+  }
   installFantasticTurnMisses({isApplying: source => pendingAttackActions.has(source.id) ||
-    Array.from(game.messages?.contents??[]).some(card =>
-      card.getFlag?.(MODULE_ID,'sourceMessageId')===source.id &&
-      (pendingDamageCards.has(card.id)||card.getFlag?.(MODULE_ID,'mmdrResolved')))});
+    damageCardsBySource.documents(game.messages,source.id).some(card =>
+      pendingDamageCards.has(card.id)||card.getFlag?.(MODULE_ID,'mmdrResolved'))});
 
 });
 
@@ -97,6 +122,8 @@ function normalizeTargetRefs(rawTargets) {
   return Array.from(byUuid.values());
 }
 
+const frozenAttributeTargets=flags=>flags?.nativeAttributeAttack?.version===1&&flags?.powerTargetSelection?.frozen===true;
+
 function targetRefsFromFlags(flags = {}) {
   const structuredEntries = Array.isArray(
     flags.damageApplication?.entries
@@ -113,7 +140,7 @@ function targetRefsFromFlags(flags = {}) {
   if (structuredRefs.length) return normalizeTargetRefs(structuredRefs);
 
   const savedRefs = normalizeTargetRefs(flags.targets);
-  if (savedRefs.length) return savedRefs;
+  if (savedRefs.length || frozenAttributeTargets(flags)) return savedRefs;
 
   return normalizeTargetRefs(flags.authorTargets);
 }
@@ -136,7 +163,7 @@ Hooks.on("preCreateChatMessage", (doc, data, _options, userId) => {
     );
     let refs = targetRefsFromFlags(scopedFlags);
 
-    if (!refs.length && !scopedFlags.nativeLot13?.point) {
+    if (!refs.length && !scopedFlags.nativeLot13?.point && !scopedFlags.powerTargetSelection?.frozen) {
       refs = normalizeTargetRefs(
         Array.from(game.user?.targets ?? []).map((target) => {
           const tokenDocument = target?.document ?? target;
@@ -216,17 +243,25 @@ function statPaths(category) {
     : { current: "system.health.value", maximum: "system.health.max" };
 }
 
-async function applyDelta({ actor, category, delta, heal }) {
-  const paths = statPaths(category);
-  const current = Number(getProperty(actor, paths.current) ?? 0) || 0;
-  const maximum = Number(getProperty(actor, paths.maximum) ?? 0) || 0;
-  const amount = Math.max(0, Number(delta) || 0);
-  const next = heal
-    ? Math.min(maximum || Number.MAX_SAFE_INTEGER, current + amount)
-    : Math.max(0, current - amount);
-  const update = {};
-  setProperty(update, paths.current, next);
-  await actor.update(update, category==='focus'&&!heal?{d616FocusDamage:true}:{});
+async function applyDelta({ actor, category, delta, heal, receiptKey=null, buildReceipt=null }) {
+  const write=async()=>{
+    const previous=receiptKey&&(actor.getFlag?.(MODULE_ID,receiptKey)??actor.flags?.[MODULE_ID]?.[receiptKey]);
+    if(previous)return previous;
+    const paths = statPaths(category);
+    const current = Number(getProperty(actor, paths.current) ?? 0) || 0;
+    const maximum = Number(getProperty(actor, paths.maximum) ?? 0) || 0;
+    const amount = Math.max(0, Number(delta) || 0);
+    const next = heal
+      ? Math.min(maximum || Number.MAX_SAFE_INTEGER, current + amount)
+      : Math.max(0, current - amount);
+    const update = {};
+    setProperty(update, paths.current, next);
+    const receipt=buildReceipt?.(current,next);
+    if(receiptKey&&receipt)setProperty(update,`flags.${MODULE_ID}.${receiptKey}`,receipt);
+    await actor.update(update, category==='focus'&&!heal?{d616FocusDamage:true}:{});
+    return receipt??{before:current,after:next};
+  };
+  return category==='focus'?withFocusLock(actor,write):withHealthLock(actor,write);
 }
 
 async function resolveActor(targetUuid, actorUuid = "") {
@@ -353,7 +388,7 @@ function getLegacyEntries(message, rootElement) {
       ) ??
       savedRefs[index] ??
       null;
-    const resolvedByName = matchedRef
+    const resolvedByName = matchedRef || frozenAttributeTargets(flags)
       ? []
       : resolveTokenUuidsFromNames([name]);
     const targetUuid = matchedRef?.uuid ?? resolvedByName[0] ?? "";
@@ -409,7 +444,7 @@ function parseLegacyFormula(rootElement) {
 function getLegacyTargetRefs(message, rootElement) {
   const flags = message?.flags?.[MODULE_ID] ?? {};
   const savedRefs = targetRefsFromFlags(flags);
-  if (savedRefs.length) return savedRefs;
+  if (savedRefs.length || frozenAttributeTargets(flags)) return savedRefs;
 
   const names = Array.from(
     rootElement?.querySelectorAll?.(".message-content p") ?? []
@@ -613,7 +648,7 @@ Hooks.on("renderChatMessageHTML", (message, html) => {
 
 /* ---------------- Application ---------------- */
 
-async function applyExactEntries(entries, action, modes={}, damageMessage=null) {
+async function applyExactEntriesRaw(entries, action, modes={}, damageMessage=null, journal=null) {
   const results = [];
 
   for (const entry of entries) {
@@ -707,17 +742,34 @@ async function applyExactEntries(entries, action, modes={}, damageMessage=null) 
     const delta=beforeBrace-brace;
     // Energy Absorption was already paid and armed by the defender on Item.roll().
     // GM damage application converts Health into Focus without another prompt.
+    if(journal&&!guard&&!oneShield?.guard&&(!pendingAbsorption(actor)||heal||entry.category!=='health'||delta<=0)){
+      const build=(current,next)=>({
+        name:entry.name||actor.name,targetUuid:entry.targetUuid,actorUuid:entry.actorUuid,
+        category:entry.category,delta,heal,absorbed:false,blocked:false,
+        reinforcementCandidate:null,
+        braceCandidate:!heal&&!brace&&entry.category==='health'&&delta>0&&game.combat?.started&&next<current
+          ?{targetUuid:entry.targetUuid,actorUuid:actor.uuid,healthBefore:current,healthAfter:next,damage:delta,
+            position:`${game.combat.id}:${game.combat.round}:${game.combat.turn}`}:null,
+        description:brace?`Brace for Impact: ${brace} Health ignorados. `:'',
+      });
+      await journal.direct(actor);
+      results.push(delta>0||heal?await applyDelta({actor,category:entry.category,delta,heal,
+        receiptKey:journal.receiptKey,buildReceipt:build}):build(beforeHealth,beforeHealth));
+      continue;
+    }
     let absorption=null;
     if(delta>0&&!heal&&entry.category==='health'&&!guarded?.blocked){
-      absorption=await tryAbsorbHealthDamage(actor,delta,{tokenDoc:victimToken});
+      absorption=await withFocusLock(actor,()=>tryAbsorbHealthDamage(actor,delta,{tokenDoc:victimToken}));
     }
-    if(!absorption&&(delta>0||heal))await applyDelta({actor,category:entry.category,delta,heal});
+    const applied=!absorption&&(delta>0||heal)?await applyDelta({actor,category:entry.category,delta,heal}):null;
+    // Health can change while a periodic effect waits or runs on this Actor.
+    // Reactive candidates must use the exact damage write's own interval.
+    const healthWrite=entry.category==='health'?applied:null;
     if(guard&&!reinforced){
-      const actualAfterHealth=Number(actor.system?.health?.value??0);
       const candidate=game.combat?.started&&guarded?.destroyed&&!heal&&!absorption&&damageMessage
         ?eligibleRetroactiveReinforcement({owner:guardOwner,guard,entry,delta,heal,absorption,
           mode,damageMessageId:damageMessage.id,
-          healthBefore:beforeHealth,healthAfter:actualAfterHealth})
+          healthBefore:healthWrite?.before,healthAfter:healthWrite?.after})
         :null;
       if(candidate&&await holdReinforcementGuard(guard,candidate)){
         retroactiveCandidate=candidate;
@@ -744,8 +796,8 @@ async function applyExactEntries(entries, action, modes={}, damageMessage=null) 
       targetUuid: entry.targetUuid, actorUuid: entry.actorUuid,
       category: entry.category,
       reinforcementCandidate:retroactiveCandidate,
-      braceCandidate:!heal&&!brace&&!absorption&&entry.category==='health'&&delta>0&&damageMessage&&game.combat?.started&&Number(actor.system?.health?.value)<beforeHealth
-        ?{targetUuid:entry.targetUuid,actorUuid:actor.uuid,healthBefore:beforeHealth,healthAfter:Number(actor.system.health.value),damage:delta,position:`${game.combat.id}:${game.combat.round}:${game.combat.turn}`}:null,
+      braceCandidate:!heal&&!brace&&!absorption&&entry.category==='health'&&delta>0&&damageMessage&&game.combat?.started&&healthWrite&&healthWrite.after<healthWrite.before
+        ?{targetUuid:entry.targetUuid,actorUuid:actor.uuid,healthBefore:healthWrite.before,healthAfter:healthWrite.after,damage:delta,position:`${game.combat.id}:${game.combat.round}:${game.combat.turn}`}:null,
       delta:absorption?0:delta,heal,absorbed:Boolean(absorption),
       blocked:Boolean(guarded&&(guarded.blocked||delta===0)),
       description:(brace?`Brace for Impact: ${brace} Health ignorados. `:'')+reinforcementNote+shieldNote+(absorption?`Energy Absorption: ${absorption.absorbed} Health ignorados; +${absorption.focusGained} Focus (15 Focus e 1 Reação já gastos na ativação). ${guardDescription}`
@@ -756,6 +808,78 @@ async function applyExactEntries(entries, action, modes={}, damageMessage=null) 
   return results;
 }
 
+// One authoritative damage queue covers direct and recurring damage, including
+// shared barriers. Per-entry receipts survive a failed later target. For a
+// complicated (multi-document) mutation with unknown outcome, fail closed:
+// the GM must inspect the affected card/target rather than replay a barrier.
+const damageQueue=keyedQueue();
+const progressFlag='mmdrProgress';
+const messageList=()=>Array.from(game.messages?.contents??game.messages?.values?.()??[]);
+const damageSourceId=card=>card?.getFlag?.(MODULE_ID,'sourceMessageId')??card?.getFlag?.(MODULE_ID,'damageApplication')?.sourceMessageId;
+function legacyDamageRoot(card){
+  if(!globalThis.document?.createElement)return null;
+  const root=document.createElement('div'),content=document.createElement('div');
+  content.className='message-content';content.innerHTML=card.content??'';root.appendChild(content);return root;
+}
+async function applyExactEntries(entries,action,modes={},card=null){
+  if(!card)return applyExactEntriesRaw(entries,action,modes,null);
+  if(!entries.length)return [];
+  const identity=entries.map(e=>[e.targetUuid,e.actorUuid,e.category,e.damage,e.rawDamage]);
+  let progress=card.getFlag(MODULE_ID,progressFlag);
+  if(progress){
+    if(progress.action!==action||JSON.stringify(progress.identity)!==JSON.stringify(identity)||
+       JSON.stringify(progress.modes)!==JSON.stringify(modes))
+      throw Error('Confirmação parcial: mantenha a operação e os alvos originais.');
+  }else{
+    progress={action,modes,identity,entries:entries.map(()=>null)};
+    await card.setFlag(MODULE_ID,progressFlag,progress);
+  }
+  const save=async(index,state)=>{
+    progress={...progress,entries:progress.entries.map((r,i)=>i===index?state:r)};
+    await card.setFlag(MODULE_ID,progressFlag,progress);
+  };
+  const results=[];
+  for(const [index,entry] of entries.entries()){
+    if(authorityGM()&&authorityGM().id!==game.user?.id)throw Error('Mestre principal mudou: confira a confirmação parcial.');
+    const receiptKey=`mmdrEntry_${card.id}_${index}`;
+    const previous=progress.entries[index];
+    if(previous?.state==='done'){if(previous.result)results.push(previous.result);continue;}
+    if(previous?.state==='pending')throw Error('Confirmação anterior interrompida: confira efeitos/proteções do alvo antes de continuar.');
+    if(previous?.state==='direct'){
+      const actor=await resolveActor(entry.targetUuid,entry.actorUuid);
+      const receipt=actor?.getFlag?.(MODULE_ID,receiptKey)??actor?.flags?.[MODULE_ID]?.[receiptKey];
+      if(receipt){await save(index,{state:'done',result:receipt});results.push(receipt);continue;}
+      if(!actor)throw Error('O alvo de uma confirmação parcial não está disponível.');
+    }
+    // On a successful ordinary debit, the receipt and changed resource are
+    // written together. Complex effects cannot safely be retried blindly.
+    await save(index,{state:'pending'});
+    const result=(await applyExactEntriesRaw([entry],action,modes,card,{
+      receiptKey,direct:actor=>save(index,{state:'direct',actorUuid:actor.uuid})
+    }))[0]??null;
+    await save(index,{state:'done',result});
+    if(result)results.push(result);
+  }
+  return results;
+}
+async function cleanupDamageEntryReceipts(card){
+  const entries=card.getFlag(MODULE_ID,progressFlag)?.identity??[];
+  for(const [index,[targetUuid,actorUuid]] of entries.entries()){
+    const actor=await resolveActor(targetUuid,actorUuid);
+    const key=`mmdrEntry_${card.id}_${index}`;
+    if(actor?.getFlag?.(MODULE_ID,key)??actor?.flags?.[MODULE_ID]?.[key]){
+      try{await actor.unsetFlag?.(MODULE_ID,key);}catch(e){console.warn('[D616] Recibo de dano mantido para segurança',e);}
+    }
+  }
+}
+async function repairDamagePublication(source,card){
+  const receipt=card?.getFlag?.(MODULE_ID,'mmdrResolved');
+  const snapshot=card?.getFlag?.(MODULE_ID,'damageApplication');
+  if(!source||!receipt||!snapshot?.version||source.getFlag(MODULE_ID,'combatChatResolution'))return;
+  const published=combatChatPublicResolution(snapshot.chatOutcomeRecords??[],receipt.results??[],
+    {action:receipt.action,signature:snapshot.rollSignature??rollSignature(source.rolls?.[0])});
+  if(published.targets.length)await source.setFlag(MODULE_ID,'combatChatResolution',published);
+}
 /** v0.2.119: recurring GM-only damage uses the same native MMDR handler as
  * confirmed attack cards, including DR, personal shields and Health/Focus.
  * It does NOT create an MMDR confirmation card per turn: this is automatic
@@ -775,7 +899,7 @@ export async function applyCustomRecurringDamage({actor,combatant,amount,resourc
     // Match the native ongoing-conditions convention: each RD level removes 5
     // points from a recurring flat damage tick, rather than subtracting a DM.
     damage:Math.max(0,rawAmount-readDamageReduction(actor,category)*5)};
-  const results=await applyExactEntries([entry],'full',{},null);
+  const results=await damageQueue('damage',()=>applyExactEntries([entry],'full',{},null));
   if(!results.length)return {applied:false,reason:'Alvo não encontrado'};
   const result=results[0];
   return {applied:true,delta:Math.max(0,Number(result.delta)||0),
@@ -783,10 +907,12 @@ export async function applyCustomRecurringDamage({actor,combatant,amount,resourc
     category,description:result.description??''};
 }
 
-async function applyLegacyFormula(message, rootElement, action, modes={}) {
+async function applyLegacyFormula(message, rootElement, action, modes={},sourceMessage=null) {
   const formula=parseLegacyFormula(rootElement);
   const category=categoryFromText(rootElement.textContent);
   const targets=getLegacyTargetRefs(message,rootElement);
+  const targetCheck=validatePowerDamageRecipients(sourceMessage,targets);
+  if(!targetCheck.ok){ui.notifications?.warn?.(targetCheck.reason);return [];}
   const normalized=[];
   for(const target of targets){
     const actor=await resolveActor(target.uuid,target.actorUuid);
@@ -842,8 +968,26 @@ const pendingAttackActions=new Set();
 /** Shared confirmation for the original MMDR buttons and the new GM-only
  * attack-card shortcuts. All damage/guards/ongoing hooks are unchanged.
  */
-async function confirmDamageMessage(message,action='full',messageElement=null,button=null){
-  if(!game.user?.isGM){ui.notifications?.warn?.('Somente o Mestre pode aplicar dano ou cura.');return;}
+async function confirmDamageMessage(message,action='full',messageElement=null,button=null,providedModes=null){
+  if(!game.user?.isGM||!message)return;
+  const modes=providedModes??Object.fromEntries(Array.from(messageElement?.querySelectorAll?.('.mmdr-guard-mode')??[])
+    .map(select=>[select.dataset.target,select.value]));
+  if(Object.values(modes).some(v=>!['auto','structure','bypass','reinforce'].includes(v)))return;
+  if(button)button.disabled=true;
+  try{
+    const gm=authorityGM();
+    if(gm&&gm.id!==game.user.id){
+      const result=await requestAuthority('damageConfirm',{messageId:message.id,action,modes},gm);
+      if(result?.resolved)void scrollCombatChatToResult();
+      else ui.notifications?.warn?.('Dano não confirmado ou já processado. Confira o card original.');
+      return result;
+    }
+    return await damageQueue('damage',()=>confirmDamageMessageLocal(game.messages?.get?.(message.id)??message,action,messageElement,button,modes));
+  }catch(error){ui.notifications?.error?.(String(error.message??error));}
+  finally{if(button)button.disabled=false;}
+}
+async function confirmDamageMessageLocal(message,action='full',messageElement=null,button=null,modes={}){
+  if(!game.user?.isGM||(authorityGM()&&authorityGM().id!==game.user?.id)){ui.notifications?.warn?.('Somente o Mestre pode aplicar dano ou cura.');return;}
   if(!message || !['full','half','heal'].includes(action))return;
   if(message.getFlag?.(MODULE_ID,'nativeCounterstrikeDamage')&&action!=='full'){
     ui.notifications?.warn?.('Counterstrike Technique permite apenas DANO, sem metade/cura adicional.');return;
@@ -866,10 +1010,11 @@ async function confirmDamageMessage(message,action='full',messageElement=null,bu
       // An already applied card must not spend health/Focus or consume a
       // barrier twice (including after a Chat rerender).
       if(message.getFlag(MODULE_ID,'mmdrResolved')){
+        await repairDamagePublication(game.messages?.get?.(damageSourceId(message)),message);
         ui.notifications?.warn?.('Este card de dano já foi confirmado.');
         return;
       }
-      const sourceId=message.getFlag(MODULE_ID,'sourceMessageId');
+      const sourceId=message.getFlag(MODULE_ID,'sourceMessageId')??message.getFlag(MODULE_ID,'damageApplication')?.sourceMessageId;
       const sourceMessage=sourceId?game.messages?.get?.(sourceId):null;
       // An older duplicate preparation of the same attack may still exist.
       // Once the source has a confirmed result, NONE may apply damage again.
@@ -884,11 +1029,21 @@ async function confirmDamageMessage(message,action='full',messageElement=null,bu
         ui.notifications?.warn?.('Os dados do ataque foram modificados depois do cálculo. Gere outro card de dano para usar os resultados atualizados.');
         return;
       }
-      const modes=Object.fromEntries(Array.from(messageElement?.querySelectorAll?.('.mmdr-guard-mode')??[])
-        .map(select=>[select.dataset.target,select.value]));
+      const claimed=sourceMessage?.getFlag(MODULE_ID,'mmdrClaim');
+      const existing=claimed&&claimed.cardId!==message.id?game.messages?.get?.(claimed.cardId):
+        messageList().find(c=>c.id!==message.id&&damageSourceId(c)===sourceId&&sourceId&&c.getFlag?.(MODULE_ID,'mmdrResolved'));
+      if((claimed&&claimed.cardId!==message.id)||existing){
+        await repairDamagePublication(sourceMessage,existing);
+        ui.notifications?.warn?.('O ataque já possui uma confirmação ou processamento parcial. Utilize o card original.');
+        return;
+      }
+      const targetCheck=validatePowerDamageRecipients(sourceMessage,exactEntries);
+      if(!targetCheck.ok){ui.notifications?.warn?.(targetCheck.reason);return;}
+      if(sourceMessage&&!claimed)await sourceMessage.setFlag(MODULE_ID,'mmdrClaim',{cardId:message.id,
+        signature:rollSignature(sourceMessage.rolls?.[0]),at:Date.now()});
       const results = exactEntries.length
         ? await applyExactEntries(exactEntries, action,modes,message)
-        : await applyLegacyFormula(message,messageElement,action,modes);
+        : await applyLegacyFormula(message,messageElement,action,modes,sourceMessage);
 
       if (!results.length) {
         ui.notifications?.warn(
@@ -904,6 +1059,7 @@ async function confirmDamageMessage(message,action='full',messageElement=null,bu
       await message.setFlag(MODULE_ID,'mmdrResolved',{action,at:Date.now(),results:receipt,
         reinforcementCandidates:results.map(r=>r.reinforcementCandidate).filter(Boolean),
         braceCandidates:results.map(r=>r.braceCandidate).filter(Boolean)});
+      await cleanupDamageEntryReceipts(message);
       try{await endMirrorOnHit(sourceMessage,exactEntries.filter(e=>results.some(r=>r.targetUuid===e.targetUuid&&(!r.blocked||r.mirrorHit))),action);}
       catch(error){console.warn('[D616] Mirror Images: encerramento requer Mestre',error);}
       try{await armExploitFromDamage({damageMessage:message,action,receipt});}
@@ -914,19 +1070,19 @@ async function confirmDamageMessage(message,action='full',messageElement=null,bu
       catch(error){console.error('[D616] Brain Drain: falha ao recuperar Focus',error);}
       try{await confirmLeechLife({damageMessage:message,action,results:receipt});}
       catch(error){console.error('[D616] Leech Life: falha ao recuperar Health',error);}
-      await postConfirmation(results, action, message);
-      await confirmPowerDamageFromCard(message, action, results.filter(r=>!r.blocked));
+      try{await postConfirmation(results, action, message);}catch(error){console.warn("[D616] Dano confirmado; mensagem de confirmação falhou",error);}
+      try{await confirmPowerDamageFromCard(message, action, results.filter(r=>!r.blocked));}catch(error){console.error("[D616] Dano confirmado; efeito secundário requer conferência: confirmPowerDamageFromCard",error);}
       // Uma falha em regra personalizada nunca desfaz nem interrompe o dano já aplicado.
       try { await confirmCustomTargetDamageFromCard(message, action, results.filter(r=>!r.blocked)); }
       catch (error) { console.error('[D616] Falha na confirmação de automação personalizada',error); }
-      await confirmFaltineDamage(message,action,results);
-      await confirmRicoShieldDamage(message,action,results);
-      await confirmRepeatedAttackDamage(message,action,results);
+      try{await confirmFaltineDamage(message,action,results);}catch(error){console.error("[D616] Dano confirmado; efeito secundário requer conferência: confirmFaltineDamage",error);}
+      try{await confirmRicoShieldDamage(message,action,results);}catch(error){console.error("[D616] Dano confirmado; efeito secundário requer conferência: confirmRicoShieldDamage",error);}
+      try{await confirmRepeatedAttackDamage(message,action,results);}catch(error){console.error("[D616] Dano confirmado; efeito secundário requer conferência: confirmRepeatedAttackDamage",error);}
       try{await confirmHitNRunDamage(message,action,results);}
       catch(error){console.warn('[D616] Hit n Run: falha ao conceder movimento gratuito',error);}
       try{await confirmStoppingPowerDamage(message,action,results);}
       catch(error){console.warn('[D616] Stopping Power: falha ao publicar segundo disparo',error);}
-      await confirmHeldHellfireHealthDamage(message,action,results);
+      try{await confirmHeldHellfireHealthDamage(message,action,results);}catch(error){console.error("[D616] Dano confirmado; efeito secundário requer conferência: confirmHeldHellfireHealthDamage",error);}
       // O efeito especial deve ser aplicado apenas em alvos com dano REAL > 0;
       // não publicar um segundo card solto, pois isso duplica o aviso.
       let elementalApplied=[];
@@ -945,7 +1101,11 @@ async function confirmDamageMessage(message,action='full',messageElement=null,bu
         const published=combatChatPublicResolution(snapshot.chatOutcomeRecords??[],receipt,
           {action,signature:rollSignature(sourceMessage.rolls?.[0])});
         if(published.targets.length){
-          try{await sourceMessage.setFlag(MODULE_ID,'combatChatResolution',published);}
+          try{
+            await sourceMessage.setFlag(MODULE_ID,'combatChatResolution',published);
+            try{await game.multiverseD616?.turnTracker?.resolveSpiderMovement?.(sourceMessage);}
+            catch(error){console.warn('[D616] Crédito Spider: confira o movimento com o Mestre.',error);}
+          }
           catch(error){console.error('[D616] Não foi possível publicar resultado do ataque',error);}
         }
       }
@@ -984,6 +1144,16 @@ async function confirmDamageMessage(message,action='full',messageElement=null,bu
  */
 async function applyAttackQuickAction(source,action='full'){
   if(!game.user?.isGM || !source?.id)return;
+  const gm=authorityGM();
+  if(gm&&gm.id!==game.user.id){
+    try{
+      const result=await requestAuthority('damageQuick',{sourceId:source.id,action},gm);
+      if(result?.requiresGuardDecision)ui.notifications?.info?.('Confirme o modo de proteção no card de dano do Mestre.');
+      if(result?.resolved||result?.requiresGuardDecision)void scrollCombatChatToResult();
+      return result;
+    }
+    catch(e){ui.notifications?.error?.(String(e.message??e));return;}
+  }
   if(pendingAttackActions.has(source.id)){
     ui.notifications?.warn?.('Este ataque já está sendo processado.');return;
   }
@@ -997,14 +1167,24 @@ async function applyAttackQuickAction(source,action='full'){
     const existing=all.filter(msg=>msg.getFlag?.(MODULE_ID,'sourceMessageId')===source.id &&
       msg.getFlag?.(MODULE_ID,'damageApplication')?.rollSignature===signature &&
       !msg.getFlag?.(MODULE_ID,'mmdrResolved'));
-    let card=existing[existing.length-1];
+    const claimed=source.getFlag(MODULE_ID,'mmdrClaim');
+    const claimedCard=claimed?game.messages?.get?.(claimed.cardId):null;
+    if(claimed&&!claimedCard){ui.notifications?.warn?.('Card de confirmação original indisponível. Confira o ataque com o Mestre.');return;}
+    if(claimedCard?.getFlag(MODULE_ID,'mmdrResolved')){
+      await repairDamagePublication(source,claimedCard);return {resolved:true};
+    }
+    let card=claimedCard??existing[existing.length-1];
     if(!card){
       if(typeof source._handleDamageChatButton!=='function')throw Error('Card de ataque incompatível com a aplicação de dano.');
       card=await source._handleDamageChatButton(source.id,source.flavor,{resolveMisses:true});
     }
     if(card?.noHit){
       const published=combatChatPublicResolution(card.targets,[],{action,signature});
-      if(published.targets.length)await source.setFlag(MODULE_ID,'combatChatResolution',published);
+      if(published.targets.length){
+        await source.setFlag(MODULE_ID,'combatChatResolution',published);
+        try{await game.multiverseD616?.turnTracker?.resolveSpiderMovement?.(source);}
+        catch(error){console.warn('[D616] Crédito Spider: confira o movimento com o Mestre.',error);}
+      }
       void scrollCombatChatToResult();
       return {resolved:true,results:[]};
     }

@@ -242,7 +242,7 @@ export async function commitCounterstrike({caster,item,sourceToken,scene,combat,
       throw new Error('Chat ou rastreador de Reações indisponível.');
     const card=counterstrikeCardData({item,scene,attackerToken:trigger.attackerToken,
       trigger:{...trigger,defenderTokenId:sourceToken.id},calculation,defenderName:caster.name});
-    reserved=!!(await tracker.trackItemUse(item));
+    reserved=(await tracker.trackItemUse(item,null,null,null,{receipt:true}));
     if(!reserved)throw new Error('Reação não autorizada pelo rastreador. Nenhum Focus gasto.');
     prior=focusAvailable(caster);
     if(prior<COST)throw new Error('Focus insuficiente após reservar a Reação.');
@@ -258,7 +258,7 @@ export async function commitCounterstrike({caster,item,sourceToken,scene,combat,
     if(!posted){
       if(marked)try{await trigger.damageMessage.setFlag(NS,USED,previous);}catch(e){console.error('[D616] Counterstrike: erro ao liberar gatilho',e);}
       if(charged)try{await caster.update({'system.focus.value':focusAvailable(caster)+COST});}catch(e){console.error('[D616] Counterstrike: erro ao estornar Focus',e);}
-      if(reserved)try{await tracker.refundReaction?.(combatant);}catch(e){console.error('[D616] Counterstrike: erro ao estornar Reação',e);}
+      if(reserved)try{await tracker.refundReaction?.(combatant,reserved);}catch(e){console.error('[D616] Counterstrike: erro ao estornar Reação',e);}
     }
     throw error;
   }finally{activeCaster.delete(key);}

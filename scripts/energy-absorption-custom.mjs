@@ -1,3 +1,4 @@
+import {withFocusLock} from './focus-transactions.mjs';
 /** Energy Absorption — explicit reaction on Item.roll(), followed by the GM's
  * authoritative post-DR damage application. The spent Focus and Reaction are
  * NEVER charged twice. The absorbed-Focus credit persists independently of
@@ -150,13 +151,30 @@ export async function activateEnergyAbsorption(item,{tokenDoc=null,tracker=globa
     if(!game.user?.isGM && game.socket){
       return await requestPlayerEnergyAbsorption(item,combatant);
     }
+    // Assistants also route to the primary GM, so their Focus write shares
+    // the same queue as generic spending and confirmed damage.
+    if(game.user?.isGM && game.socket && game.users?.activeGM?.id && !activeGM()){
+      return await requestPlayerEnergyAbsorption(item,combatant);
+    }
     // Deduct Focus first, then request authoritative Reaction consumption.
     // If the GM rejects a stale or exhausted reaction, refund the Focus.
-    await actor.update({'system.focus.value':focus-15},{d616EnergyAbsorptionInternal:true});
+    const paid=await withFocusLock(actor,async()=>{
+      // Focus can have changed while the power waited for this queue.
+      const current=Number(actor.system?.focus?.value);
+      const liveRank=Number(actor.system?.attributes?.rank?.value??0);
+      if(!Number.isFinite(current)||current<15||(liveRank>0&&5*liveRank<15)||
+         pendingAbsorption(actor)||activeAbsorption(actor))return false;
+      await actor.update({'system.focus.value':current-15},{d616EnergyAbsorptionInternal:true});
+      return true;
+    });
+    if(!paid){ui?.notifications?.warn?.('Energy Absorption: Focus ou condições do poder mudaram.');return false;}
+    // Do not hold the Focus lock while waiting for the Reaction transaction.
+    const refund=()=>withFocusLock(actor,()=>actor.update(
+      {'system.focus.value':positive(actor.system?.focus?.value)+15},{d616EnergyAbsorptionInternal:true}));
     let spent=false;
-    try{spent=!!await tracker.consumeReaction(combatant);}catch(error){console.warn('[D616] Energy Absorption: reação indisponível.',error);}
+    try{spent=await tracker.consumeReaction(combatant,{receipt:true});}catch(error){console.warn('[D616] Energy Absorption: reação indisponível.',error);}
     if(!spent){
-      await actor.update({'system.focus.value':positive(actor.system?.focus?.value)+15},{d616EnergyAbsorptionInternal:true});
+      await refund();
       ui?.notifications?.warn?.('A Reação não foi autorizada pelo Mestre. Os 15 Focus foram estornados.');
       return false;
     }
@@ -164,8 +182,8 @@ export async function activateEnergyAbsorption(item,{tokenDoc=null,tracker=globa
       await actor.createEmbeddedDocuments('ActiveEffect',[effectData('prepared',{itemId:item.id,combatId:game.combat?.id??''})]);
     } catch(error) {
       console.error('[D616] Não foi possível preparar Energy Absorption',error);
-      try{await actor.update({'system.focus.value':positive(actor.system?.focus?.value)+15},{d616EnergyAbsorptionInternal:true});}catch(e){console.error('[D616] Estorno de Focus falhou',e);}
-      try{await tracker.refundReaction?.(combatant);}catch(e){console.error('[D616] Estorno de Reação falhou',e);}
+      try{await refund();}catch(e){console.error('[D616] Estorno de Focus falhou',e);}
+      try{await tracker.refundReaction?.(combatant,spent);}catch(e){console.error('[D616] Estorno de Reação falhou',e);}
       ui?.notifications?.error?.('Falha ao preparar Energy Absorption; recursos estornados quando possível.');
       return false;
     }
@@ -199,7 +217,7 @@ export async function requestPlayerEnergyAbsorption(item,combatant){
     return false;
   }
   const owner=globalThis.CONST?.DOCUMENT_OWNERSHIP_LEVELS?.OWNER??3;
-  if(!actor?.testUserPermission?.(game.user,owner)){
+  if(!game.user?.isGM&&!actor?.testUserPermission?.(game.user,owner)){
     ui?.notifications?.warn?.('Você precisa ser DONO do personagem para usar Energy Absorption.');
     return false;
   }
@@ -243,9 +261,9 @@ export async function processPlayerEnergyAbsorptionRequest(actor,request,userId)
      !request.id || request.id.length>128)return false;
   const gm=game.user;
   const user=game.users?.get?.(userId);
-  if(!user || user.isGM || !user.active)return false;
+  if(!user || user.id===gm.id || !user.active)return false;
   const owner=globalThis.CONST?.DOCUMENT_OWNERSHIP_LEVELS?.OWNER??3;
-  if(!actor?.testUserPermission?.(user,owner))return false;
+  if(!user.isGM&&!actor?.testUserPermission?.(user,owner))return false;
   const requestKey=`${actor.uuid??actor.id}:${request.id}`;
   if(gmRequests.has(requestKey))return false;
   const previous=actor.getFlag?.(SYSTEM,PLAYER_RESULT_KEY)??actor.flags?.[SYSTEM]?.[PLAYER_RESULT_KEY];
@@ -293,7 +311,7 @@ export function handlePlayerEnergyAbsorptionActorUpdate(actor,changes,userId){
     playerRequests.get(response.id)?.(response);
   }
   const request=flagFromChanges(changes,PLAYER_REQUEST_KEY);
-  if(request?.id && userId && activeGM() && !game.users?.get?.(userId)?.isGM){
+  if(request?.id && userId && activeGM() && userId!==game.user?.id){
     void processPlayerEnergyAbsorptionRequest(actor,request,userId).catch(error=>
       console.error('[D616] Energy Absorption: falha no processamento de solicitação',error));
   }

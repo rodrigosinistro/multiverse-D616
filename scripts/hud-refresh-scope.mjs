@@ -24,3 +24,24 @@ export function hudResourceOnlyChange(changes) {
   }
   return visit(changes) && resource;
 }
+
+// Message content and internal ACKs cannot change shortcut availability.
+// Only suppress recognized inert fields; unknown/mixed patches stay conservative.
+// Speaker and repeatInitial can affect legacy restraints and held follow-ups.
+export function hudChatChangeAffectsShortcuts(changes) {
+  const S='flags.multiverse-d616';
+  const harmless=new Set(['content','flavor','_id','_stats','timestamp']);
+  const walk=(obj,prefix='')=>{
+    if(!obj||typeof obj!=='object'||Array.isArray(obj)||!Object.keys(obj).length)return true;
+    for(const [key,value] of Object.entries(obj)){
+      const path=prefix?prefix+'.'+key:key;
+      if(harmless.has(path)||path.startsWith('_stats.')||
+        path===S+'.authorityResult'||path.startsWith(S+'.authorityResult.')||
+        path===S+'.-=authorityResult')continue;
+      if(path==='flags'||path===S){if(walk(value,path))return true;continue;}
+      return true;
+    }
+    return false;
+  };
+  return walk(changes);
+}

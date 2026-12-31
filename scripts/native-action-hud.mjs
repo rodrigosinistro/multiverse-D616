@@ -1,5 +1,6 @@
-import {hudResourceOnlyChange} from './hud-refresh-scope.mjs';
-import {listNetworkResistanceShortcuts,useNetworkResistanceShortcut,RESIST39} from './native-priority-lot39.mjs';
+import {portraitSource,watchPortrait} from './portrait-images.mjs';
+import {hudResourceOnlyChange,hudChatChangeAffectsShortcuts} from './hud-refresh-scope.mjs';
+import {listNetworkResistanceShortcuts,useNetworkResistanceShortcut,observeNetworkResistanceHudMessage} from './native-priority-lot39.mjs';
 import {listMemoryRecoveryShortcuts,useMemoryRecoveryShortcut} from './native-priority-lot37.mjs';
 import {listEmotionResistanceShortcuts,useEmotionResistanceShortcut} from './native-priority-lot36.mjs';
 import {listLinkResistanceShortcuts,useLinkResistanceShortcut,invalidateLinkResistanceHudIndex,linkResistanceDay} from './native-priority-lot35.mjs';
@@ -9,7 +10,8 @@ import {openPossessedVehicleCommand} from './native-priority-lot30.mjs';
 import {isPowerSlider} from './power-control-rules.mjs';
 import { openKarmaDialog } from "./karma-hud.mjs";
 import {isEnergyAbsorptionPower,pendingAbsorption,activeAbsorption,absorbedFocusCredit} from './energy-absorption-custom.mjs';
-import { resolveConditionEdges, resolveConditionReroll } from "./condition-edge.mjs";
+import { resolveConditionReroll } from "./condition-edge.mjs";
+import {prepareAttributeRoll,withAttributeAction} from "./attribute-rolls.mjs";
 import { hudResourceState } from "./combat/hud-resource-state.mjs";
 import { openTeamManeuverDialog } from "./team-maneuvers.mjs";
 import { teamAttackSnapshot, teamOffensive3ForcesRoll } from "./team-maneuvers-effects.mjs";
@@ -299,6 +301,16 @@ function persistentGridShape(shortcutCount, visibleColumns) {
   return {columns, rows, usedColumns: Math.max(1, Math.ceil(count / rows))};
 }
 
+// The same temporary actions precede favorites in both HUD layouts.
+function shortcutPriority({dataset}) {
+  if (dataset.vehicleCommand==='true') return 5;
+  if (dataset.action==='escape') return 4;
+  if (dataset.linkResistance==='true') return 3;
+  if (dataset.emotionResistance==='true') return 2;
+  if (dataset.memoryRecovery==='true') return 1;
+  return 0;
+}
+
 function compareNames(left, right) {
   return String(left ?? "").localeCompare(
     String(right ?? ""),
@@ -364,30 +376,27 @@ async function rollAbility(actor, abilityKey) {
   const speaker = ChatMessage.getSpeaker({ actor });
   const messageMode = game.settings.get("core", "messageMode");
   const RollClass = CONFIG.Dice?.MarvelMultiverseRoll ?? Roll;
-  // Generic Melee roll is considered an attack only when there is a target.
-  const meleeAttack=mode==='combat'&&key==='mle'&&Boolean(game.user?.targets?.size);
-  const conditionEdges=resolveConditionEdges({actor,ability:key,attack:meleeAttack,
-    kind:meleeAttack?'close':'',targeted:meleeAttack,action:'standard'});
+  const prepared=await prepareAttributeRoll(actor,key,field,{label});
+  if(!prepared)return null;
+  const {meleeAttack,conditionEdges,targetActors}=prepared;
   const options=conditionEdges.edgeMode?{edgeMode:conditionEdges.edgeMode}:{};
-  const marked=Array.from(game.user?.targets??[]);
-  const targets=marked.map(token=>token?.actor??token?.document?.actor).filter(Boolean);
-  if(meleeAttack && targets.length===marked.length && teamOffensive3ForcesRoll(actor,targets)){
+  if(meleeAttack && teamOffensive3ForcesRoll(actor,targetActors)){
     options.forceMarvelM=true;
     options.teamOffensive3Forced=true;
   }
   const roll=new RollClass(formula,actor.getRollData(),options);
-  const message=await roll.toMessage(
+  const message=await withAttributeAction(actor,prepared,speaker,()=>roll.toMessage(
     {
       author: game.user?.id,
       speaker,
-      flavor: `ability: ${label}`,
+      flavor: `ability: ${label}${prepared.flags.damageType?`<br/>damagetype: ${prepared.flags.damageType}`:""}`,
       title: mode === 'noncom' ? `${label} (Non-Combat)` : label,
-      flags:{'multiverse-d616':{conditionEdges,
-        ...(meleeAttack?{nativeLot13BasicAttack:true}:{}),
+      flags:{'multiverse-d616':{...prepared.flags,
         ...(meleeAttack && teamAttackSnapshot(actor) ? {teamAttackBenefits:teamAttackSnapshot(actor)} : {})}},
     },
     { messageMode }
-  );
+  ));
+  if(!message)return null;
   if(conditionEdges.sources.length&&conditionEdges.autoCount)
     await resolveConditionReroll(message,conditionEdges);
   return roll;
@@ -439,13 +448,15 @@ class NativeActionHud {
         this.scheduleRender(this.isSelectedActor(parent?.actor ?? parent));
       });
     }
-    Hooks.on('updateChatMessage', m => {
-      if(m)invalidateLinkResistanceHudIndex(m);
-      this.scheduleRender(false);
-    });
-    for(const hook of ['createChatMessage','deleteChatMessage']){
-      Hooks.on(hook,m=>{if(m&&(invalidateLinkResistanceHudIndex(m)||m.flags?.[SYSTEM_ID]?.[RESIST39]))this.scheduleRender(false);});
-    }
+    const refreshChat=(m,changes,deleted=false)=>{
+      // Do not short-circuit: both independent indices must observe the event.
+      const link=m&&invalidateLinkResistanceHudIndex(m);
+      const network=m&&observeNetworkResistanceHudMessage(m,{deleted});
+      if(link||network||changes!==undefined&&hudChatChangeAffectsShortcuts(changes))this.scheduleRender(false);
+    };
+    Hooks.on('updateChatMessage', (m,changes) => refreshChat(m,changes??null));
+    Hooks.on('createChatMessage', m=>refreshChat(m));
+    Hooks.on('deleteChatMessage', m=>refreshChat(m,undefined,true));
     let lastLinkDay=globalThis.game?linkResistanceDay():null;
     Hooks.on('updateWorldTime',()=>{
       const current=linkResistanceDay();if(current===lastLinkDay)return;
@@ -520,7 +531,9 @@ class NativeActionHud {
     const tokens=Array.from(canvas?.tokens?.placeables??[]).filter(t=>
       t.actor?.id===actor.id && (t.isOwner||t.actor?.isOwner) && !t.document?.getFlag?.(SYSTEM_ID,'astralAvatar'));
     const combat=game.combat;
-    const participants=tokens.filter(t=>Array.from(combat?.combatants?.values?.()??[]).some(c=>c.tokenId===t.id));
+    if(!tokens.length)return null;
+    const participantIds=new Set(Array.from(combat?.combatants?.values?.()??[],c=>c.tokenId));
+    const participants=tokens.filter(t=>participantIds.has(t.id));
     return participants.find(t=>t.id===combat?.combatant?.tokenId)??participants[0]??tokens[0]??null;
   }
 
@@ -574,6 +587,8 @@ class NativeActionHud {
   }
 
   remove() {
+    // A removed HUD must not retain document listeners or save a replacement root.
+    for (const key of ["_drag", "_resize", "_persistentResize"]) this._cancelGesture(key);
     this.root?.remove?.();
     document.body?.style?.removeProperty?.('--mmrpg-d616-player-offset');
     this.root = null;
@@ -646,6 +661,7 @@ class NativeActionHud {
       <div class="mmrpg-native-action-hud__hud3-status is-persistent-status" aria-label="Condições e Concentração"></div>
       <div class="mmrpg-native-action-hud__quick-abilities" aria-label="Testes de atributos do personagem"></div></div>`;
 
+    watchPortrait(profile.querySelector(".mmrpg-native-action-hud__portrait img"));
     // HUD clássico: barra privada dos recursos do próprio combatente, abaixo
     // de ABILITIES/POWERS. Reutiliza o renderizador do retrato persistente.
     const classicTurnStrip = document.createElement("div");
@@ -1059,15 +1075,12 @@ class NativeActionHud {
       return power || name?.textContent?.trim?.() || button.dataset.powerName || '';
     };
     buttons.sort((left, right) =>
+      shortcutPriority(right) - shortcutPriority(left) ||
       Number(right.classList.contains('is-favorite')) - Number(left.classList.contains('is-favorite')) ||
       compareNames(getLabel(left), getLabel(right)));
     // Category headings cannot remain attached to a reordered list. The HUD
     // already identifies Powers and the shortcut type remains in its tooltip.
     for (const heading of body.querySelectorAll('.mmrpg-native-action-hud__group-title')) heading.remove();
-    // Temporary resistance is easy to find at the front of the power grid.
-    // Keep vehicle command priority and the relative ordering of all other slots.
-    buttons.sort((left,right)=>Number(right.dataset.linkResistance==='true')-Number(left.dataset.linkResistance==='true')||Number(right.dataset.emotionResistance==='true')-Number(left.dataset.emotionResistance==='true')||Number(right.dataset.memoryRecovery==='true')-Number(left.dataset.memoryRecovery==='true'));
-    buttons.sort((left,right)=>Number(right.dataset.vehicleCommand==='true')-Number(left.dataset.vehicleCommand==='true'));
     for (const button of buttons) body.appendChild(button);
   }
 
@@ -1101,7 +1114,7 @@ class NativeActionHud {
     });
     wrapper.classList.toggle("is-hidden",!data);
     const resourceSignature = JSON.stringify(data ? [
-      data.actions, data.reactions, data.movement, data.remaining, data.maximum, data.mode,
+      data.actions, data.reactions, data.movement, data.remaining, data.maximum, data.mode, data.spiderHint,
     ] : null);
     if (hudTurnResourceRenderCache.get(wrapper) === resourceSignature) return;
     resources.replaceChildren();
@@ -1127,11 +1140,11 @@ class NativeActionHud {
       climb:"Escalada",jump:"Salto",glide:"Planar",swingline:"Balanço",
       levitation:"Levitação",teleport:"Teleporte"};
     const mode=modes[data.mode]||data.mode;
-    movement.title=`${mode}: ${remaining} de ${maximum} espaços restantes`;
+    movement.title=`${mode}: ${remaining} de ${maximum} espaços restantes${data.spiderHint?" · "+data.spiderHint:""}`;
     data.movement.forEach((value,i)=>{
       const step=document.createElement("span");
       step.className="mmrpg-native-action-hud__movement-step";
-      step.title=`Movimento ${i+1}/4: ${Math.round(value*100)}% disponível`;
+      step.title=`Movimento ${i+1}/4: ${Math.round(value*100)}% disponível${data.spiderHint?" · "+data.spiderHint:""}`;
       const base=document.createElement("img");
       base.className="mmrpg-native-action-hud__movement-base";
       base.src=iconRoot+"chevron-right.svg"; base.alt="";
@@ -1150,7 +1163,7 @@ class NativeActionHud {
     if (!profile) return;
     this.updatePortraitTurnResources(profile,actor);
     const portrait = profile.querySelector(".mmrpg-native-action-hud__portrait img");
-    const src = actor?.img || `systems/${SYSTEM_ID}/icons/m.svg`;
+    const src = portraitSource(actor?.img || `systems/${SYSTEM_ID}/icons/m.svg`);
     const alt = actor?.name ?? "Sem personagem";
     if ((portrait.getAttribute?.('src') ?? portrait.src) !== src) portrait.src = src;
     if (portrait.alt !== alt) portrait.alt = alt;
@@ -1230,12 +1243,9 @@ class NativeActionHud {
     };
     const favorites = new Set(this.getFavoriteKeys(this.selectedActor));
     buttons.sort((left, right) =>
+      shortcutPriority(right) - shortcutPriority(left) ||
       Number(favorites.has(right.dataset.favoriteKey)) - Number(favorites.has(left.dataset.favoriteKey)) ||
       compareNames(getLabel(left), getLabel(right)));
-    // Temporary resistance is easy to find at the front of the power grid.
-    // Keep vehicle command priority and the relative ordering of all other slots.
-    buttons.sort((left,right)=>Number(right.dataset.linkResistance==='true')-Number(left.dataset.linkResistance==='true')||Number(right.dataset.emotionResistance==='true')-Number(left.dataset.emotionResistance==='true')||Number(right.dataset.memoryRecovery==='true')-Number(left.dataset.memoryRecovery==='true'));
-    buttons.sort((left,right)=>Number(right.dataset.vehicleCommand==='true')-Number(left.dataset.vehicleCommand==='true'));
     for (const button of buttons) {
       button.classList.add("is-hotbar-slot");
       const label = getLabel(button);
@@ -1351,9 +1361,41 @@ class NativeActionHud {
     this._persistentFlow = {body, width: measuredWidth};
   }
 
+  _cancelGesture(key) {
+    const state = this[key];
+    if (!state) return;
+    this[key] = null;
+    state.cleanup?.();
+    state.root?.classList.remove('is-dragging', 'is-resizing');
+  }
+
+  _bindGesture(key, move, finish) {
+    const state = this[key];
+    state.root = this.root;
+    const onMove = event => {
+      if (this[key] === state && this.root === state.root && event.pointerId === state.pointerId)
+        move(event);
+    };
+    const onEnd = event => {
+      if (this[key] !== state || event.pointerId !== state.pointerId) return;
+      if (this.root !== state.root) return this._cancelGesture(key);
+      state.cleanup();
+      Promise.resolve(finish()).catch(error =>
+        console.error(`[${SYSTEM_ID}] Native Action HUD gesture save failed`, error));
+    };
+    state.cleanup = () => {
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerup', onEnd);
+      document.removeEventListener('pointercancel', onEnd);
+    };
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', onEnd);
+    document.addEventListener('pointercancel', onEnd);
+  }
+
   /** Resize from the header's top-right corner; bottom-left stays anchored. */
   startPersistentResize(event) {
-    if (event.button !== 0 || !this.root || !persistentMode() || this._persistentResize) return;
+    if (event.button !== 0 || !this.root || !persistentMode() || this._persistentResize || this._drag || this._resize) return;
     event.preventDefault();
     event.stopPropagation?.();
     const rect = this.root.getBoundingClientRect();
@@ -1365,17 +1407,7 @@ class NativeActionHud {
       height: rect.height,
     };
     this.root.classList.add('is-resizing');
-    const move = e => this.resizePersistent(e);
-    const end = e => {
-      if (e.pointerId !== this._persistentResize?.pointerId) return;
-      document.removeEventListener('pointermove', move);
-      document.removeEventListener('pointerup', end);
-      document.removeEventListener('pointercancel', end);
-      void this.endPersistentResize();
-    };
-    document.addEventListener('pointermove', move);
-    document.addEventListener('pointerup', end);
-    document.addEventListener('pointercancel', end);
+    this._bindGesture('_persistentResize', e => this.resizePersistent(e), () => this.endPersistentResize());
   }
 
   resizePersistent(event) {
@@ -1390,9 +1422,9 @@ class NativeActionHud {
 
   async endPersistentResize() {
     const state = this._persistentResize;
-    this._persistentResize = null;
+    this._cancelGesture("_persistentResize");
     this.root?.classList.remove('is-resizing');
-    if (!state || !this.root) return;
+    if (!state || !this.root || (state.root && this.root !== state.root)) return;
     const rect = this.root.getBoundingClientRect();
     await game.settings.set(SYSTEM_ID, SETTING_PERSISTENT_SIZE, {
       width: Math.round(rect.width), height: Math.round(rect.height),
@@ -1591,7 +1623,13 @@ class NativeActionHud {
       const img=document.createElement('img');img.src=`systems/${SYSTEM_ID}/icons/m.svg`;img.alt='';
       const label=document.createElement('span');label.className='name';
       label.textContent=`Escapar: ${escape.power}`;
-      button.title=`Escolher Ação Padrão ou Reação — Melee contra ${escape.tn ? 'TN '+escape.tn : 'Melee do controlador'}`;
+      const check=`Melee contra ${escape.tn ? 'TN '+escape.tn : 'a defesa de Melee do controlador'}`;
+      button.title=`${label.textContent} — ${check} · Ação Padrão ou Reação`;
+      button.dataset.mmhtType='Power';
+      button.dataset.mmhtTitle=label.textContent;
+      button.dataset.mmhtDesc=check;
+      button.dataset.mmhtAction='Ação Padrão no seu turno ou Reação disponível';
+      button.dataset.mmhtEffect='Em caso de sucesso, você se liberta desta restrição. Em caso de falha, ela permanece.';
       button.append(img,label);body.appendChild(button);
     }
     for(const recovery of recoveries){
@@ -1775,7 +1813,7 @@ class NativeActionHud {
       }
       return;
     }
-    const actionButton = event.target.closest?.("[data-action='ability'], [data-action='power'], [data-action='weapon'], [data-action='attached-power'], [data-action='escape'], [data-action='link-resistance'], [data-action='emotion-resistance'], [data-action='memory-recovery'], [data-action='condition-recovery'], [data-action='extinguish-faltine'], [data-action='healing-factor-outside'], [data-action='restoring-factor-outside'], [data-action='held-follow-up']");
+    const actionButton = event.target.closest?.("[data-action='ability'], [data-action='power'], [data-action='weapon'], [data-action='attached-power'], [data-action='escape'], [data-action='link-resistance'], [data-action='network-resistance'], [data-action='emotion-resistance'], [data-action='memory-recovery'], [data-action='condition-recovery'], [data-action='extinguish-faltine'], [data-action='healing-factor-outside'], [data-action='restoring-factor-outside'], [data-action='held-follow-up']");
     if (!actionButton || actionButton.disabled) return;
     const actor = this.selectedActor;
     if (!actor) return;
@@ -1871,7 +1909,7 @@ class NativeActionHud {
 
   startResize(event) {
     if (persistentMode()) return;
-    if (event.button !== 0 || !this.root || this._drag) return;
+    if (event.button !== 0 || !this.root || this._drag || this._resize || this._persistentResize) return;
     event.preventDefault();
     event.stopPropagation?.();
     this._resize = {
@@ -1880,17 +1918,7 @@ class NativeActionHud {
       startWidth: this.root.getBoundingClientRect().width,
     };
     this.root.classList.add("is-resizing");
-    const onMove = (moveEvent) => this.resize(moveEvent);
-    const onEnd = (endEvent) => {
-      if (endEvent.pointerId !== this._resize?.pointerId) return;
-      document.removeEventListener("pointermove", onMove);
-      document.removeEventListener("pointerup", onEnd);
-      document.removeEventListener("pointercancel", onEnd);
-      this.endResize();
-    };
-    document.addEventListener("pointermove", onMove);
-    document.addEventListener("pointerup", onEnd);
-    document.addEventListener("pointercancel", onEnd);
+    this._bindGesture('_resize', e => this.resize(e), () => this.endResize());
   }
 
   resize(event) {
@@ -1906,9 +1934,10 @@ class NativeActionHud {
 
   async endResize() {
     const root = this.root;
-    this._resize = null;
+    const state = this._resize;
+    this._cancelGesture("_resize");
     root?.classList.remove("is-resizing");
-    if (!root) return;
+    if (!state || !root || (state.root && root !== state.root)) return;
     const requested = root.getBoundingClientRect().width;
     const width = this._currentTab === "powers" && this._powerCellWidth
       ? snapHudWidthToPowerColumns(requested, this._powerCellWidth, window.innerWidth)
@@ -1947,7 +1976,7 @@ class NativeActionHud {
 
   startDrag(event) {
     if (persistentMode()) return;
-    if (event.button !== 0 || !this.root) return;
+    if (event.button !== 0 || !this.root || this._drag || this._resize || this._persistentResize) return;
     event.preventDefault();
     const rectangle = this.root.getBoundingClientRect();
     this._drag = {
@@ -1956,15 +1985,7 @@ class NativeActionHud {
       offsetY: event.clientY - rectangle.top,
     };
     this.root.classList.add("is-dragging");
-    const onMove = (moveEvent) => this.drag(moveEvent);
-    const onUp = (upEvent) => {
-      if (upEvent.pointerId !== this._drag?.pointerId) return;
-      document.removeEventListener("pointermove", onMove);
-      document.removeEventListener("pointerup", onUp);
-      this.endDrag();
-    };
-    document.addEventListener("pointermove", onMove);
-    document.addEventListener("pointerup", onUp);
+    this._bindGesture('_drag', e => this.drag(e), () => this.endDrag());
   }
 
   drag(event) {
@@ -1978,9 +1999,10 @@ class NativeActionHud {
 
   async endDrag() {
     const root = this.root;
-    this._drag = null;
+    const state = this._drag;
+    this._cancelGesture("_drag");
     root?.classList.remove("is-dragging");
-    if (!root) return;
+    if (!state || !root || (state.root && root !== state.root)) return;
     const rectangle = root.getBoundingClientRect();
     await game.settings.set(SYSTEM_ID, SETTING_POSITION, {
       left: Math.round(rectangle.left),

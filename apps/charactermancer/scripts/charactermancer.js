@@ -3,6 +3,8 @@ import {isElementalControlPower,hasPlasmaPower,isCadmiumWeakness,cadmiumTraitDat
 import {createMmcCatalogRepository, isMmcCatalogItem} from "./utils/mmc-compendium-catalog.mjs";
 import {prepareCharacterPowers, powerIdentity, samePower, powersInSelectedSet} from "./utils/mmc-power-catalog.mjs";
 import {createMmcLookup,createMmcListView,bindMmcListAction} from "./utils/mmc-list-search.mjs";
+import {tokenSizeDimensions} from "../../../scripts/token-size.mjs";
+import {normalizeItemEffectDurations} from "../../../scripts/active-effect-v14-compat.mjs";
 
 /* Marvel Multiverse — Charactermancer v0.2.33 (Foundry v14 ApplicationV2) */
 // Keep the six established DOM-driven creation steps; only the application
@@ -469,13 +471,14 @@ static async _mmcEnsureType(stub, fallback){
     const back = document.createElement("button");
     back.className = "mmc-btn";
 	    back.textContent = MMCCharactermancer.mmcLocalize("MMC.Back", "Voltar");
-    back.disabled = (this.step===0);
-    back.addEventListener("click", ()=>{ this.step=Math.max(-3,this.step-1); this._refreshPowerChips(); });
+    back.disabled = (this.step===0 || this._creatingCharacter || this._characterCreated);
+    back.addEventListener("click", ()=>{ if(this._creatingCharacter||this._characterCreated)return; this.step=Math.max(0,this.step-1); this._refreshPowerChips(); });
     const next = document.createElement("button");
     next.className = "mmc-btn";
 	    next.textContent = (this.step===this.steps.length-1)
 	      ? MMCCharactermancer.mmcLocalize("MMC.Apply", "Aplicar no Ator")
 	      : MMCCharactermancer.mmcLocalize("MMC.Next", "Seguinte");
+    next.disabled = !!(this._creatingCharacter||this._characterCreated);
     next.addEventListener("click", ()=> this._onNext());
     nav.appendChild(back); nav.appendChild(next);
     wrap.appendChild(nav);
@@ -516,8 +519,8 @@ static async _mmcEnsureType(stub, fallback){
   };}
 
 
-_getChosenSetsCount(){
-  const sets = new Set(this.mmcState.chosenPowers.map(x=> (x.system?.powerSet ?? "Basic")).filter(s=> s !== "Basic"));
+_getChosenSetsCount(chosen=this.mmcState.chosenPowers){
+  const sets = new Set(chosen.map(x=> (x.system?.powerSet ?? "Basic")).filter(s=> s !== "Basic"));
   return sets.size;
 }
 
@@ -528,9 +531,9 @@ _getChosenSetsCount(){
     const pushAll = (arr,src)=>{ if (Array.isArray(arr)) for (const p of arr) if (p) { const q=foundry.utils.deepClone(p); q._grantedFrom=src; out.push(q);} };
     try{ pushAll(this.mmcState.occupation?.system?.powers || [], 'occupation'); }catch(e){}
     try{ pushAll(this.mmcState.origin?.system?.powers || [], 'origin'); }catch(e){}
-    // Deduplicate by _id or name
-    const seen = new Set(); const seenN = new Set(); const uniq=[];
-    for (const p of out){ const id=p._id||null; const nm=(p.name||'').toLowerCase(); if ((id && seen.has(id))||(nm && seenN.has(nm))) continue; if(id) seen.add(id); if(nm) seenN.add(nm); uniq.push(p); }
+    // Preserve homonyms in distinct sets; bundled snapshots use canonical identity.
+    const uniq=[];
+    for (const p of out) if(!uniq.some(other=>samePower(other,p)))uniq.push(p);
     return uniq;
   }
   _originGrantSubset(limit,all=null){
@@ -542,11 +545,11 @@ _getChosenSetsCount(){
     }catch(e){ return []; }
   }
 
-_computePowerLimit(){
+_computePowerLimit(chosen=this.mmcState.chosenPowers){
   const r = this.mmcState.rank || 1;
   const m = this.mmcState.powerLimitMatrix?.[r];
   if (!m) return 4;
-  const n = this._getChosenSetsCount();
+  const n = this._getChosenSetsCount(chosen);
   // Resolve key based on chosen set count
   const key = (()=>{
     // exact matches 1,2,3,4
@@ -564,6 +567,55 @@ _computePowerLimit(){
   })();
   return key ? (m[key] || 4) : 4;
 }
+  _powerSelectionWarnings(chosen=this.mmcState.chosenPowers,grantedAll=null){
+    const warnings=[];
+    const limit=this._computePowerLimit(chosen);
+    const originTake=this._originGrantSubset(limit,grantedAll).length;
+    if(Number(this.mmcState.rank||1)===1 && this._getChosenSetsCount(chosen)>1)
+      warnings.push("Rank 1: apenas Basic + 1 Power Set.");
+    if(chosen.length+originTake>limit)
+      warnings.push(`Poderes escolhidos (${chosen.length+originTake}) excedem o limite (${limit}).`);
+    return warnings;
+  }
+
+  _validateCreation(){
+    const state=this.mmcState;
+    const warnings=this._powerSelectionWarnings();
+    const rank=Number(state.rank||1);
+    if(Number(state.origin?.system?.minimumRank||0)>rank)
+      warnings.push(`${state.origin.name}: requer Rank ${state.origin.system.minimumRank}.`);
+    if((state.selectedTraits||[]).length>rank)
+      warnings.push(`Traços bônus escolhidos excedem o limite (${rank}).`);
+
+    // Do not silently replace or import a selection that disappeared or changed
+    // while the wizard was open. Cloned trait/tag selections are legitimate.
+    for(const [kind,selected] of [
+      ['origins',[state.origin]],['occupations',[state.occupation]],
+      ['traits',state.selectedTraits],['tags',state.selectedTags],['powers',state.chosenPowers]
+    ]){
+      const byId=new Map((state.data?.[kind]||[]).map(p=>[p._id,p]));
+      for(const item of selected||[]){
+        if(!item)continue;
+        const current=byId.get(item._id);
+        // These snapshots originate from the repository; compare the actual
+        // current data without relying on object reference or name alone.
+        if(!current || JSON.stringify(current)!==JSON.stringify(item))
+          warnings.push(`${item.name}: seleção removida ou alterada no catálogo; selecione novamente.`);
+      }
+    }
+
+    const grantAll=this._getGrantedPowers();
+    const granted=[...grantAll.filter(p=>p._grantedFrom!=='origin'),...this._originGrantSubset(this._computePowerLimit(),grantAll)];
+    const chosen=state.chosenPowers||[];
+    const context={allP:state.data.powers,grantedNameSet:new Set(granted.map(p=>p.name)),grantedIdSet:new Set(granted.map(p=>p._id).filter(Boolean)),reuseFacts:true};
+    for(const power of chosen){
+      if(granted.some(p=>samePower(p,power)))
+        warnings.push(`${power.name}: já concedido pela Origem/Ocupação; remova a escolha duplicada.`);
+      const result=this._meetsAllPrereqs(power.system?.prerequisites,state,context);
+      if(!result.ok)warnings.push(`${power.name}: falta ${result.missing.join(', ')}.`);
+    }
+    return [...new Set(warnings)];
+  }
 async _renderStep(){
     const step = this.steps[this.step];
     if (step==="rank-abilities") return this._renderRankStep();
@@ -1145,7 +1197,7 @@ _renderTraitsTags(){
       if (granted){ actionHTML = `<button class="mmc-btn" disabled>Concedido</button>`; }
       else if (picked){ actionHTML = `<button class="mmc-btn" disabled>Selecionado</button>`; }
       else if (reqRank && (Number(this.mmcState.rank||1) < reqRank)){ actionHTML = `<button class="mmc-btn" disabled title="Requer Rank ${reqRank}">Rank ${reqRank}</button>`; }
-      else if ( (this.mmcState.chosenPowers||[]).length >= Math.max(0, limit - (originConsume?.length||0)) ){ actionHTML = `<button class="mmc-btn" disabled title="Limite atingido">Limite</button>`; }
+      else if (this._powerSelectionWarnings([...(this.mmcState.chosenPowers||[]),p],grantedAll).length) { actionHTML = `<button class="mmc-btn" disabled title="Limite de poderes ou Power Sets atingido">Limite</button>`; }
       else {
         const result = this._meetsAllPrereqs(pre, this.mmcState, prereqContext);
         if (!result.ok) { 
@@ -1248,14 +1300,10 @@ _renderTraitsTags(){
         ui.notifications?.warn?.('Pré-requisito ausente: ' + check.missing.join(', '));
         return;
       }
-      if ((this.mmcState.rank||1) === 1){
-        const chosenSets = new Set((this.mmcState.chosenPowers||[]).map(x=>x.system?.powerSet ?? "Basic").filter(s=>s!=="Basic"));
-        const pSet = p.system?.powerSet ?? "Basic";
-        if (chosenSets.size>=1 && pSet!=="Basic" && !chosenSets.has(pSet)) { ui.notifications?.warn("Rank 1: Somente Basic + 1 Power Set."); return; }
-      }
-      const curLim = this._computePowerLimit();
-      const originTake = (this._originGrantSubset(curLim)||[]).length; const avail = Math.max(0, curLim - originTake); if ((this.mmcState.chosenPowers||[]).length >= avail) { ui.notifications?.warn(`Limite de poderes: ${curLim} (Origem consumiu ${originTake})`); return; }
-      this.mmcState.chosenPowers = [...(this.mmcState.chosenPowers||[]), p];
+      const prospective=[...(this.mmcState.chosenPowers||[]),p];
+      const warnings=this._powerSelectionWarnings(prospective);
+      if(warnings.length){ui.notifications?.warn(warnings.join(" "));return;}
+      this.mmcState.chosenPowers=prospective;
       this.mmcState.scroll['powers-basic']=listBasic.scrollTop; this.mmcState.scroll['powers-set']=listSet.scrollTop;
       this.render(true);
     });
@@ -1275,17 +1323,15 @@ _renderReview(){
     // Status & warnings
     const limit = this._computePowerLimit();
     const chosenCount = (this.mmcState.chosenPowers||[]).length + (this._originGrantSubset(limit)?.length||0);
-    const chosenSets = this._getChosenSetsCount();
-    const warnings = [];
-    if ((this.mmcState.rank||1)===1 && chosenSets>1) warnings.push("Rank 1: apenas Basic + 1 Power Set.");
-    if (chosenCount>limit) warnings.push(`Poderes escolhidos (${chosenCount}) excedem o limite (${limit}).`);
+    const warnings = this._validateCreation();
+    const escapeWarning = value=>String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 
     // Granted powers (for summary display)
     const grantedPowers = [ ...(this._getGrantedPowers()||[]).filter(p=>p._grantedFrom!=='origin'), ...this._originGrantSubset(this._computePowerLimit()) ];
 
     wrap.innerHTML = `<h3>Revisão</h3>
       <div class="mmc-rank-display">RANK ${this.mmcState.rank}</div>
-      ${warnings.length?`<div class="mmc-warn">${warnings.map(w=>`<div>⚠️ ${w}</div>`).join("")}</div>`:""}
+      ${warnings.length?`<div class="mmc-warn">${warnings.map(w=>`<div>⚠️ ${escapeWarning(w)}</div>`).join("")}</div>`:""}
       <ul class="mmc-summary">
         <li><strong>Atributos:</strong> M${this.mmcState.abilities.mle} A${this.mmcState.abilities.agl} R${this.mmcState.abilities.res} V${this.mmcState.abilities.vig} E${this.mmcState.abilities.ego} L${this.mmcState.abilities.log}</li>
         <li><strong>Ocupação:</strong> ${this.mmcState.occupation?.name||"—"}</li>
@@ -1324,16 +1370,42 @@ _bioInput(key,label,val){
     return `<div class="mmc-field"><label>${label}</label><input type="text" data-bio="${key}" value="${val??""}"></div>`;
   }
   _bioSelectSize(key,label,val){
-    const opts = ["MICROSCOPIC","MINATURE","TINY","LITTLE","SMALL","AVERAGE","BIG","HUGE","GIGANTIC","TITANIC","GARGANTUAN"];
-    const cur = (val||"AVERAGE").toUpperCase();
+    const opts = ["MICROSCOPIC","MINIATURE","TINY","LITTLE","SMALL","AVERAGE","BIG","HUGE","GIGANTIC","TITANIC","GARGANTUAN"];
+    const raw = (val||"AVERAGE").toUpperCase();
+    const cur = raw==="MINATURE"?"MINIATURE":raw;
     const build = opts.map(o=>`<option value="${o}" ${o===cur?"selected":""}>${o}</option>`).join("");
     return `<div class="mmc-field"><label>${label}</label><select class="mmc-select" data-bio="${key}">${build}</select></div>`;
   }
 
 
   async _onNext(){
+    if(this._creatingCharacter||this._characterCreated)return;
     if (this.step < this.steps.length-1) { this.step+=1; return this._refreshPowerChips(); }
-    // Apply to actor
+    this._creatingCharacter=true;
+    const disableNav=disabled=>this.element?.querySelectorAll('.mmc-nav button').forEach((button,index)=>{button.disabled=disabled||(index===0&&this.step===0);});
+    disableNav(true);
+    try{
+      // Recheck permissions and catalog invalidations before validating.
+      if(this._catalogRepository)await this._ensureData();
+      const warnings=this._validateCreation();
+      if(warnings.length){
+        ui.notifications?.warn("Revise suas escolhas: "+warnings.join(" "));
+        this._refreshPowerChips();
+        return;
+      }
+      await this._createCharacter();
+    }catch(error){
+      console.error("MMC | Não foi possível criar personagem",error);
+      ui.notifications?.error("Não foi possível criar o personagem: "+(error?.message||error));
+    }finally{
+      this._creatingCharacter=false;
+      disableNav(!!this._characterCreated);
+    }
+  }
+
+  async _createCharacter(){
+    const repository=this._catalogRepository;
+    // Prepare and validate the full payload BEFORE writing anything to the world.
     const actorData = foundry.utils.deepClone(this.mmcState.actorModel ?? {});
     if (!actorData?.system) { ui.notifications?.error("Ator modelo ausente em data/actor-modelo.json"); return; }
 
@@ -1354,11 +1426,12 @@ _bioInput(key,label,val){
     actorData.name = (this.mmcState.bio.codename?.trim()) || (this.mmcState.bio.realname?.trim()) || actorData.name || "Herói";
     actorData.prototypeToken = actorData.prototypeToken || {};
     actorData.prototypeToken.name = actorData.name;
-    if (this.mmcState.bio?.size) actorData.system.size = String(this.mmcState.bio.size).toLowerCase();
+    if (this.mmcState.bio?.size) actorData.system.size = String(this.mmcState.bio.size).toLowerCase().trim();
+    if(actorData.system.size==="minature")actorData.system.size="miniature";
+    Object.assign(actorData.prototypeToken,tokenSizeDimensions(actorData.system.size||"average"));
     if(Object.hasOwn(CONFIG.MULTIVERSE_D616.elements??{},this.mmcState.defaultElement??'')){
       actorData.system.defaultElement=this.mmcState.defaultElement;
     }
-    const actor = await Actor.create(actorData, {renderSheet:true});
     const items = [];
     if (this.mmcState.occupation) items.push(this.mmcState.occupation);
     if (this.mmcState.origin) items.push(this.mmcState.origin);
@@ -1398,20 +1471,51 @@ _bioInput(key,label,val){
       preparedTraits.push(cadmiumTraitData());
     }
     items.push(...preparedTraits, ...preparedTags, ...keptGranted, ...keptChosen);
-    if (items.length) {
-      // Ensure every item has a type (system v2.2.0 requires it)
-      const fixedItems = [];
-      for (const it of items){
-        const fallback = it?.mmcKind ||
-                         (it?.system?.powerSet!==undefined || it?.system?.actionType ? "power" :
-                         (String(it?.name||"").toLowerCase().includes("tag") ? "tag" :
-                         (String(it?.name||"").toLowerCase().includes("trait") ? "trait" : undefined)));
-        fixedItems.push(await MMCCharactermancer._mmcEnsureType(it, fallback));
-      }
-      await actor.createEmbeddedDocuments("Item", fixedItems);
+    const fixedItems=[];
+    for (const it of items){
+      const fallback = it?.mmcKind ||
+                       (it?.system?.powerSet!==undefined || it?.system?.actionType ? "power" :
+                       (String(it?.name||"").toLowerCase().includes("tag") ? "tag" :
+                       (String(it?.name||"").toLowerCase().includes("trait") ? "trait" : undefined)));
+      const item=normalizeItemEffectDurations(await MMCCharactermancer._mmcEnsureType(it,fallback));
+      if(!item?.type||!item?.name)throw Error("Item inválido na seleção.");
+      fixedItems.push(item);
     }
-ui.notifications?.info("Personagem criado com sucesso via Charactermancer.");
-    this.close();
+    // Preparation can await UUID resolution. Recheck the latest visible catalog
+    // before creating anything, in case an item was removed during that wait.
+    if(repository){
+      if(repository!==this._catalogRepository)throw Error("Charactermancer fechado.");
+      await this._ensureData();
+      const warnings=this._validateCreation();
+      if(warnings.length)throw Error(warnings.join(" "));
+    }
+    // Preserve the existing embedded-Item creation pipeline (including native
+    // preCreateItem hooks). Compensate only the newly created actor on failure.
+    const actor = await Actor.create(actorData, {renderSheet:false});
+    if(!actor)throw Error("A criação do personagem foi cancelada.");
+    try{
+      if(fixedItems.length){
+        const created=await actor.createEmbeddedDocuments("Item", fixedItems);
+        if(created?.length!==fixedItems.length)throw Error("Nem todos os itens foram criados.");
+      }
+    }catch(error){
+      try{
+        const deleted=await actor.delete();
+        if(!deleted)throw Error("Exclusão cancelada.");
+      }catch(rollbackError){
+        console.error("MMC | Falha ao remover personagem incompleto",actor.id,rollbackError);
+        // Do not allow an immediate retry to produce another partial Actor.
+        this._characterCreated=true;
+        throw Error("Falha ao criar itens e remover o personagem incompleto; avise o Mestre para revisar "+actor.name+".",{cause:error});
+      }
+      throw error;
+    }
+    this._characterCreated=true;
+    ui.notifications?.info("Personagem criado com sucesso via Charactermancer.");
+    try{await this.close();}catch(error){console.warn("MMC | Personagem criado; falha ao fechar assistente",error);}
+    // Sheet rendering is not part of the document transaction.
+    try{await actor.sheet?.render(true);}catch(error){console.warn("MMC | Personagem criado; falha ao abrir ficha",error);}
+
   }
 }
 

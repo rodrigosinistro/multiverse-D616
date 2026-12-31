@@ -1,3 +1,4 @@
+import {authorityGM,registerAuthorityHandler,requestAuthority,keyedQueue} from './multiplayer-authority.mjs';
 import {isEffectChangeType} from './active-effect-types.mjs';
 /**
  * Resize Other (Marvel Multiverse RPG) — target-directed, permanent, non-damaging.
@@ -10,9 +11,7 @@ import { availableShrinkSizes } from './shrink-size.mjs';
 import { syncActorTokenSize, RESIZE_SKIP_OPTION, effectiveActorTokenSize } from './token-size.mjs';
 
 const SYSTEM = 'multiverse-d616';
-const SCOPE = 'resize-other-v0214';
-const SOCKET = `system.${SYSTEM}`;
-const REQUESTS = new Map();
+const resizeWrites=keyedQueue();
 const VALUES = Object.freeze(['microscopic','miniature','tiny','little','small','average','big','huge','gigantic','titanic','gargantuan']);
 const effectsOf = actor => Array.from(actor?.effects?.contents ?? actor?.effects ?? []);
 const changesOf = effect => effect?.system?.changes ?? effect?.changes ?? [];
@@ -25,8 +24,7 @@ const powerLevel = (actor, kind) => effectsItems(actor).reduce((max,item) => {
 const effectsItems = actor => Array.from(actor?.items?.contents ?? actor?.items ?? []);
 const current = actor => effectsOf(actor).find(effect=>!effect.disabled && effect?.flags?.[SYSTEM]?.resizeOtherChoice===true);
 const userIsGM = () => Boolean(globalThis.game?.user?.isGM);
-const primaryGM = () => game.users?.activeGM ?? Array.from(game.users?.contents??[]).find(u=>u.isGM&&u.active);
-const id = () => globalThis.foundry?.utils?.randomID?.() ?? `r${Date.now()}${Math.random().toString(16).slice(2)}`;
+const primaryGM=authorityGM;
 
 export function isResizeOtherPower(item) {
   return item?.type==='power' && ['resize other','resize others'].includes(cleanName(item?.name));
@@ -77,6 +75,7 @@ export function withinTouch(casterToken,targetToken,gridPx) {
 export function validateResizeOtherUse({caster,item,targetToken,choice,voluntary,sourceToken,gridSize}) {
   if(!isResizeOtherPower(item)) throw new Error('Poder inválido para Resize Other.');
   if(!caster||!targetToken?.actor) throw new Error('Selecione um token que represente um personagem.');
+  if(!sourceToken?.actor||!(sourceToken.actor===caster||(caster.uuid&&sourceToken.actor.uuid===caster.uuid)))throw new Error('O token de origem não pertence ao personagem que usa Resize Other.');
   const target=targetToken.actor;
   if(caster?.uuid===target?.uuid || (sourceToken && sourceToken?.id===targetToken?.id)) throw new Error('Use Grow/Shrink para mudar seu próprio tamanho.');
   if(!withinTouch(sourceToken,targetToken,gridSize)) throw new Error('Resize Other exige tocar o alvo (aproxime os tokens).');
@@ -152,9 +151,9 @@ export async function applyResizeOtherToTarget(target,choice,caster,item,config)
 }
 
 function actorByUuid(uuid){return globalThis.fromUuid?.(uuid)??Promise.resolve(null);}
-async function executeResize({casterUuid,itemId,targetTokenUuid,casterTokenUuid,choice,voluntary,requesterId}) {
+async function executeResize({casterUuid,itemId,targetTokenUuid,casterTokenUuid,choice,voluntary},user) {
   const caster=await actorByUuid(casterUuid), token=await actorByUuid(targetTokenUuid);
-  const from=await actorByUuid(casterTokenUuid), user=game.users?.get?.(requesterId);
+  const from=await actorByUuid(casterTokenUuid);
   if(!caster||!token||!from||!user?.active) throw new Error('Ator, alvo ou usuário não encontrado.');
   if(!user.isGM && !caster.testUserPermission?.(user,'OWNER')) throw new Error('O usuário não controla o personagem que usa o poder.');
   const item=caster.items?.get?.(itemId)??effectsItems(caster).find(i=>i.id===itemId);
@@ -175,42 +174,29 @@ async function executeResize({casterUuid,itemId,targetTokenUuid,casterTokenUuid,
     });
     if(!consent) throw new Error('O Mestre não confirmou que o alvo aceita Resize Other.');
   }
-  return applyResizeOtherToTarget(token.actor,choice,caster,item,CONFIG.MULTIVERSE_D616);
-}
-
-/** Register a single system socket listener. GM revalidates all mutations. */
-export function registerResizeOtherSocket(){
-  if(!globalThis.game?.socket?.on||game.multiverseD616?._resizeOtherSocketRegistered) return;
-  const namespace=game.multiverseD616=game.multiverseD616??{};
-  namespace._resizeOtherSocketRegistered=true;
-  game.socket.on(SOCKET,data=>{
-    if(data?.scope!==SCOPE) return;
-    if(data.type==='RESULT' && data.requesterId===game.user?.id){
-      const pending=REQUESTS.get(data.requestId);if(!pending)return;
-      REQUESTS.delete(data.requestId);clearTimeout(pending.timeout);
-      pending.resolve(data.ok?data.result:{error:data.error??'Falha ao aplicar Resize Other.'});
-    }
-    if(data.type==='REQUEST' && userIsGM() && (!primaryGM() || game.user?.id===primaryGM()?.id)){
-      void (async()=>{
-        let result=null,error=null;
-        try{result=await executeResize(data);}catch(e){error=String(e?.message??e);console.error(`[${SYSTEM}] Resize Other:`,e);}
-        game.socket.emit(SOCKET,{scope:SCOPE,type:'RESULT',requestId:data.requestId,requesterId:data.requesterId,ok:!error,error,result});
-      })();
-    }
+  return resizeWrites(token.actor.uuid??token.actor.id,async()=>{
+    validateResizeOtherUse({caster,item,targetToken:token,sourceToken:from,choice,voluntary,gridSize});
+    return applyResizeOtherToTarget(token.actor,choice,caster,item,CONFIG.MULTIVERSE_D616);
   });
 }
-export async function requestResizeOther(caster,item,prompt) {
+
+/** Register the document-authorized receiver once. */
+export function registerResizeOtherSocket(){
+  const ns=game.multiverseD616??={};
+  if(ns._resizeOtherSocketRegistered)return;
+  ns._resizeOtherSocketRegistered=true;
+  registerAuthorityHandler('resizeOther',(data,user)=>{
+    if(!userIsGM()||game.user.id!==primaryGM()?.id)throw Error('Resize Other exige Mestre autorizado.');
+    return executeResize(data,user);
+  });
+}
+export async function requestResizeOther(caster,item,prompt){
   const args={casterUuid:caster.uuid,itemId:item.id,targetTokenUuid:prompt.targetTokenUuid,
-    casterTokenUuid:prompt.casterTokenUuid,choice:prompt.choice,voluntary:prompt.voluntary,
-    requesterId:game.user?.id};
-  if(userIsGM()) return executeResize(args);
-  if(!primaryGM()?.active) throw new Error('É necessário um Mestre conectado para redimensionar outro personagem.');
-  return await new Promise((resolve,reject)=>{
-    const requestId=id();
-    const timeout=setTimeout(()=>{REQUESTS.delete(requestId);reject(new Error('O Mestre não respondeu à solicitação de Resize Other.'));},60000);
-    REQUESTS.set(requestId,{resolve,reject,timeout});
-    game.socket.emit(SOCKET,{scope:SCOPE,type:'REQUEST',requestId,...args});
-  }).then(result=>{if(result?.error) throw new Error(result.error);return result;});
+    casterTokenUuid:prompt.casterTokenUuid,choice:prompt.choice,voluntary:prompt.voluntary};
+  const gm=primaryGM();
+  if(userIsGM()&&(!gm||gm.id===game.user.id))return executeResize(args,game.user);
+  if(!gm?.active)throw Error('É necessário um Mestre conectado para redimensionar outro personagem.');
+  return requestAuthority('resizeOther',args,gm,{timeout:120000});
 }
 /** Returns null when cancelled. No Focus is spent until this dialog resolves. */
 export async function promptResizeOtherChoice(item,caster){

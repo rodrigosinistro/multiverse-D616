@@ -26,7 +26,7 @@ function rig() {
 
 test('Vehicle 1.0 keeps separate native Actor type and sheet without replacing NPCs',()=>{
  const manifest=JSON.parse(read('../system.json')),template=JSON.parse(read('../template.json'));
- assert.equal(manifest.version,'0.3.0');
+ assert.equal(manifest.version,'0.3.17');
  assert.deepEqual(template.Actor.types,['character','npc','vehicle']);
  const main=read('../multiverse-d616.mjs');
  assert.match(main,/class MarvelMultiverseVehicle extends MarvelMultiverseActorBase/);
@@ -108,6 +108,7 @@ test('Deleting the ship restores crew visibility instead of stranding hidden tok
 test('Turn tracker skips synchronized passengers, without exempting ship movement',()=>{
  const tracker=read('../scripts/combat/turn-tracker.mjs');
  assert.match(tracker,/tokenDocument\?\.getFlag\?\.\(SYSTEM_ID,'embarked'\)/);
- assert.match(tracker,/options\?\.d616VehicleSync/);
+ assert.match(read('../scripts/movement-concentration.mjs'),/d616VehicleSync===true/);
+ assert.match(tracker,/tokenMovementIntent\(tokenDocument,options\?\.movement,options,userId\)/);
  assert.match(tracker,/function captureCoordinateOrigin/);
 });

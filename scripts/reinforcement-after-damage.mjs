@@ -133,7 +133,7 @@ export async function applyRetroactiveReinforcement({messageId,sourcePowerId,tar
   let spent=false,focusUpdated=false,healthUpdated=false,marked=false,flagSet=false;
   const priorFlag=message.getFlag(S,'mmdrReinforcementApplied')??[];
   try{
-   spent=!!(await tracker.consumeReaction(combatant));
+   spent=(await tracker.consumeReaction(combatant,{receipt:true}));
    if(!spent)throw Error('Não foi possível consumir a Reação.');
    await owner.update({'system.focus.value':focus-cost});focusUpdated=true;
    const refund=Math.min(candidate.healthRefund,Math.max(0,finiteNumber(target.system?.health?.max,Infinity)-currentHealth));
@@ -146,7 +146,7 @@ export async function applyRetroactiveReinforcement({messageId,sourcePowerId,tar
    if(flagSet)try{await message.setFlag(S,'mmdrReinforcementApplied',priorFlag);}catch(e){console.error('[D616] Reforço: falha ao reverter recibo',e);}
    if(healthUpdated)try{await target.update({'system.health.value':currentHealth});}catch(e){console.error('[D616] Reforço: falha ao estornar Health',e);}
    if(focusUpdated)try{await owner.update({'system.focus.value':focus});}catch(e){console.error('[D616] Reforço: falha ao estornar Focus',e);}
-   if(spent)try{await tracker.refundReaction?.(combatant);}catch(e){console.error('[D616] Reforço: falha ao estornar Reação',e);}
+   if(spent)try{await tracker.refundReaction?.(combatant,spent);}catch(e){console.error('[D616] Reforço: falha ao estornar Reação',e);}
    throw error;
   }
   try{await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:owner}),

@@ -126,7 +126,7 @@ test('v186: Reinforced Skeleton and Speed Run references reuse established engin
  const pre=main.indexOf('checkNativePowerUse(this.actor,this)');
  const paid=main.indexOf('mmCommitFocusForPowerUse(this.actor, preFocus)');
  const applied=main.indexOf('commitNativePowerAfterFocus(this.actor,this,');
- const tracked=main.lastIndexOf('turnTracker?.trackItemUse?.(this,isTelespot(this)?lot13Context.resource:null)');
- assert.ok(pre>0&&pre<paid&&paid<applied&&applied<tracked);
+ const tracked=main.indexOf('turnReceipt=await tracker?.reserveItemUse?.(this,');
+ assert.ok(pre>0&&pre<tracked&&tracked<paid&&paid<applied);
  assert.match(main,/nativeEffect\?\.kind==='native-recovery'/);
 });

@@ -88,7 +88,8 @@ async function execute(ctx){
  const actualCombatant=combatAction(payer,sourceToken);
  if(initialTurn!==turnKey()||c?.id!==actualCombatant?.id)throw Error('O turno mudou. Tente novamente.');
  const before=Number(target.system[mode].value),delta=karmaRecoveryDelta(target.system[mode],amount),karma=points(payer);
- if(c&&!(await game.multiverseD616.turnTracker.consumeAction(c)))throw Error('Ação Padrão indisponível.');
+ const actionReceipt=c?await game.multiverseD616.turnTracker.consumeAction(c,{receipt:true}):null;
+ if(c&&!actionReceipt)throw Error('Ação Padrão indisponível.');
  try{
   if(payer.uuid===target.uuid)await payer.update({'system.karma.value':karma-1,...(delta?{[`system.${mode}.value`]:before+delta}:{})});
   else{
@@ -96,7 +97,7 @@ async function execute(ctx){
    try{if(delta)await target.update({[`system.${mode}.value`]:before+delta});}
    catch(error){await payer.update({'system.karma.value':karma});throw error;}
   }
- }catch(error){if(c)await game.multiverseD616.turnTracker.refundAction?.(c);throw error;}
+ }catch(error){if(c)await game.multiverseD616.turnTracker.refundAction?.(c,actionReceipt);throw error;}
  const label=`Karma — ${modes[mode]} (${abilityKey==='res'?'Resilience':'Vigilance'} TN 10)`;
  const result=`${outcome?.label??'FALHA'} — ${target.name}: +${delta} ${mode==='health'?'Health':'Focus'} (calculado ${amount}).`;
  await roll.toMessage({speaker:ChatMessage.getSpeaker({actor:target}),flavor:`${label} — ${esc(result)}`,flags:{[S]:{nativeKarmaRecovery:true,powerCheck:true}}},{messageMode:"public"});

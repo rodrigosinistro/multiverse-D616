@@ -66,7 +66,7 @@ test('Focus variable: native form, input min/max, non-stacking cost, bounded tot
 });
 test('Modernized UI flows occur before Focus spend, no legacy dialogs for key use flows',()=>{
   const base=readFileSync(new URL('../multiverse-d616.mjs',import.meta.url),'utf8');
-  assert.match(base,/import \{ chooseD616Dialog, promptD616FocusExtra \}/);
+  assert.match(base,/import \{ chooseD616Dialog, promptD616FocusExtra, waitD616Dialog \}/);
   assert.match(base,/requestPowerRoll = await chooseD616Dialog/);
   assert.match(base,/const chosen = await promptD616FocusExtra/);
   assert.match(base,/newSpent = await promptD616FocusExtra/);
@@ -81,6 +81,6 @@ test('Modernized UI flows occur before Focus spend, no legacy dialogs for key us
   assert.match(css,/\.m616-dialog-v14/);
   assert.match(css,/\.form-footer/);
   const manifest=JSON.parse(readFileSync(new URL('../system.json',import.meta.url),'utf8'));
-  assert.equal(manifest.version,'0.3.0');
+  assert.equal(manifest.version,'0.3.17');
   assert.ok(manifest.styles.includes('styles/dialog-v14.css'));
 });

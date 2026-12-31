@@ -194,3 +194,16 @@ test('v190: Item.roll intercepts these powers BEFORE generic Focus/Concentration
  assert.match(stub,/userId/);
  assert.doesNotMatch(stub,/eval\(/);
 });
+
+test('v0311: support denied by authoritative turn tracker cannot debit Focus, heal or publish results',async()=>{
+ const caster=actor(),target=actor({health:20});
+ const combat={started:true,id:'fight',round:1,turn:0,combatants:[{id:'source',actor:caster}],combatant:{id:'source',actor:caster}};
+ const req=context('Healing Hands','Healing',caster,target,{spent:10,combat});
+ const restore=gmSetup();let requests=0;
+ game.combat=combat;
+ game.multiverseD616.turnTracker.trackItemUse=async()=>{requests++;return false;};
+ try{
+   await assert.rejects(executeNativeSupportTransaction(req),/Recurso de turno indisponível/);
+   assert.equal(requests,1);assert.equal(caster.system.focus.value,70);assert.equal(target.system.health.value,20);
+ }finally{restore();}
+});

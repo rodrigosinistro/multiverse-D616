@@ -114,7 +114,7 @@ test('presentation queues results, shows text only on success, clears after 2.5 
 });
 test('manifest and stylesheet register only original local feedback assets, thin outline and reduced motion',()=>{
   const manifest=JSON.parse(readFileSync(new URL('../system.json',import.meta.url)));
-  assert.equal(manifest.version,'0.3.0');
+  assert.equal(manifest.version,'0.3.17');
   assert.ok(manifest.esmodules.includes('scripts/fantastic-animations.mjs'));
   assert.ok(manifest.styles.includes('styles/fantastic-animations.css'));
   const css=readFileSync(new URL('../styles/fantastic-animations.css',import.meta.url),'utf8');

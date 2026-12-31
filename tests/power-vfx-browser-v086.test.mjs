@@ -52,7 +52,7 @@ test('v086: both item sheets and copied powers support library button and indepe
   assert.match(main,/await this\.item\.update\(\{'flags\.multiverse-d616\.vfx':\{\.\.\.current,file:path\}\}\)/);
   assert.match(attached,/mm-vfx-browse-attached/);
   assert.match(attached,/document\?\.removeEventListener\?\.\('click',browseHandler,true\)/);
-  assert.match(attached,/return result \? updateAttachedPower\(carrier,id,result\) : null/);
+  assert.match(attached,/return result && typeof result === "object" \? updateAttachedPower\(carrier,id,result\) : null/);
   assert.ok(manifest.styles.includes('styles/power-vfx-browser.css'));
-  assert.equal(manifest.version,'0.3.0');
+  assert.equal(manifest.version,'0.3.17');
 });

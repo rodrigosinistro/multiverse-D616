@@ -1,3 +1,4 @@
+import {authorityGM,registerAuthorityHandler,requestAuthority,keyedQueue} from '../multiplayer-authority.mjs';
 /**
  * Vehicle 1.0: token-bound crew, selected-scene boarding, and visible/hidden
  * passenger modes. GM is the single authority for crew updates. This module
@@ -14,6 +15,8 @@ import { crewInitiativeEntries, combatantActorId, duplicateCrewCombatantIds } fr
 
 const MSG = '[Multiverse-D616 Vehicles]';
 const pendingCombatCrew = new Map();
+const crewQueue=keyedQueue();
+const crewWrite=operation=>crewQueue('crew',operation);
 const GAME_ACTOR = 'Actor';
 function notify(message, kind='warn') { ui.notifications?.[kind]?.(message); }
 function isPrimaryGm() {
@@ -102,16 +105,13 @@ export function hudVehicleContext(selectedToken, user=game.user) {
 
 /** A tripulante desembarca gratuitamente: a chamada sempre usa o movimento
  * de teleporte interno e nunca registra consumo no Turn Tracker. */
-export async function requestVehicleDisembark(context) {
-  if(!context?.ship || !context.member)return false;
-  if(game.user?.isGM) return disembarkPassenger(context.shipActor,context.member.tokenId);
-  if(!game.users?.activeGM) throw Error('É necessário um Mestre conectado para desembarcar.');
-  game.socket.emit('system.multiverse-d616',{
-    type:'d616VehicleDisembark',sceneId:context.ship.parent?.id,
-    shipTokenId:context.ship.id,memberTokenId:context.member.tokenId,
-    requesterId:game.user.id,
-  });
-  return true; // request sent, not a claim that disembark completed
+export async function requestVehicleDisembark(context){
+  if(!context?.ship||!context.member)return false;
+  const gm=authorityGM();
+  if(game.user?.isGM&&(!gm||gm.id===game.user.id))return crewWrite(()=>disembarkLocal(context.shipActor,context.member.tokenId,context.ship));
+  if(!gm)throw Error('É necessário um Mestre conectado para desembarcar.');
+  return requestAuthority('vehicleCrew',{operation:'disembark',sceneId:context.ship.parent?.id,
+    shipTokenId:context.ship.id,memberTokenId:context.member.tokenId},gm);
 }
 
 /** Select the ship token in the tracker: replace it with each embarked
@@ -193,12 +193,9 @@ function passengerToken(scene, actor, ship) {
   return candidates.length === 1 ? candidates[0] : null;
 }
 
-export async function boardPassenger(vehicleActor, passenger, explicitToken=null) {
-  requireGM();
-  const ship = requireShip(vehicleActor);
-  const scene = ship.parent;
-  const token = explicitToken ?? passengerToken(scene, passenger, ship);
-  if (!token || token.parent?.id !== scene.id || token.id === ship.id)
+async function boardLocal(vehicleActor,ship,token){
+  const scene=ship.parent;
+  if (!token || token.parent?.id !== scene.id || token.id === ship.id||!scene.tokens?.get?.(token.id)||!scene.tokens?.get?.(ship.id))
     throw Error('O tripulante precisa ter um token nesta cena. Se houver vários, selecione o token correto antes de embarcar.');
   if (!token.actor || token.actor.type === 'vehicle') throw Error('Veículos não podem embarcar como tripulantes.');
   const boarded = token.getFlag(VEHICLE_SCOPE,VEHICLE_BOARD_KEY);
@@ -227,9 +224,7 @@ export async function boardPassenger(vehicleActor, passenger, explicitToken=null
   await grantVehicleCrewOwnership(vehicleActor, token.actor);
   return true;
 }
-export async function disembarkPassenger(vehicleActor, id) {
-  requireGM();
-  const ship = requireShip(vehicleActor);
+async function disembarkLocal(vehicleActor,id,ship){
   const scene = ship.parent;
   const crew = normalizeVehicleCrew(ship.getFlag(VEHICLE_SCOPE,VEHICLE_CREW_KEY));
   const entry = crew.find(c => c.tokenId === id);
@@ -248,8 +243,7 @@ export async function disembarkPassenger(vehicleActor, id) {
   // Access remains OWNER after disembarking; only the GM may change it manually.
   return true;
 }
-export async function setCrewRole(vehicleActor, tokenId, role) {
-  requireGM(); const ship=requireShip(vehicleActor);
+async function setCrewRoleLocal(vehicleActor,tokenId,role,ship){
   const crew=normalizeVehicleCrew(ship.getFlag(VEHICLE_SCOPE,VEHICLE_CREW_KEY));
   if (!crew.some(c=>c.tokenId===tokenId)) return false;
   const selectedRole=normalizeVehicleRole(role);
@@ -258,9 +252,8 @@ export async function setCrewRole(vehicleActor, tokenId, role) {
   await ship.setFlag(VEHICLE_SCOPE,VEHICLE_CREW_KEY,updated);
   return true;
 }
-export async function setVehicleVisibility(vehicleActor, mode) {
-  requireGM();
-  const ship=vehicleTokenForActor(vehicleActor),scene=ship?.parent;
+async function setVehicleVisibilityLocal(vehicleActor,mode,ship){
+  const scene=ship?.parent;
   const requested=normalizeVehicleVisibility(mode);
   const crew=normalizeVehicleCrew(ship?.getFlag?.(VEHICLE_SCOPE,VEHICLE_CREW_KEY));
   const updates=ship ? seatOptions(scene,ship,crew,requested) : [];
@@ -269,6 +262,35 @@ export async function setVehicleVisibility(vehicleActor, mode) {
   if (updates.length) await scene.updateEmbeddedDocuments('Token',updates,
     {d616VehicleSync:true,movement:{method:'teleport'}});
   return requested;
+}
+async function crewRequest(ship,operation,extra,local){
+  requireGM();
+  const gm=authorityGM();
+  if(!gm||gm.id===game.user.id)return crewWrite(local);
+  return requestAuthority('vehicleCrew',{operation,sceneId:ship?.parent?.id,shipTokenId:ship?.id,...extra},gm);
+}
+export async function boardPassenger(vehicleActor,passenger,explicitToken=null){
+  requireGM();const ship=requireShip(vehicleActor);
+  const token=explicitToken??passengerToken(ship.parent,passenger,ship);
+  if(!token)throw Error('Selecione o token correto antes de embarcar.');
+  return crewRequest(ship,'board',{memberTokenId:token.id},()=>boardLocal(vehicleActor,ship,token));
+}
+export async function disembarkPassenger(vehicleActor,id){
+  requireGM();const ship=requireShip(vehicleActor);
+  return crewRequest(ship,'disembark',{memberTokenId:id},()=>disembarkLocal(vehicleActor,id,ship));
+}
+export async function setCrewRole(vehicleActor,tokenId,role){
+  requireGM();const ship=requireShip(vehicleActor);
+  return crewRequest(ship,'role',{memberTokenId:tokenId,role},()=>setCrewRoleLocal(vehicleActor,tokenId,role,ship));
+}
+export async function setVehicleVisibility(vehicleActor,mode){
+  requireGM();const ship=vehicleTokenForActor(vehicleActor);
+  if(!ship){
+    const gm=authorityGM();
+    if(gm&&gm.id!==game.user.id)return requestAuthority('vehicleCrew',{operation:'visibilityActor',actorId:vehicleActor.id,mode},gm);
+    return crewWrite(()=>setVehicleVisibilityLocal(vehicleActor,mode,null));
+  }
+  return crewRequest(ship,'visibility',{mode},()=>setVehicleVisibilityLocal(vehicleActor,mode,ship));
 }
 /**
  * Foundry 14 emits moveToken to every connected client with the ship's own
@@ -384,8 +406,11 @@ export function guardBoardedTokenMovement(token,changes,options,userId) {
   return false;
 }
 /** Release passengers if a ship token is deleted, rather than stranding hidden tokens. */
-export async function releaseDeletedVehicleToken(token) {
-  if (!isPrimaryGm()) return;
+export async function releaseDeletedVehicleToken(token){
+  if(!isPrimaryGm())return;
+  return crewWrite(()=>releaseDeletedVehicleTokenLocal(token));
+}
+async function releaseDeletedVehicleTokenLocal(token){
   const scene=token?.parent;
   if (!scene) return;
   if (token.actor?.type==='vehicle') {
@@ -493,10 +518,8 @@ export function registerVehicleHooks() {
       return;
     }
     if(userId===game.user?.id && !isPrimaryGm()) {
-      game.socket?.emit?.('system.multiverse-d616',{
-        type:'d616VehicleCombatCrew',sceneId:scene.id,shipTokenId:ship.id,
-        combatId:combatant?.parent?.id ?? game.combat?.id,requesterId:game.user.id,
-      });
+      void requestAuthority('vehicleCrew',{operation:'combat',sceneId:scene.id,shipTokenId:ship.id,
+        combatId:combatant?.parent?.id??game.combat?.id}).catch(error=>console.error(MSG,error));
       return false;
     }
     if(isPrimaryGm() && userId===game.user?.id) {
@@ -514,28 +537,35 @@ export function registerVehicleHooks() {
     }
     return false; // never add a vehicle as another character in initiative
   });
-  game.socket?.on?.('system.multiverse-d616',async (data,senderId)=>{
-    if(!isPrimaryGm() || !['d616VehicleDisembark','d616VehicleCombatCrew'].includes(data?.type))return;
-    const callerId=String(data.requesterId??'');
-    if(typeof senderId==='string' && senderId!==callerId)return;
-    const caller=game.users?.get?.(callerId);
-    const scene=game.scenes?.get?.(data.sceneId);
-    const ship=scene?.tokens?.get?.(data.shipTokenId);
-    if(!caller?.active || !ship || ship.actor?.type!=='vehicle')return;
-    const entries=normalizeVehicleCrew(ship.getFlag(VEHICLE_SCOPE,VEHICLE_CREW_KEY));
-    if(data.type==='d616VehicleCombatCrew') {
-      const canRequest=caller.isGM || ship.actor?.testUserPermission?.(caller,3);
-      const combat=game.combats?.get?.(data.combatId) ?? game.combat;
-      if(!canRequest || !combat || (combat.scene?.id && combat.scene.id!==scene.id))return;
-      try{await addVehicleCrewToCombat(combat,ship);}
-      catch(error){console.error(MSG,'Iniciativa solicitada pelo jogador',error);}
-      return;
+  registerAuthorityHandler('vehicleCrew',async(data,caller)=>{
+    if(!isPrimaryGm()||!caller?.active)throw Error('Mestre principal indisponível.');
+    if(data?.operation==='visibilityActor'&&caller.isGM){
+      const actor=game.actors?.get?.(data.actorId);
+      if(actor?.type!=='vehicle')throw Error('Veículo inválido.');
+      return crewWrite(()=>setVehicleVisibilityLocal(actor,data.mode,null));
     }
-    const member=scene?.tokens?.get?.(data.memberTokenId);
-    if(!member || !(caller.isGM || member.actor?.testUserPermission?.(caller,3)))return;
-    if(!entries.some(entry=>entry.tokenId===member.id && entry.actorId===member.actorId))return;
-    try{await disembarkPassenger(ship.actor,member.id);}
-    catch(error){console.error(MSG,'Desembarque solicitado pelo jogador',error);}
+    const scene=game.scenes?.get?.(data?.sceneId),ship=scene?.tokens?.get?.(data?.shipTokenId);
+    if(ship?.actor?.type!=='vehicle')throw Error('Veículo inválido.');
+    const member=scene.tokens?.get?.(data.memberTokenId);
+    if(data.operation==='combat'){
+      const combat=game.combats?.get?.(data.combatId)??game.combat;
+      if(!(caller.isGM||ship.actor.testUserPermission?.(caller,3))||!combat||
+        (combat.scene?.id&&combat.scene.id!==scene.id))throw Error('Combate ou permissão inválidos.');
+      await addVehicleCrewToCombat(combat,ship);return true;
+    }
+    if(data.operation==='disembark'){
+      if(!member||!(caller.isGM||member.actor?.testUserPermission?.(caller,3)))throw Error('Tripulante sem permissão.');
+      return crewWrite(async()=>{
+        const entries=normalizeVehicleCrew(ship.getFlag(VEHICLE_SCOPE,VEHICLE_CREW_KEY));
+        if(!entries.some(e=>e.tokenId===member.id&&e.actorId===member.actorId))return false;
+        return disembarkLocal(ship.actor,member.id,ship);
+      });
+    }
+    if(!caller.isGM)throw Error('Somente o Mestre pode alterar a tripulação.');
+    if(data.operation==='board')return crewWrite(()=>boardLocal(ship.actor,ship,member));
+    if(data.operation==='role')return crewWrite(()=>setCrewRoleLocal(ship.actor,data.memberTokenId,data.role,ship));
+    if(data.operation==='visibility')return crewWrite(()=>setVehicleVisibilityLocal(ship.actor,data.mode,ship));
+    throw Error('Operação de veículo desconhecida.');
   });
   Hooks.on('preUpdateToken',guardBoardedTokenMovement);
   Hooks.on('deleteToken',(token)=>{

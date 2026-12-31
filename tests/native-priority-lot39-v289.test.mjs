@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {testDocument} from './helpers/mmc-test-dom.mjs';
 import {S,flag} from '../scripts/lot32-state.mjs';
 import {LINK} from '../scripts/native-priority-lot35.mjs';
 import {REQ39,DONE39,STATE39,RESULT39,isLot39,requestLot39,resolveLot39,endLot39,sweepLot39,detectionPlan39,detectLot39,currentIllusionMembers39,registerLot39Hooks,CLOAK39,NETWORK39,HISTORY39,RESIST39,RESIST_DONE39,REMIND39,syncOwned39,remindLot39,listNetworkResistanceShortcuts,requestNetworkResistance,resolveNetworkResistance,useNetworkResistanceShortcut} from '../scripts/native-priority-lot39.mjs';
@@ -234,7 +235,7 @@ test('integration: item dispatch, request rules, hooks and manifest',()=>{
   assert.match(src,/if\(isLot39\(this\)\).*requestLot39/);
   assert.match(src,/registerLot39Hooks\(\)/);
   assert.match(read('scripts/native-request-chat-rules.mjs'),/35,36,37,39,40\]/);
-  assert.equal(JSON.parse(read('system.json')).version,'0.3.0');
+  assert.equal(JSON.parse(read('system.json')).version,'0.3.17');
 });
 test('real detection adapter uses the native private dice message, normal TN and familiar Edge',async()=>{
   const f=fixture('Fool'),m=await cast(f);
@@ -475,4 +476,63 @@ test('network forged off-scene request is rejected again by GM, while ambiguous 
   const second=await request(f,selection(f.b.uuid));
   dialog39(()=>({members:options39(f.b.uuid),forced:options39(),remoteWilling:{value:'Same remote'},remoteForced:{value:''}}));
   assert.equal(await resolveLot39(second),false);assert.equal(f.a.system.focus.value,60);assert.equal(f.bank.action,0);
+});
+
+// v0.3.2: route real rendered child clicks through the HUD, including a refused
+// request and the GM's confirmation. Previously the test only searched strings.
+function interactiveElement(tag='div'){
+  const el=testDocument.createElement(tag);
+  const names=()=>el.className.split(/\s+/).filter(Boolean);
+  el.classList={contains:c=>names().includes(c),add:c=>{el.className=[...names(),c].join(' ');},
+    remove:c=>{el.className=names().filter(x=>x!==c).join(' ');},
+    toggle(c,yes){if(yes)this.add(c);else this.remove(c);}};
+  el.closest=selectors=>{for(let e=el;e;e=e.parent)if(selectors.split(',').some(s=>e.matches(s.trim())))return e;return null;};
+  el.style.setProperty=(k,v)=>el.style[k]=v;
+  el.removeAttribute=k=>delete el.attrs[k];
+  return el;
+}
+for(const persistent of [false,true])test('v0.3.2 / Telepathic Network / 6xMTrUYWuhTRP3Jq: M real no HUD '+(persistent?'persistente':'clássico'),async()=>{
+  const f=fixture('Telepathic Network'),m=await forcedNetwork(f,[f.b.uuid],[f.d.uuid]);
+  targetTurn(f);
+  game.user=f.targetUser;
+  game.settings={get:(_s,k)=>k==='nativeActionHudPersistent'?persistent:undefined};
+  game.i18n={lang:'pt-BR',localize:k=>k};
+  canvas.tokens={controlled:[{document:f.thrown,actor:f.b}]};
+  globalThis.CONST={DOCUMENT_OWNERSHIP_LEVELS:{OWNER:3}};
+  globalThis.window={innerWidth:1500,innerHeight:900,addEventListener(){}};
+  globalThis.document={createElement:interactiveElement};
+  ui.notifications.error=assert.fail;
+  const {NativeActionHud}=await import('../scripts/native-action-hud.mjs');
+  const hud=new NativeActionHud();
+  hud.scheduleRender=()=>{}; // no browser repaint in the DOM simulation
+  const render=()=>{
+    const body=interactiveElement();
+    hud.renderPowers(body,f.b);
+    if(persistent)hud.decoratePersistentHotbar(body);
+    const btn=body.children.find(e=>e.dataset.action==='network-resistance');
+    assert.ok(btn&&!btn.disabled);
+    return btn;
+  };
+  let btn=render();
+  const count=()=>f.messages.filter(x=>flag(x,RESIST39)).length;
+  const n0=count();
+  await hud.onClick({target:btn.querySelector('img')});
+  assert.equal(count(),n0+1);
+  assert.equal(btn.disabled,true);
+  await hud.onClick({target:btn.querySelector('span')});
+  assert.equal(count(),n0+1,'nenhuma solicitação duplicada');
+  const canceled=f.messages.findLast(x=>flag(x,RESIST39));
+  assert.deepEqual(canceled.whisper.sort(),['b','gm']);
+  game.user=f.gm;
+  assert.equal(await resolveNetworkResistance(canceled,{confirm:async()=>false}),false);
+  assert.equal(f.bank.targetAction,0);
+  game.user=f.targetUser;btn=render();
+  await hud.onClick({target:btn.querySelector('span')});
+  assert.equal(count(),n0+2);
+  const accepted=f.messages.findLast(x=>flag(x,RESIST39));
+  game.user=f.gm;
+  assert.equal(await resolveNetworkResistance(accepted,{confirm:async()=>true,roll:async()=>({success:true,total:17})}),true);
+  assert.equal(f.bank.targetAction,1);
+  assert.equal(mark(f.b,NETWORK39).length,0);
+  assert.deepEqual(currentIllusionMembers39(m).map(r=>r.uuid),[f.d.uuid]);
 });

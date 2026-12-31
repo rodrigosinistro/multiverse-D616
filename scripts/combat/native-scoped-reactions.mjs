@@ -46,7 +46,7 @@ export function nativeReactionSpendOrder({state}={}){
 export function nativeScopedReactionDecision({actor,state,itemId,genericMax}={}){
   const scopes=nativeReactionScopes(actor);
   const max=Number(genericMax);
-  if(!Number.isFinite(max)||max<1)return {ok:false,reason:'Controle de Reações inválido.'};
+  if(!Number.isFinite(max)||max<0)return {ok:false,reason:'Controle de Reações inválido.'};
   const used=Number(state?.reactionUsed)||0;
   const history=nativeReactionUsage(state?.scopedReactionUsed);
   if(!Number.isInteger(used)||used<0||used<history.length||used>max+scopes.length||used-history.length>max||history.some(s=>!scopes.includes(s)))

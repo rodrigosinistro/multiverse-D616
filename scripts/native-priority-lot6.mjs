@@ -1,3 +1,4 @@
+import {waitD616Dialog} from './dialog-v14.mjs';
 import {dampenFactor} from './power-control-rules.mjs';
 /** Multiverse-D616 v0.2.228 — Control Fog real visibility correction: environmental powers.
  * Foundry v14: Region geometries + real negative AmbientLight for Darkness;
@@ -121,22 +122,22 @@ export async function chooseEnvironmentSelection(item){
   const marked=all(game.user?.targets).map(t=>t.document??t).filter(t=>t?.parent?.id===scene.id);
   if(marked.length!==1)return selectEnvironmentalCircle(item,scene);
   const D=foundry?.applications?.api?.DialogV2;
-  const mode=await D.wait({window:{title:'Silence Area — âncora da área'},rejectClose:false,
+  const mode=await waitD616Dialog({window:{title:'Silence Area — âncora da área'},rejectClose:false,
    content:`<p>Centralizar a área sobre <b>${escape(marked[0].name)}</b>, acompanhando seu movimento, ou desenhar uma área fixa?</p>`,
    buttons:[{action:'static',label:'Área fixa',default:true,callback:()=> 'static'},
     {action:'anchor',label:'Seguir alvo marcado',callback:()=> 'anchor'},
     {action:'cancel',label:'Cancelar',callback:()=>null}]});
-  if(!mode)return null;
+  if(mode!=='static'&&mode!=='anchor')return null;
   return selectEnvironmentalCircle(item,scene,{anchorToken:mode==='anchor'?marked[0]:null});
  }
  const D=foundry?.applications?.api?.DialogV2;
  if(!D?.wait)throw Error('É necessário Foundry v14 para selecionar a névoa.');
- const mode=await D.wait({window:{title:'Control Fog — escolher efeito'},rejectClose:false,
+ const mode=await waitD616Dialog({window:{title:'Control Fog — escolher efeito'},rejectClose:false,
   content:'<p>Crie uma névoa centrada no personagem ou disperse uma névoa criada por este sistema, dentro de 50 espaços por rank.</p>',
   buttons:[{action:'create',label:'Criar névoa',default:true,callback:()=> 'create'},
    {action:'disperse',label:'Dispersar névoa',callback:()=> 'disperse'},
    {action:'cancel',label:'Cancelar',callback:()=>null}]});
- if(!mode)return null;
+ if(mode!=='create'&&mode!=='disperse')return null;
  if(mode==='create')return selectEnvironmentalCircle(item,scene);
  const max=areaMaxRadiusSpaces(kind,rank(item.actor))*dampenFactor(item)*sceneGrid(scene),centre=centerToken(token,scene);
  // Only entire fog areas wholly within range can be dispersed; do not
@@ -144,10 +145,10 @@ export async function chooseEnvironmentSelection(item){
  const eligible=all(scene.regions).filter(r=>{const f=r.flags?.[S]?.nativeEnvironment;
   return f?.kind==='fog'&&f.center&&dist(centre,f.center)+Number(f.radius??0)*sceneGrid(scene)<=max+1;});
  if(!eligible.length)throw Error('Não há névoa criada pelo sistema no alcance. Névoas externas podem ser dispersadas manualmente pelo Mestre.');
- const chosen=await D.wait({window:{title:'Control Fog — dispersar'},rejectClose:false,
+ const chosen=await waitD616Dialog({window:{title:'Control Fog — dispersar'},rejectClose:false,
   content:'<p>Selecione a névoa que será dispersada.</p>',buttons:[...eligible.slice(0,12).map((r,i)=>({action:`r${i}`,label:`${r.name} (${r.id.slice(0,6)})`,callback:()=>r.id})),
    {action:'cancel',label:'Cancelar',callback:()=>null}]});
- return chosen?{version:1,kind,mode:'disperse',sceneId:scene.id,regionId:chosen,sourceTokenId:token.id}:null;
+ return eligible.some(r=>r.id===chosen)?{version:1,kind,mode:'disperse',sceneId:scene.id,regionId:chosen,sourceTokenId:token.id}:null;
 }
 export function environmentalRegionData(selection,item,sourceTokenId,scene){
  const {kind,center,radiusSpaces}=selection,size=sceneGrid(scene);

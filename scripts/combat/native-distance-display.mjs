@@ -1,3 +1,4 @@
+import {spendSpiderMovement,spiderMovementMode} from '../spider-movement.mjs';
 /** Multiverse D616 native token distance + transient movement preview (Foundry v14).
  * Uses Foundry token/grid APIs, without reusing Hover Distance code.
  * Resource accounting belongs to turn-tracker; visual paths NEVER persist.
@@ -274,26 +275,28 @@ function render() {
     const state = combatant && game.multiverseD616?.turnTracker?.getState?.(combatant);
     const grant = combatant?.getFlag?.(SYSTEM,'temporaryMovementPower');
     const temporaryTeleport = grant?.kind === 'teleport' && Number(grant.maximum)>0;
+    const spider=(!temporaryTeleport&&combatant&&game.combat?.started&&combatant.getFlag?.(SYSTEM,'nativeSpiderMovement'))?spendSpiderMovement(combatant,game.combat,distance,spiderMovementMode(source.document)):null;
+    const charged=spider?.charged??distance;
     const result = temporaryTeleport ? {
       mode:'teleport',maximum:Number(grant.maximum),
       remaining:Math.max(0,Number(grant.maximum)-distance),
       exceeds:distance > Number(grant.maximum)+1e-6,
     } : distanceStatus({actor:source.actor,token:source.document,action:source.document?.movementAction ?? 'walk',
-      used:Number(state?.movementUsed)||0,proposal:distance});
+      used:Number(state?.movementUsed)||0,proposal:charged});
     const translated = {run:'Caminhada',flight:'Voo',swim:'Natação',climb:'Escalada',
       jump:'Salto',glide:'Planar',swingline:'Balanço',levitation:'Levitação',teleport:'Teleporte'};
     const name = translated[result.mode] || result.mode;
     const previewLabel = combatant && game.combat?.started
-      ? `${name} ${format(result.maximum)} · ${label} · Restam ${format(result.remaining)}`
+      ? `${name} ${format(result.maximum)} · ${label} · Restam ${format(result.remaining)}${spider?.free>0?" · Gratuito "+format(spider.free):""}`
       : label;
     if (combatant && game.combat?.started && !temporaryTeleport) {
-      const note = movementPreviewNotice(state, result.maximum, distance);
+      const note = spider?.free>0&&charged<=1e-6?null:movementPreviewNotice(state, result.maximum, charged);
       secondaryText = note?.text ?? '';
       secondaryKind = note?.kind ?? '';
     }
     labelText = previewLabel;
     secondaryKind = secondaryKind || '';
-    var exceeds = result.exceeds;
+    var exceeds = spider?.free>0&&charged<=1e-6?false:result.exceeds;
   }
   const anchor = dragging
     ? {x:source.x + source.w/2, y:source.y, elevation:Number(source.document?.elevation ?? 0)}

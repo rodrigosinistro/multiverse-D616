@@ -10,6 +10,21 @@ const dialogApi = () => {
   return api;
 };
 
+/** Preserve native DialogV2 configuration (including render callbacks and icons)
+ * while preventing null/undefined callback values from becoming action names. */
+export async function waitD616Dialog(config, closeValue = null) {
+  const buttons = config.buttons.map(button => {
+    if (typeof button.callback !== 'function') return button;
+    const callback = button.callback;
+    return {...button, callback: async function(...args) {
+      const value = await callback.apply(this, args);
+      return value == null ? CANCEL_MARKER : value;
+    }};
+  });
+  const value = await dialogApi().wait({...config, rejectClose:false, buttons});
+  return value === CANCEL_MARKER || value == null ? closeValue : value;
+}
+
 /**
  * Choose one action. Explicit callbacks return values so no caller relies on
  * the DialogV2 default return shape. Closing with X yields closeValue.
@@ -24,18 +39,15 @@ export async function chooseD616Dialog({title,content,buttons,defaultAction=null
       action:button.action,label:button.label,
       default:button.action===defaultAction,
       callback:(_event,actionButton,dialog)=>{
-        const result=typeof button.callback==='function'
+        return typeof button.callback==='function'
           ? button.callback(actionButton,dialog) : button.value;
-        // DialogV2 substitutes `action` when a callback returns null/undefined.
-        return result == null ? CANCEL_MARKER : result;
       },
     };
   });
-  const result=await dialogApi().wait({
+  return waitD616Dialog({
     window:{title},position:{width},classes:[className,'m616-dialog-v14'],
     content,rejectClose:false,buttons:configured,
-  });
-  return result === CANCEL_MARKER || result == null ? closeValue : result;
+  }, closeValue);
 }
 
 /**

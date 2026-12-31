@@ -1,3 +1,140 @@
+## v0.3.17 — Consolidação integrada: transações de Health e Focus (2026-12-30)
+
+- Focus genérico: recibo persistido no Actor na mesma atualização que o débito/estorno, com identificação do solicitante, rejeição de repetição e bloqueio de estorno duplicado. O Mestre substituto utiliza os recibos já gravados; personagens existentes não exigem migração.
+- Health: fila por Actor compartilhada entre aplicação de dano/cura, Healing Factor (fim de turno e narrativa) e Flames of the Faltine (fim de rodada). Os recibos periódicos permanecem na mesma atualização do recurso; candidatos a reações utilizam o intervalo efetivamente aplicado.
+- Focus: Restoring Factor narrativo e Energy Absorption utilizam a fila existente; o custo fixo e o estorno da preparação não sobrescrevem outros gastos. Fora de combate, com Mestre online, recuperações narrativas do proprietário/Assistente passam pela autoridade autenticada existente; preservado o uso local autorizado quando não há Mestre.
+- Lote 07: **7 ocorrências corrigidas; 2.369 testes aprovados, zero falhas e zero ignorados**, incluindo 27 regressões/cenários integrados; preservadas regras, interfaces, compêndios, README, manuais e personagens existentes. Testes adicionais de integração e regressão; roteiro de aceite e limites em `audit/release-v0317.md`. Sem publicação automática.
+
+## v0.3.16 — Integridade dos compêndios e do Charactermancer (2026-12-30)
+
+- Origins/Occupations: correções de 54 identificações de poderes concedidos, incluindo Webcasting de Venom; Villainous, cinco concessões repetíveis, requisitos de Mighty 1/Elemental Protection 2 e classificação elemental. Atualização de 19 efeitos de powers e um efeito de Trait para a estrutura v14 do catálogo existente.
+- Charactermancer: validação final reutiliza Rank, limites, dependências e Power Sets existentes; verifica seleções removidas/alteradas no catálogo, sem modificar automaticamente personagens existentes. Cálculo prospectivo do limite de poderes.
+- Criação: Miniature e dimensões X/Y/Z do Prototype Token; preparação dos itens antes da escrita, exclusão compensatória do Actor recém-criado em caso de falha e bloqueio de acionamentos simultâneos.
+- Fichas: respeitam Power Set para poderes homônimos e multiple para Traits/Tags repetíveis, tanto na importação direta quanto em concessões.
+- Lote 06: **22 ocorrências tratadas; 2.342 testes aprovados, zero falhas e zero ignorados**, incluindo 28 regressões. Roteiro e limitações em `audit/release-v0316.md`. 775 registros principais preservados; sem migração automática de mundos, alterações de regras, README ou manuais. Sem publicação automática.
+
+## v0.3.15 — Compatibilidade e qualidade de código (2026-12-30)
+
+- HUD: gestos exclusivos de arraste e redimensionamento, limpeza de listeners no cancelamento e na remoção do HUD; operações antigas não salvam as dimensões de uma nova interface.
+- Hotbar: arraste de atributos na ficha V2, sem duplicar handlers; atualização de tooltips limpa campos antigos e descarta consultas obsoletas; criação/atribuição de macros aguarda a operação e trata falhas.
+- Tooltips: ativação/desativação durante a sessão; cards de chat usam o Actor do token da mensagem, inclusive NPCs com token desvinculado.
+- Condições: gerenciador ApplicationV2, inclusão de exemplo JSON sem corromper o conteúdo e sem duplicar o id de exemplo; um único disparo de recarga por alteração de configuração.
+- Occupations: seleção de Traits/Tags e visualização com DialogV2; busca ligada ao render efetivo, mantendo seleção múltipla, ordenação, permissões e política de duplicidade.
+- Cancelamento nativo seguro em Power Control, Control Fog, Silence Area e edição de poderes vinculados a equipamentos. Nenhuma regra do RPG, compêndio, README ou manual alterado.
+- Lote 05: **22 ocorrências tratadas; 2.314 testes aprovados, zero falhas e zero ignorados**, incluindo 23 regressões. Roteiro de aceite real em `audit/release-v0315.md`. Sem publicação automática.
+
+## v0.3.14 — Desempenho e ciclo de vida das interfaces (2026-12-30)
+
+- HUD: edições de conteúdo e confirmações internas irrelevantes não agendam novas avaliações de atalhos. Atualizações de resistência, proveniência, posse e recursos mantêm os caminhos necessários. Busca do token vinculado ao personagem atribuído percorre a coleção de combatentes uma vez; a barra de iniciativa ignora mudanças exclusivamente de contadores privados ou de outro combate.
+- Chat: índice dos pedidos de resistência do Telepathic Network e dos cards de aplicação de dano usados na verificação de Falha Fantástica. Criação, alteração e exclusão mantêm referências por ID; permissões, turno, resolução e recibos são verificados nos documentos atuais. A confirmação explícita de dano continua tendo prioridade.
+- Protocolo de autoridade: descarte de mensagens privadas internas comprovadamente expiradas após ready e verificação a cada minuto pelo Mestre principal, com dez minutos de margem. Não apaga chat comum, não repete operações, não interrompe processamento local e conserva pedidos remotos ainda sem resposta enquanto o destinatário está conectado.
+- Condições: carregamento compartilhado por geração, descarte de resultado antigo após alteração da configuração e publicação de referências somente quando o catálogo é carregado novamente. Paleta exclusiva e condições automáticas preservadas. Observadores reconectados quando a barra lateral é substituída.
+- Tooltip: não agenda frames enquanto oculto. Lote 04: **10 ocorrências corrigidas, 2.291 testes aprovados, zero falhas e zero ignorados**, incluindo 15 regressões. Sem mudanças de regras, interfaces, compêndios, README ou manuais. Ver `audit/release-v0314.md` para medições controladas e roteiro de validação real. Sem publicação automática.
+
+## v0.3.13 — Integridade Multiplayer (2026-12-30)
+
+- Dano: confirmação por Mestre principal, incluindo solicitações de Assistentes; bloqueio da origem, fila compartilhada para ataques e dano recorrente, recibos individuais por alvo e registro conjunto de recurso/recibo para atualizações diretas. Reconstrução do resultado público a partir da confirmação gravada sem repetir dano. Efeitos secundários preservados e executados pelo Mestre autorizado.
+- Concentração: ativação e substituição serializadas pela autoridade, validação de usuário, poderes próprios/equipamentos utilizáveis e efeitos ocupantes de vagas. Uma resposta aceita por prompt; cancelamento seguro de prompts órfãos/expirados, sem reativação após recarregar a sessão.
+- Resize Other: autenticação da solicitação e confirmação mediante hooks de documentos v14, correspondência exata de token e Actor de origem, verificação de alcance/consentimento preservada.
+- Iniciativa: reserva por combatente e etapa antes da rolagem, preservando a autoria local quando permitida; confirmação vinculada à rolagem e ao card original, sem aceitar valores arbitrários ou alterações tardias. A notificação de iniciativa usa o estado do combate autenticado pelo Foundry.
+- Veículos: operações de tripulação serializadas, incluindo embarques/desembarques e alterações da lista; permissões OWNER permanentes e movimento gratuito preservados. Solicitações sensíveis desse lote usam documentos privados transitórios, sem cards extras visíveis.
+- Lote 03: **20 ocorrências tratadas; 2.276 testes aprovados, zero falhas e zero ignorados**, incluindo 22 novas regressões. README, compêndios, manuais, CSS, templates e regras do RPG preservados. Limitações e roteiro de aceitação em `audit/release-v0313.md`. Validação multiplayer real pendente; sem publicação automática.
+
+## v0.3.12 — Ciclo de vida dos efeitos (2026-12-30)
+
+- Condições de poderes: registro por rolagem/condição/alvo também para efeitos independentes de dano, impedindo a reaplicação de condições já expiradas ou removidas. Hellfire Chains registra a Concentração original na criação do card; uma confirmação atrasada nunca prende o alvo nem encerra uma nova ativação. Cards antigos sem vínculo exigem adjudicação do Mestre, preservando suas condições já ativas.
+- Healing Factor: registre turnos resolvidos mesmo com Health máximo; respeite supressão, empréstimo e validade de cópias. Healing Factor, Restoring Factor e Flames of the Faltine gravam recurso e recibo na mesma atualização do Actor, isolando falhas entre personagens. A recuperação de Focus usa a fila de transações existente.
+- Flames of the Faltine: chamas não apagadas acompanham participantes de um novo combate após o encerramento do anterior; não cruzam encontros simultâneos. Recibos individuais impedem duplicação mesmo se a atualização secundária do efeito falhar.
+- Concentração: a exclusão do Item original encerra apenas sua ativação e seus efeitos vinculados. Desativar um efeito transitório encerra a ativação e libera sua vaga; reativação pelo fluxo normal do poder. Concentrações manuais e outras ativações permanecem intactas.
+- Lote 02: 11 ocorrências corrigidas; 3 riscos pendentes de decisão/validação, sem alterações nas regras correspondentes. README, manuais, compêndios e interfaces preservados. Sem publicação automática. Validação: **2.254 testes aprovados, zero falhas e zero ignorados**, incluindo 16 novas regressões. Roteiro e limitações em `audit/release-v0312.md`.
+
+## v0.3.11 — Integridade dos recursos de combate (2026-12-29)
+
+- Controle de Turno: gastos aguardam confirmação do Mestre primário, com identificação de posição de combate e recibo individual; estornos automáticos não devolvem gastos alheios. Renovação manual restrita a Mestre/Assistente. Movimento integral requer saldo; teleporte deriva a reserva do poder real e do gasto autorizado.
+- Ativação genérica reserva recursos antes de Focus/efeitos, preservando exceções passivas, uso fora do combate e ataques adicionais autorizados. Mestre pode confirmar uso excepcional manual quando o recurso estiver esgotado.
+- Focus: débito genérico serializado por Actor, estorno em falhas de ativação e correção da ordem de pagamento da manutenção. Recibos de turno integram o banco já existente.
+- Validação: **2.238 testes aprovados, zero falhas e zero ignorados**, com 18 novas regressões. Suíte completa e compêndios preservados; README, interfaces e manuais sem alterações. Roteiro de aceite e limitações em `audit/release-v0311.md`. Sem publicação automática.
+
+## v0.3.10 — Lightning Actions: errata oficial e conversão nativa (2026-12-29)
+
+- Lightning Actions: adotada a errata oficial da página 106, por aprovação do Mestre. Uma escolha por rodada: Sem Conversão (1 Ação/1 Reação), Priorizar Ataques (2/0) ou Priorizar Reação (0/2). Movimento inalterado, bônus independentes e Reações restritas preservados. Quadro DialogV2 para o proprietário ativo; Mestre decide por criaturas sem proprietário conectado. A escolha e os gastos são registrados no combatente pelo Controle de Turno. M nativo automático na iniciativa, sem regra personalizada na Central.
+- Regras antigas de Lightning Actions na Central são mantidas mas os três efeitos obsoletos (+Ação, +Reação, M) não são executados; outros efeitos e regras continuam disponíveis. Clicar no poder não gasta Reação. Capacidade zero respeitada pela validação de recursos.
+- Atualizados apenas o registro de Lightning Actions no compêndio Powers e sua referência Macros_D616; migração conservadora dos textos oficiais antigos em cópias existentes. README, manuais e demais regras preservados. Auditoria geral permanece pendente; sem publicação automática.
+- Validação: **2.220 testes aprovados, zero falhas e zero ignorados**, incluindo sete novos; roteiro em `audit/release-v0310.md`. Teste real no Foundry ainda pendente.
+
+## v0.3.9 — Revisão de regras e compatibilidade de movimentação (2026-12-29)
+
+- Lightning Actions: as regras passivas configuradas na Central não acumulam Ações ou Reações adicionais por duplicidade do mesmo poder, da mesma regra ou dos mesmos efeitos. Mantida a regra original da mesa (+1 Ação Padrão, +1 Reação, M na iniciativa quando configurados), sem aplicar a errata de conversão e sem conceder Edge na iniciativa automaticamente. As regras independentes e os interruptores da Central continuam respeitados.
+- Understand Sign Language: teste de Logic sem TN inventado, sem reutilizar alvos marcados no mapa. A seleção vazia fica congelada no card; um TN ou defesa explicitamente configurados pelo Mestre são respeitados.
+- Movimentação: removida a leitura do accessor depreciado `DatabaseUpdateOperation#forced` nos fluxos de concentração e créditos Spider. Preservadas as flags explícitas de deslocamento forçado, a distinção entre movimento voluntário/administrativo e a confirmação do Mestre quando indeterminado.
+- Revisados e preservados: Elemental/Telekinetic Barrier (regra antiga, absorção integral sem excesso por padrão, destruição apenas acima do limiar, Walls e defesas do criador); Command/Orders/Domination (ordens verbais e decisão do Mestre, sem executar ações pelo alvo); Speed Blast (Atordoado e, no Fantástico, Caído somente no alvo).
+- Mantidas as permissões atuais de EDGE/TROUBLE, privacidade da iniciativa, ataques de atributo da v0.3.8, README e compêndios. Sem publicação automática. Validação: 2.213 testes automatizados, incluindo 9 novos; execução real no Foundry pendente. Roteiro em `audit/release-v039.md`.
+
+## v0.3.8 — Ataques de atributo: alvo opcional, Ação e dano (2026-12-29)
+
+- Melee, Agility, Ego e Logic durante o combate abrem a janela original de Seleção de Alvos com a opção **Sem alvo**, além de selecionar no mapa, usar um alvo marcado e cancelar. A seleção é opcional (zero ou um), congelada no card de ataque e no card de cálculo de dano derivado; uma nova marcação não pode substituir o alvo original. Cancelar não gera rolagem nem consome recursos.
+- O ataque de atributo, com ou sem alvo, consome uma Ação Padrão do combatente correto via Controle de Turno (fila e confirmação do Mestre), inclusive fichas, HUD clássico/persistente e macros de atributos. Sem Ação disponível, o ataque é bloqueado. Non-Combat, Resilience e Vigilance continuam testes sem débito. O interruptor de automação do Controle de Turno permanece respeitado.
+- Melee e Agility causam dano em Health; Ego e Logic em Focus. A categoria segue o atributo do atacante, não a defesa redirecionada por Brawling, Evasion, Wisdom ou Integrity. Preservadas as categorias específicas de dano de poderes e armas.
+- Preservadas a privacidade dos cards de iniciativa, automações anteriores e o README/compêndios; sem publicação automática. Validação: **2.204 testes aprovados, zero falhas e zero ignorados**; 19 novos testes, incluindo integração multiplayer. Teste real no Foundry pendente; roteiro em `audit/release-v038.md`.
+
+## v0.3.7 — Testes de atributo em combate e privacidade de iniciativa (2026-12-29)
+
+- Melee, Agility, Logic e Ego: durante combate iniciado na cena, um teste normal de atributo exige exatamente um alvo na janela de Seleção de Alvos do sistema, mesmo no modo manual. Cancelar não gera rolagem nem troca os alvos anteriores. Ficha de personagem/NPC/veículo, HUD e macros usam a mesma seleção.
+- A defesa parte do mesmo atributo da rolagem, usando o resolvedor existente (Brawling, Evasion, Wisdom e Integrity), Edge/Trouble e o fluxo de confirmação do Mestre. Os testes de atributo fora de combate, Resilience/Vigilance e NON-COMBAT CHECK explícito ficam sem alvo e sem botão de dano, sem reaproveitar marcações antigas.
+- Os novos cards de iniciativa são mensagens privadas do Foundry para todos os Mestres e proprietários OWNER do combatente, inclusive múltiplos proprietários e criaturas sintéticas. Cards de outros jogadores/NPCs não aparecem para quem não os controla. Ordem, modificadores e Rodada Bônus preservados; histórico de chat não alterado.
+- Preservados compêndios, README, regras de dano existentes e publicação manual no GitHub. Validação: **2.185 testes aprovados, zero falhas e zero ignorados**; 24 novos testes. Teste real no Foundry pendente; roteiro em `audit/release-v037.md`.
+
+## v0.3.6 — Agarrões e vínculos telepáticos (2026-12-28)
+
+- Crushing Grip (Martial Arts e Super-Strength), Spin & Throw e Telekinetic Crush exigem exatamente um alvo sob agarrão válido antes de consumir Focus e Reação. Agarrões físicos manuais e a capacidade de levantar para Spin & Throw são confirmados pelo Mestre; a posição final continua sob sua decisão. Preservados rolagem, dano, condições e confirmações existentes.
+- Telekinetic Crush e Telekinetic Toss compartilham a validação de Telekinetic Grab próprio, concentração ativa e origem/destinatário exatos. Vinculação de token registrada nos novos efeitos; compatibilidade conservadora com efeitos antigos. Imobilizado de Telekinetic Crush no Sucesso Fantástico herda a origem do Telekinetic Grab, participa da mesma fuga (M / TN 20) e pode ser liberado por Telekinetic Toss. A confirmação tardia de dano não recria o agarrão já desfeito.
+- Mind Reading e Mind Interrogation agora verificam o Telepathic Link ativo e a proteção Indecipherable no Mestre, usando Logic contra Logic e os custos originais. A informação obtida permanece narrativa, sem dano ou condições novas.
+- Validação: **2.161 testes aprovados, zero falhas e zero ignorados**; 27 novos testes. Sem alterações de compêndios, README ou publicação automática. Roteiro para testar na instância Foundry em `audit/release-v036.md`.
+
+## v0.3.5 — Concentração de Shield Wall e Operations Center (2026-12-28)
+
+- O encerramento automático agora depende do gasto efetivo de Ação de Movimento no Controle de Turno, não de alterações nas coordenadas do token. A própria ativação de Shield Wall preserva sua concentração.
+- Movimento forçado identificado, sincronização veicular, ajustes de posição e desfazer não consomem créditos nem encerram concentração. Deslocamentos inteiramente gratuitos usam somente o crédito correspondente e preservam a concentração. Se houver parte paga além de um crédito gratuito, a concentração é encerrada. Teleportes com Ação Padrão ou Reação preservam a concentração.
+- Se o movimento for ambíguo e houver concentração nesses poderes, o Mestre pode classificá-lo antes de debitar créditos ou recursos. O diálogo não aparece para personagens sem os poderes concentrados; cancelar preserva saldos e concentração para conferência manual.
+- Os demais poderes concentrados, as dependências de Operations Center, automações aprovadas e compêndios foram preservados. Validação: **2.134 testes aprovados, zero falhas e zero ignorados**; 22 novos testes. Teste real no Foundry pendente; roteiro em `audit/release-v035.md`. Sem publicação automática.
+
+## v0.3.4 — Movimento gratuito de Spider-Strike e Spider-Dodge (2026-12-27)
+
+- Spider-Strike: crédito após a confirmação do resultado do ataque, inclusive erro total. Escolha o modo Corrida, Salto ou Escalada na movimentação do token; metade da velocidade desse modo, preservando o saldo em trajetos parciais do mesmo turno.
+- Spider-Dodge: vincule a Reação a um ataque de Agility contra o token. O TROUBLE continua manual no card original; após erro confirmado pelo Mestre, é liberado um único salto até a Jump Speed, mesmo fora do turno do defensor. O acerto não concede movimento. Há opção de declaração manual para ataques ocultos/narrativos.
+- Créditos autenticados e registrados pelo Mestre, independentes das Ações de Movimento normais. O HUD indica os saldos no tooltip; o medidor prevê a parte gratuita. Movimento excedente permanece sujeito ao rastreador normal; não altera teleporte, deslocamento forçado identificado, Hit n Run ou fuga das teias.
+- Créditos vencem ao mudar a posição do combate (incluindo mudança de fase), sem combinar dois créditos Spider em um único deslocamento. A medição geométrica de contingência também considera a elevação.
+- Validação: **2.112 testes aprovados, zero falhas e zero ignorados**; 24 novos testes. Sem alteração dos compêndios, README, configurações ou publicação automática. Teste real no Foundry pendente; roteiro em `audit/release-v034.md`.
+
+## v0.3.3 — Seleção de alvos e alcance (2026-12-27)
+
+- Limites de alvos dos poderes revisados aplicados antes de Focus, ações e concentração, na troca de alvos e no processamento de dano e condições. Mantida a escolha manual do Foundry e a regra de acerto conjunto de Banging Heads.
+- Alcances conhecidos dos poderes revisados reconhecidos pelo resolvedor, inclusive Reach, Rank, raio e Reach + Rank; valores explícitos da ficha prevalecem. Exceções de alcance continuam sujeitas à aprovação do Mestre quando Combate Inteligente está ativo.
+- Seleção revisada preservada na rolagem, inclusive durante prompts de Focus e outros diálogos. Não é permitido inserir um terceiro alvo posteriormente.
+- Sem mudanças nos compêndios, README, regras de danos, fugas e automações aprovadas. Seleção de inimigos em áreas de efeito continua manual; centro remoto de Elemental Barrage, créditos de movimento e demais casos narrativos permanecem fora desta etapa.
+
+- A revisão cobre **24 registros** (15 com quantidade definida, 9 sem teto numérico), incluindo controles já existentes. Foram adicionados 38 testes: **2.088 aprovados, zero falhas e zero ignorados**. Relatório e roteiro de teste real em `audit/release-v033.md`. Sem publicação automática.
+
+## v0.3.2 — Correções da auditoria de automações (2026-12-27)
+
+- **Telepathic Network:** o botão M de resistência agora aciona o fluxo de solicitação ao Mestre tanto no HUD clássico quanto no persistente.
+- **ESP:** corrigido o teste opcional de Logic contra Vigilance; cópias antigas com a combinação canônica incorreta também são tratadas pelo resolvedor.
+- **Brawling, Evasion, Integrity e Wisdom:** a prévia do chat utiliza o mesmo resolvedor de defesa que o dano e as condições, respeitando a supressão temporária e poderes anexados.
+- **Condições em ataques múltiplos:** o registro de aplicações por rolagem e destinatário impede que uma confirmação posterior recrie condições já removidas ou expiradas. A confirmação de dano é serializada por ataque. Verificados Banging Heads (duas versões), Flying Double Kick, Dance of Death, Orchestra of Overkill, Snap Shooting, Ground-Shaking Stomp e Unrelenting Smash.
+- **Coiling Crush:** a fuga usa a referência do controlador armazenada na condição, mesmo se o chat original for apagado. Sem controlador ou defesa resolvível, a tentativa não gasta recursos.
+- **Understand Spoken Language e Understand Written Language:** teste de Logic contra TN 13, sem alvo e sem dano, inclusive nas cópias antigas.
+- **Escopo:** 17 registros afetados por seis causas técnicas. Três documentos atualizados no compêndio de Powers; demais correções compartilham os resolvedores do sistema. Spider-Strike mantém a fuga Melee TN 20 da v0.3.1. Preservados IDs, quantidades, README e configurações existentes. Sem publicação automática.
+- A suíte de regressão completa passou com **2.050 testes aprovados, zero falhas e zero ignorados**. Evidências e roteiro para teste real de Mestre/jogador em `audit/release-v032.md`.
+
+## v0.3.1 — Spider-Strike e retratos no combate (2026-12-27)
+
+- **Spider-Strike** agora oferece o botão **M · Escapar: Spider-Strike** ao alvo paralisado pela teia em Sucesso Fantástico, após a confirmação do dano pelo Mestre. O teste é de **Melee contra TN 20**. É possível usar uma Reação disponível ou uma Ação Padrão no próprio turno. Falhar mantém o efeito. Um sucesso remove apenas a teia do ataque correspondente.
+- Cada alvo tem sua própria tentativa. Confirmar depois o dano de outro alvo da mesma rolagem não prende novamente quem já escapou. O sucesso comum continua causando metade do dano, sem teia. Permanecem o dano integral no Fantástico e o controle de condições na Central de Automações.
+- Os atalhos de fuga ficam no início da grade de poderes do HUD persistente, após os comandos de veículo. O texto ao passar o mouse identifica o poder e a dificuldade. A Central informa como escapar de cada poder com regra de fuga. Webcasting, Webgrabbing e Webtrapping conservam TN 16.
+- **Console e retratos**. As fichas de personagem, item e arma deixaram de imprimir dados de depuração no console. Em caso de falha de imagem, as fichas de atores, o HUD persistente, a iniciativa compacta e o Controle de Turno usam um ícone provisório e evitam novas tentativas pelo mesmo caminho por dois minutos. Um novo caminho é aceito de imediato. Essa proteção é local e preserva os documentos, as imagens e os tokens do mundo. A textura do token no mapa continua sob controle do Foundry.
+- Esta correção preserva os sete compêndios, o README e as configurações da mesa. Não há migração ou reinstalação de poderes. O deslocamento opcional após o ataque permanece manual.
+- A suíte de regressão passou com 2.026 testes, sem falhas ou testes ignorados. O roteiro de conferência no Foundry v14 está em `audit/release-v031.md`.
+
 ## v0.3.0 — Consolidação estável e otimizada (2026-12-24)
 
 Versão consolidada do sistema Multiverse-D616 para Foundry VTT v14, a partir da v0.2.304 testada pelo mantenedor. Reúne as automações, correções e melhorias aprovadas ao longo das versões 0.2.x; esta consolidação não introduz novas regras, automações ou mudanças visuais.

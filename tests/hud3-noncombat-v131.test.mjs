@@ -82,14 +82,27 @@ test('v131 button roll formula matches the displayed modifier in both modes',asy
  await rollAbility(actor,'mle');
  assert.match(FakeRoll.calls[0].formula,/@abilities\.agl\.noncom$/);
  assert.match(FakeRoll.calls[1].formula,/@abilities\.mle\.noncom$/);
- game.combat={started:true,round:1};
+ game.combat={id:'combat',started:true,round:1,turn:0};
+ let paid=0;
+ game.multiverseD616={turnTracker:{reserveAttributeAttack:async()=>{paid++;return {paid:true};}}};
+ const enemy={uuid:'Actor.enemy',name:'Enemy',items:[],effects:[],system:{abilities}};
+ const scene={id:'s',tokens:new Map()};
+ const token={id:'t',uuid:'Scene.s.Token.t',name:'Enemy',parent:scene,actor:enemy};
+ scene.tokens.set('t',token);canvas.scene=scene;
+ game.user.targets=new Set([{document:token,actor:enemy}]);
+ game.user.updateTokenTargets=()=>{};
+ globalThis.foundry={applications:{api:{DialogV2:{wait:async data=>{
+   const button=data.buttons.find(b=>b.action==='marked');
+   return button.callback({}, {form:{elements:{}}},{});
+ }}}}};
  await rollAbility(actor,'agl');
  assert.match(FakeRoll.calls[2].formula,/@abilities\.agl\.value$/);
+ assert.equal(paid,1);
 });
 
 test('v131 preserves current native ability scores for missing legacy noncom values',()=>{
  game.combat=null;
  assert.equal(abilityHudText({system:{abilities:{mle:{value:2}}}},'mle'),'+2');
  assert.equal(abilityHudText({system:{abilities:{}}},'mle'),'—');
- assert.equal(version.version,'0.3.0');
+ assert.equal(version.version,'0.3.17');
 });

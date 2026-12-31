@@ -80,7 +80,7 @@ test('HUD integra o botão Escapar e consumo de uma ação do Controle de Turno'
  const hud=readFileSync(new URL('../scripts/native-action-hud.mjs',import.meta.url),'utf8');
  const tracker=readFileSync(new URL('../scripts/combat/turn-tracker.mjs',import.meta.url),'utf8');
  assert.match(hud,/listPowerEscapes\(actor\)/);assert.match(hud,/choosePowerEscape\(actor,/);
- assert.match(tracker,/consumeAction: .*resources: \['action'\]/);
+ assert.match(tracker,/consumeAction: .*consumeTracked\(combatant,'action'/);
 });
 
 function mockAttempt({actions=0,onTurn=true}={}){

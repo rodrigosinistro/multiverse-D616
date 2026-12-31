@@ -10,15 +10,16 @@ import {resolveConditionEdges} from './condition-edge.mjs';
 import {getMarvelOutcome,normalizeConditionDefense} from './power-conditions.mjs';
 import {correctedTelepathicLinkEffect} from './telepathic-link-text.mjs';
 import {nativeRequestRules,withNativeRequestRules} from './native-request-chat-rules.mjs';
-import {findUsableAttachedPower} from './item-attached-powers.mjs';
+import {findUsableAttachedPower,getAttachedPowers,attachedPowerUsable} from './item-attached-powers.mjs';
 import {deleteLiveEffects} from './effect-write-queue.mjs';
 import {dampenedPower,boostedPower} from './power-control-rules.mjs';
 
 export const REQ35='nativeLot35Request', DONE35='nativeLot35Resolved', RESULT35='nativeLot35Result';
 export const LINK='nativeLot35Link', CONTROL='nativeLot35Control', HISTORY='nativeLot35History';
 export const RESIST_REQ='nativeLot35LinkResistanceRequest', RESIST_DONE='nativeLot35LinkResistanceResolved';
-const POWERS=Object.freeze({'Telepathic Link':'link',Command:'command',Orders:'orders',Domination:'domination'});
-const COST={link:0,command:5,orders:15,domination:20};
+const POWERS=Object.freeze({'Telepathic Link':'link',Command:'command',Orders:'orders',Domination:'domination','Mind Reading':'reading','Mind Interrogation':'interrogation'});
+const COST={link:0,command:5,orders:15,domination:20,reading:0,interrogation:5};
+const isReading=k=>k==='reading'||k==='interrogation';
 const STATUS={command:'mmrpg.telepathic-command',orders:'mmrpg.telepathic-orders',domination:'mmrpg.dominated'};
 const LABEL={command:'Comando (Command)',orders:'Ordens (Orders)',domination:'Dominado (Dominated)'};
 const HARM={none:'Sem ferir ninguém',other:'Ferir outra pessoa',self:'Ferir a si próprio'};
@@ -47,6 +48,20 @@ export function actorFor(ref){
 const actors=()=>[...new Map([...list(game.actors),...list(game.scenes).flatMap(s=>list(s.tokens).map(t=>t.actor))]
   .filter(a=>a?.uuid).map(a=>[a.uuid,a])).values()];
 const liveLink=a=>getConcentrationPowerEffects(a,{activeOnly:true}).find(e=>live(e)&&flag(e,LINK)?.version===1);
+export function mindReadingImmune(a){
+  const matches=i=>i?.type==='power'&&i.name==='Indecipherable'&&i.system?.powerSet==='Translation'&&usable(i);
+  return list(a?.items).some(i=>matches(i)||attachedPowerUsable(i,a)&&getAttachedPowers(i).some(p=>
+    matches({...p.data,id:p.id,actor:a})));
+}
+function liveReadingLink(a){
+  const links=getConcentrationPowerEffects(a,{activeOnly:true}).filter(e=>{
+    const d=flag(e,LINK),holder=flag(e,'concentrationPower'),i=findPower(a,holder?.itemId);
+    return live(e)&&holder?.transient===true&&d?.version===1&&d.kind==='link'&&d.source?.uuid===a.uuid&&
+      !!d.target?.uuid&&d.target.uuid!==a.uuid&&i?.name==='Telepathic Link'&&i.system?.powerSet==='Telepathy'&&usable(i);
+  });
+  return links.length===1?links[0]:null;
+}
+const linkFor=(a,k)=>isReading(k)?liveReadingLink(a):liveLink(a);
 const activeControls=a=>list(a?.effects).filter(e=>live(e)&&flag(e,CONTROL)?.version===1);
 const availableTarget=a=>!!a&&a.type!=='vehicle'&&!actorTimeTagged(a,game.combat);
 function history(a){const h=flag(a,HISTORY);return Array.isArray(h)?h.filter(x=>x?.uuid&&['link','command','orders','domination'].includes(x.kind)):[];}
@@ -103,7 +118,7 @@ function validate(c,{paid=false}={}){
     if(game.multiverseD616?.automationEnabled?.('concentration')===false)throw Error('Ative a automação de Concentração para manter o vínculo.');
     if(getConcentrationLevel(a)>=Math.min(getActorRank(a),6))throw Error('Limite de Concentração atingido. Encerre um poder antes de criar o vínculo.');
   }else{
-    const fx=liveLink(a);
+    const fx=linkFor(a,k);
     if(!fx||fx.id!==r.linkId)throw Error('É necessário um Telepathic Link ativo com o alvo.');
     if(!usable(findPower(a,flag(fx,'concentrationPower')?.itemId)))throw Error('Telepathic Link indisponível.');
   }
@@ -118,7 +133,9 @@ async function choose(c){
       <label>Identificação do alvo remoto <input name="remote" maxlength="160" placeholder="Preencha somente se escolher alvo remoto"></label>`,
       f=>({targetId:f.target.value,remoteName:f.remote.value.trim()}),'Solicitar ao Mestre');
   }
-  const fx=liveLink(a),link=flag(fx,LINK);
+  const fx=linkFor(a,r.kind),link=flag(fx,LINK);
+  if(isReading(r.kind))return ask(item.name,`<p>Alvo do vínculo: <b>${esc(link?.targetName)}</b>. ${COST[r.kind]} Focus · Ação Padrão.</p>
+    <p>Teste de Logic contra Logic. O Mestre adjudica a informação obtida verbalmente.</p>`,()=>({}),'Solicitar ao Mestre');
   return ask(item.name,`<p>Alvo do vínculo: <b>${esc(link?.targetName)}</b>. ${COST[r.kind]} Focus · Ação Padrão.</p>
     <p>${r.kind==='command'?'A ordem deve caber em uma ação.':r.kind==='orders'?'A ordem deve poder ser concluída em até uma hora.':'Controle permanente; ordens futuras e resistência são mediadas pelo Mestre.'}</p>
     <p>Informe a ordem verbalmente ao Mestre.</p>`,()=>({}),'Solicitar ao Mestre');
@@ -130,7 +147,7 @@ export async function requestLot35(item,{select=choose,scene=globalThis.canvas?.
   if(pending.has(a.uuid))return false;pending.add(a.uuid);
   try{
     const r={version:1,kind:kind(item),itemId:item.id,sceneId:scene.id,sourceId:source.id,turn:turn(game.combat)};
-    if(r.kind!=='link'){r.linkId=liveLink(a)?.id;if(!r.linkId)throw Error('Ative Telepathic Link primeiro.');}
+    if(r.kind!=='link'){r.linkId=linkFor(a,r.kind)?.id;if(!r.linkId)throw Error('Ative Telepathic Link primeiro.');}
     const c={r,scene,source,a,item,user},s=await select(c);if(!s)return false;
     if(r.kind==='link'){
       r.targetId=s.targetId;
@@ -142,14 +159,14 @@ export async function requestLot35(item,{select=choose,scene=globalThis.canvas?.
       }
     }
     validate(c);
-    const target=r.kind==='link'?(r.targetId==='remote'?r.remoteName:nameOf(scene.tokens.get(r.targetId))):flag(liveLink(a),LINK)?.targetName;
+    const target=r.kind==='link'?(r.targetId==='remote'?r.remoteName:nameOf(scene.tokens.get(r.targetId))):flag(linkFor(a,r.kind),LINK)?.targetName;
     return ChatMessage.create({speaker:{actor:a.id,scene:scene.id,token:source.id,alias:a.name},
       content:withNativeRequestRules(`<p><b>${esc(item.name)}</b> — ${esc(target)} · aguardando o Mestre.</p>`,nativeRequestRules(item)),
       flags:{[S]:{[REQ35]:r,nativeRequestPowerRules:nativeRequestRules(item)}}});
   }finally{pending.delete(a.uuid);}
 }
 function linkedTarget(c){
-  if(c.r.kind!=='link')return flag(liveLink(c.a),LINK)?.target;
+  if(c.r.kind!=='link')return flag(linkFor(c.a,c.r.kind),LINK)?.target;
   if(c.r.targetId==='remote')return null;
   const t=c.scene.tokens.get(c.r.targetId);
   if(!tossEligible(t)||!visible(t,c.user))throw Error('Alvo indisponível.');
@@ -167,10 +184,11 @@ function targetPlan(c,ref,approval,options={}){
   const a=actorFor(ref),k=c.r.kind;
   if(!availableTarget(a)||a.uuid===c.a.uuid)throw Error('Alvo indisponível.');
   if(k!=='link'&&!refsEqual(ref,linkedTarget(c)))throw Error('O vínculo mudou.');
+  if(isReading(k)&&mindReadingImmune(a))throw Error('Indecipherable ativo: esta mente não pode ser lida ou interrogada.');
   if(['orders','domination'].includes(k)&&(!Number.isFinite(Number(a.system?.focus?.value))||Number(a.system.focus.value)>0))
     throw Error('Este poder exige que o alvo esteja sem Focus.');
   if(k==='link'&&linkDisposition(c.a,a)==='blocked')throw Error('O alvo bloqueou uma tentativa forçada. Aguarde o próximo dia de jogo.');
-  if(k!=='link'&&(activeControls(a).some(e=>flag(e,CONTROL).kind===k)||k==='domination'&&
+  if(k!=='link'&&!isReading(k)&&(activeControls(a).some(e=>flag(e,CONTROL).kind===k)||k==='domination'&&
     (a.statuses?.has?.(STATUS[k])||list(a.effects).some(e=>live(e)&&list(e.statuses).includes(STATUS[k])))))
     throw Error('O alvo já possui este efeito. Encerre-o antes de tentar novamente.');
   const mode=k==='link'?(linkDisposition(c.a,a)==='unblockable'?'willing':approval.mode):'roll';
@@ -178,7 +196,7 @@ function targetPlan(c,ref,approval,options={}){
   if(['command','orders'].includes(k)&&!Object.hasOwn(HARM,approval.harm))throw Error('Categoria da ordem inválida.');
   const defenseKey=normalizeConditionDefense(k==='link'?'vig':'log',a),defense=Number(a.system?.abilities?.[defenseKey]?.defense);
   if(mode!=='willing'&&(!Number.isSafeInteger(defense)||defense<1))throw Error('Defesa indisponível.');
-  const edge=k!=='link'&&previous(c.a,a,k)?.edge===true;
+  const edge=k!=='link'&&!isReading(k)&&previous(c.a,a,k)?.edge===true;
   return {a,ref,mode,defense,defenseKey,edge,harm:approval.harm};
 }
 async function approve(c,ref){
@@ -194,6 +212,8 @@ async function approve(c,ref){
       f=>({ref:ref??choices.find(x=>x.uuid===f.target.value),mode:f.mode.value}),'Aprovar');
   }
   const a=actorFor(ref);
+  if(isReading(k))return ask(c.item.name,`<p><b>${esc(c.a.name)} → ${esc(a?.name)}</b> · ${COST[k]} Focus · Ação Padrão</p>
+    <p>Vínculo ativo. Confirme que as mentes podem interagir; dados narrativos serão informados verbalmente, conforme o resultado.</p>`,()=>({ref}),'Aprovar');
   return ask(c.item.name,`<p><b>${esc(c.a.name)} → ${esc(a?.name)}</b> · ${COST[k]} Focus</p>
     <p>${k==='command'?'Valide se a ordem pode ser executada em uma única ação.':k==='orders'?'Valide se o alvo está sem Focus e a ordem pode ser concluída em até uma hora.':'Valide se o alvo está sem Focus. O jogador mantém o controle de seu personagem.'}</p>
     <p>Valide a ordem comunicada verbalmente pelo jogador.</p>
@@ -231,6 +251,14 @@ export async function resolveLot35(m,{confirm=approve,roll=logicCheck,concentrat
     const c=context(m),{r,a,item,source}=c,k=r.kind;
     validate(c);const initial=linkedTarget(c),request=JSON.stringify(r);
     lock(keys,a.uuid);
+    if(isReading(k)){
+      const target=actorFor(initial);
+      if(!availableTarget(target))throw Error('O alvo do vínculo não está disponível.');
+      if(mindReadingImmune(target)){
+        globalThis.ui?.notifications?.warn?.('Indecipherable ativo: leitura/interrogatório não permitido. Nenhum recurso consumido.');
+        await finish(m,'refused',`<p><b>${esc(item.name)}</b> — indisponível. Nenhum recurso consumido.</p>`);return false;
+      }
+    }
     const approval=await confirm(c,initial);if(!approval)return false;
     const ref=initial??approval.ref;
     if(!ref||!initial&&!remoteRefs(c).some(x=>refsEqual(x,ref)))throw Error('Alvo remoto inválido.');
@@ -252,7 +280,7 @@ export async function resolveLot35(m,{confirm=approve,roll=logicCheck,concentrat
     let reserved=false,paid=false,fx=null,rollDone=false,historyBefore=null;
     await m.setFlag(S,DONE35,'processing');
     try{
-      if(tracked){reserved=!!await tracker?.trackItemUse?.(item,'action',cb);if(!reserved)throw Error('Ação Padrão indisponível.');}
+      if(tracked){reserved=await tracker?.trackItemUse?.(item,'action',cb,null,{receipt:true});if(!reserved)throw Error('Ação Padrão indisponível.');}
       ensure();
       let result={success:true,fantastic:false,total:null};
       if(p.mode!=='willing'){
@@ -264,9 +292,15 @@ export async function resolveLot35(m,{confirm=approve,roll=logicCheck,concentrat
       if(COST[k]){await a.update({'system.focus.value':focusAvailable(a)-COST[k]});paid=true;ensure({paid:true});}
       rollDone=true;historyBefore=history(a);
       if(k==='link'&&p.mode==='force')await changeHistory(a,target,k,result.success?(result.fantastic?{day:day(),mode:'unblockable',tn:result.total}:null):{day:day(),mode:'blocked'});
-      if(k!=='link')await changeHistory(a,target,k,result.success&&result.fantastic?{edge:true}:null);
+      if(k!=='link'&&!isReading(k))await changeHistory(a,target,k,result.success&&result.fantastic?{edge:true}:null);
       if(!result.success){
         await finish(m,'failed',`<p><b>${esc(item.name)}</b> — falha contra ${esc(target.name)}.${k==='link'?' Nova tentativa somente no próximo dia de jogo.':''} ${COST[k]?COST[k]+' Focus gastos.':''}</p>`);return true;
+      }
+      if(isReading(k)){
+        const note=k==='reading'?(result.fantastic?'Leia os pensamentos superficiais e faça uma pergunta simples.':'Leia os pensamentos superficiais.'):
+          (result.fantastic?'Pode obter informações mais complexas.':'Faça uma pergunta simples.');
+        await finish(m,'success',`<p><b>${esc(item.name)}</b> — ${result.fantastic?'Sucesso Fantástico':'Sucesso'} contra ${esc(target.name)}.</p><p>${note} Duração: 1 rodada; o Mestre informa a resposta verbalmente.</p>`);
+        return true;
       }
       // Store the final confirmed roll, not the original defense or pre-reroll total.
       // A same-day forced reconnection protected by a prior Fantastic reuses that
@@ -298,7 +332,7 @@ export async function resolveLot35(m,{confirm=approve,roll=logicCheck,concentrat
       if(fx)await deleteLiveEffects(k==='link'?a:target,[fx.id]);
       if(historyBefore)await a.setFlag(S,HISTORY,historyBefore);
       if(paid)await a.update({'system.focus.value':Number(a.system.focus.value)+COST[k]});
-      if(reserved&&r.turn===turn(game.combat))await tracker.refundAction(cb);
+      if(reserved&&r.turn===turn(game.combat))await tracker.refundAction(cb,reserved);
       await finish(m,rollDone?'error':'canceled',`<p><b>${esc(item.name)}</b> — não aplicado: ${esc(e.message)}.</p>`);
       warn(e);return false;
     }
@@ -355,21 +389,21 @@ export function resistanceTurn(a){
 // concentration. Invalidate on relevant document events, not token movement.
 let hudMessageCollection=null,hudLinkIndex=null;
 export function invalidateLinkResistanceHudIndex(m=null){
-  if(m!=null&&flag(m,REQ35)?.kind!=='link'&&flag(m,RESULT35)?.kind!=='link'&&!flag(m,RESIST_REQ))return false;
+  if(m!=null&&flag(m,REQ35)?.kind!=='link'&&flag(m,RESULT35)?.kind!=='link'&&!flag(m,RESIST_REQ)&&!hudLinkIndex?.ids.has(m.id))return false;
   hudLinkIndex=null;return true;
 }
 function linkHudIndex(){
   const messages=globalThis.game?.messages;
   if(hudLinkIndex&&hudMessageCollection===messages)return hudLinkIndex;
-  const targets=new Map(),requests=new Map();
+  const targets=new Map(),requests=new Map(),ids=new Set();
   const add=(map,key,id)=>{if(key&&id){if(!map.has(key))map.set(key,[]);map.get(key).push(id);}};
   for(const m of list(messages)){
     const r=flag(m,RESULT35),q=flag(m,RESIST_REQ);
-    if(r?.kind==='link'&&r.resistance)add(targets,r.target?.uuid,m.id);
-    if(q?.version===1)add(requests,q.originalId,m.id);
+    if(r?.kind==='link'&&r.resistance){add(targets,r.target?.uuid,m.id);ids.add(m.id);}
+    if(q?.version===1){add(requests,q.originalId,m.id);ids.add(m.id);}
   }
   hudMessageCollection=messages;
-  return hudLinkIndex={targets,requests};
+  return hudLinkIndex={targets,requests,ids};
 }
 function pendingResistance(m,original,card,target,stamp){
   const r=flag(m,RESIST_REQ);
@@ -472,7 +506,7 @@ export async function resolveLinkResistance(m,{confirm=null,roll=logicCheck}={})
     if(!approved){await finishResistance(m,'refused','Solicitação cancelada pelo Mestre. Nenhum recurso gasto.');return false;}
     verify();
     await m.setFlag(S,RESIST_DONE,'processing');
-    if(tracked){reserved=!!await tracker?.consumeAction?.(cb);if(!reserved)throw Error('Ação Padrão indisponível.');}
+    if(tracked){reserved=await tracker?.consumeAction?.(cb,{receipt:true});if(!reserved)throw Error('Ação Padrão indisponível.');}
     verify();
     const result=await roll({a:target,source:cb?.token,tn,modifiers:[],label:'Resistência ao Telepathic Link'});
     if(!result||typeof result.success!=='boolean'||!Number.isFinite(result.total))throw Error('Teste cancelado ou inválido.');
@@ -487,7 +521,7 @@ export async function resolveLinkResistance(m,{confirm=null,roll=logicCheck}={})
     return true;
   }catch(e){
     if(!committed){
-      if(reserved&&c?.r.turn===turn(game.combat))await tracker?.refundAction?.(c.cb);
+      if(reserved&&c?.r.turn===turn(game.combat))await tracker?.refundAction?.(c.cb,reserved);
       await finishResistance(m,'canceled',`Não aplicado: ${esc(e.message)}.`);
     }
     warn(e);return false;

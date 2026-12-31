@@ -43,7 +43,7 @@ function withGM(context){
   const old={game:globalThis.game,ChatMessage:globalThis.ChatMessage};
   let count=0;
   globalThis.game={user:{id:'gm',isGM:true},users:{activeGM:{id:'gm',isGM:true},get:id=>id==='player'?context.user:null},
-    combat:context.combat,multiverseD616:{turnTracker:{async trackItemUse(){count++},
+    combat:context.combat,multiverseD616:{turnTracker:{async trackItemUse(){count++;return true;},
       getState(){return {reactionUsed:0,reactionMax:1}}}}};
   globalThis.ChatMessage={getSpeaker:()=>({}),async create(){}};
   return {get count(){return count},restore(){Object.assign(globalThis,old)}};

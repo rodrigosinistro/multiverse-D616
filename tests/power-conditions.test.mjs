@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { POWER_CONDITIONS, conditionsForOutcome, getMarvelOutcome, normalizeConditionDefense,
-  syncPowerConditions, expirePowerConditions, confirmPowerDamageFromCard,
+  syncPowerConditions, expirePowerConditions, confirmPowerDamageFromCard, hellfireConcentrationSnapshot, HELLFIRE_BINDING,
  mustConfirmPowerDamage, filterDamageDependentRules, elementalSpecialForPower } from '../scripts/power-conditions.mjs';
 const items=JSON.parse(readFileSync(new URL('./fixtures/catalog-v302/powers.json',import.meta.url),'utf8')).items;
 const foundryRoot=new URL('../',import.meta.url);
@@ -83,6 +83,7 @@ function setupMock({name='Disrupt Nerves',defense=16,rollTotal=19,marvel=2,conce
  globalThis.CONFIG={statusEffects:{}};
  globalThis.fromUuid=async uuid=>uuid===token.uuid?token:uuid===sourceToken.uuid?sourceToken:null;
  const flags={itemId:'item1',attackTarget:pow.system.attackTarget,targets:[{uuid:token.uuid}]};
+ const binding=hellfireConcentrationSnapshot(source,pow);if(binding)flags[HELLFIRE_BINDING]=binding;
  const msg={id:'msg1',speaker:{scene:'s',token:'u',actor:'source'},rolls:[roll(rollTotal,marvel)],
   getFlag(ns,key){return flags[key];},async setFlag(ns,key,val){flags[key]=val;}};
  game.messages=new Map([['msg1',msg]]);
@@ -557,4 +558,97 @@ test('L42 Leaping Leglock applies the two prone conditions only after GM confirm
  assert.deepEqual(auto(),['mmrpg.grabbed','mmrpg.prone']);assert.equal(env.source.effects.length,1);
  env.msg.rolls=[roll(10,1)];await syncPowerConditions(env.msg);
  assert.deepEqual(env.target.effects,[manual]);assert.equal(env.source.effects.length,0);
+});
+
+test('L02-01: Flare expirado não reaparece na mesma sincronização; novo ataque funciona',async()=>{
+ const e=setupMock({name:'Flare'});
+ await syncPowerConditions(e.msg);
+ assert.equal(e.effects.length,1);
+ const old=e.effects[0].id;
+ e.combat.turn=1;e.combat.combatant=e.combat.combatants[1];
+ await expirePowerConditions(e.combat);
+ e.combat.round=2;await expirePowerConditions(e.combat);
+ assert.equal(e.effects.length,0);
+ await syncPowerConditions(e.msg);assert.equal(e.effects.length,0);
+ e.msg.rolls=[roll(25,1)];await syncPowerConditions(e.msg);
+ assert.equal(e.effects.length,1);assert.notEqual(e.effects[0].id,old);
+});
+test('L02-02: confirmação fantástica atrasada não prende com nova Concentração de Hellfire',async()=>{
+ const e=setupMock({name:'Hellfire Chains',concentration:true,marvel:1,rollTotal:25});
+ await syncPowerConditions(e.msg);assert.equal(e.effects.length,0);
+ e.source.effects.splice(0,1,{id:'con2',flags:{'multiverse-d616':{concentrationPower:{itemId:'item1'}}}});
+ const damageMessage={id:'dm1',getFlag(ns,k){return k==='sourceMessageId'?'msg1':null;}};
+ assert.equal(await confirmPowerDamageFromCard(damageMessage,'full',[{targetUuid:e.token.uuid,delta:8,category:'health'}]),true);
+ assert.equal(e.effects.length,0);assert.equal(e.source.effects[0].id,'con2');
+});
+test('L02-02b: confirmação comum atrasada não encerra nova Concentração',async()=>{
+ const e=setupMock({name:'Hellfire Chains',concentration:true,marvel:2,rollTotal:25});
+ e.source.effects.splice(0,1,{id:'con2',flags:{'multiverse-d616':{concentrationPower:{itemId:'item1'}}}});
+ e.source.deleteEmbeddedDocuments=async(_t,ids)=>{e.source.effects=e.source.effects.filter(fx=>!ids.includes(fx.id));};
+ const dm={id:'dm1',getFlag(ns,k){return k==='sourceMessageId'?'msg1':null;}};
+ await confirmPowerDamageFromCard(dm,'full',[{targetUuid:e.token.uuid,delta:8,category:'health'}]);
+ assert.deepEqual(e.source.effects.map(e=>e.id),['con2']);
+});
+test('L02-02c: card legado sem origem não cria novo agarramento nem remove o atual',async()=>{
+ const e=setupMock({name:'Hellfire Chains',concentration:true,marvel:1,rollTotal:25});
+ const dm={id:'dm1',getFlag(ns,k){return k==='sourceMessageId'?'msg1':null;}};
+ await confirmPowerDamageFromCard(dm,'full',[{targetUuid:e.token.uuid,delta:8,category:'health'}]);
+ assert.equal(e.effects.length,2);
+ await e.msg.setFlag('multiverse-d616',HELLFIRE_BINDING,null);await syncPowerConditions(e.msg);
+ assert.equal(e.effects.length,2,'não apagar condição legada já aplicada');
+ e.effects.splice(0);await syncPowerConditions(e.msg);
+ assert.equal(e.effects.length,0,'não adivinhar vínculo de card legado');
+});
+async function lifecycleFixture(){
+ const {registerPowerConditionHooks}=await import('../scripts/power-conditions.mjs');
+ const concModule=await import('../scripts/concentration.js');
+ const e=setupMock({name:'Telekinetic Grab',concentration:true});
+ const listeners=new Map();
+ globalThis.Hooks={on(n,f){if(!listeners.has(n))listeners.set(n,[]);listeners.get(n).push(f);},once(){}};
+ const fire=(name,...args)=>{for(const f of listeners.get(name)??[])f(...args);};
+ registerPowerConditionHooks();concModule.registerConcentrationEffectHooks();
+ const conc={...concModule.concentrationPowerEffectData(e.pow,true),parent:e.source,id:'con1'};
+ const otherItem={id:'other',name:'Other power',type:'power',system:{duration:'Concentration'}};
+ const other={...concModule.concentrationPowerEffectData(otherItem,true),parent:e.source,id:'conOther'};
+ e.source.items.set(otherItem.id,otherItem);e.source.effects=[conc,other,{id:'level',disabled:false,statuses:['mmrpg.concentration.2']}];
+ e.source.system.attributes={rank:{value:3}};
+ e.source.toggleStatusEffect=async function(id,{active}){
+   if(!active)this.effects=this.effects.filter(fx=>!Array.from(fx.statuses??[]).includes(id));
+   else this.effects.push({id:'level'+id,statuses:[id],disabled:false,parent:this});
+ };
+ e.source.deleteEmbeddedDocuments=async function(_type,ids){
+   for(const id of ids){
+     const fx=this.effects.find(f=>f.id===id);
+     if(fx){this.effects=this.effects.filter(f=>f.id!==id);fire('deleteActiveEffect',fx,{},'gm');}
+   }
+ };
+ await syncPowerConditions(e.msg);assert.equal(e.effects.length,1);
+ e.effects.push({id:'manual',statuses:['mmrpg.power-grabbed'],flags:{}});
+ return {...e,conc,other,fire,concModule,settle:async()=>{await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));}};
+}
+test('L02-10: excluir o item encerra somente sua Concentração e dependentes',async()=>{
+ const e=await lifecycleFixture();
+ e.source.items.delete(e.pow.id);e.pow.actor=e.source;e.pow.parent=e.source;
+ e.fire('deleteItem',e.pow,{},'gm');await e.settle();
+ assert.deepEqual(e.effects.map(f=>f.id),['manual']);
+ assert.deepEqual(e.concModule.getConcentrationPowerEffects(e.source,{activeOnly:true}).map(f=>f.id),['conOther']);
+ assert.equal(e.concModule.getConcentrationLevel(e.source),1);
+});
+test('L02-11: desativar Concentração encerra sua reserva uma vez e preserva outro poder',async()=>{
+ const e=await lifecycleFixture();
+ e.conc.disabled=true;
+ e.fire('updateActiveEffect',e.conc,{disabled:true},{},'gm');
+ e.fire('updateActiveEffect',e.conc,{disabled:true},{},'gm');
+ await e.settle();
+ assert.deepEqual(e.effects.map(f=>f.id),['manual']);
+ assert.deepEqual(e.concModule.getConcentrationPowerEffects(e.source,{activeOnly:true}).map(f=>f.id),['conOther']);
+ assert.equal(e.concModule.getConcentrationLevel(e.source),1);
+ assert.equal(e.source.effects.some(f=>f.id==='con1'),false,'reativação deve passar pelo uso normal');
+});
+test('L02-11b: outro cliente não repete a alteração da reserva',async()=>{
+ const e=await lifecycleFixture();
+ e.conc.disabled=true;
+ e.fire('updateActiveEffect',e.conc,{disabled:true},{},'player');await e.settle();
+ assert.equal(e.concModule.getConcentrationLevel(e.source),2);
+ assert.equal(e.source.effects.some(f=>f.id==='con1'),true);
 });

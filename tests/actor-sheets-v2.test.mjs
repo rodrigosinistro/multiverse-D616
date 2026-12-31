@@ -1,8 +1,10 @@
+import {portraitSource,watchPortrait} from '../scripts/portrait-images.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {normalizeItemEffectDurations} from '../scripts/active-effect-v14-compat.mjs';
+import {powerIdentity} from '../apps/charactermancer/scripts/utils/mmc-power-catalog.mjs';
 
 const main = fs.readFileSync(new URL('../multiverse-d616.mjs',import.meta.url),'utf8');
 const start = main.indexOf('const D616ActorSheetV2Base =');
@@ -49,11 +51,12 @@ const makeHarness = (actor=makeFixture()) => {
     actorHasOpenCombat:()=>false,
     prepareActiveEffectCategories:()=>({passive:[],temporary:[]}),
     ui:{notifications:{warn() {}}},
-    normalizeItemEffectDurations,
+    normalizeItemEffectDurations,powerIdentity,
     console,
     ImagePopout:class{},
     document:{createElement(){return {}}},
   };
+  Object.assign(context,{portraitSource,watchPortrait});
   vm.createContext(context);
   vm.runInContext(`${script}\nglobalThis._sheetClasses = {MarvelMultiverseCharacterSheet,MarvelMultiverseNPCSheet,d616DropActorItem,d616ActivateTab};`,context);
   return {classes:context._sheetClasses,actor,context};
@@ -101,7 +104,7 @@ test('V14 sheets preserve edit and item drop behavior while not duplicating item
   await app._onDropItem({},doc);
   assert.equal(actor.added[0].name,'Elemental Grab');
   assert.equal(actor.added[0].system.element,'Ice');
-  actor.items.push({name:'Elemental Grab',type:'power'});
+  actor.items.push({name:'Elemental Grab',type:'power',system:{powerSet:'Elemental Control'}});
   actor.added=null;
   await app._onDropItem({},doc);
   assert.equal(actor.added,null,'Duplicate power should not be created');

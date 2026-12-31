@@ -27,7 +27,7 @@
       "thumbnail": "systems/multiverse-d616/ui/official/mmrpg-setup-thumbnail.png"
     }
   ],
-  "version": "0.3.0",
+  "version": "0.3.17",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
@@ -44,6 +44,7 @@
     "scripts/combat/native-distance-display.mjs",
     "scripts/migrations/v0162-world-paths.mjs",
     "scripts/migrations/v022-power-effects.mjs",
+    "scripts/migrations/v0310-lightning-actions.mjs",
     "scripts/hover-tooltips.js",
     "scripts/hotbar-extensions.js",
     "scripts/chat-power-details.js",
@@ -184,7 +185,7 @@
   ],
   "socket": true,
   "manifest": "https://raw.githubusercontent.com/rodrigosinistro/multiverse-D616/main/system.json",
-  "download": "https://github.com/rodrigosinistro/multiverse-D616/releases/download/v0.3.0/multiverse-d616-v0.3.0.zip",
+  "download": "https://github.com/rodrigosinistro/multiverse-D616/releases/download/v0.3.17/multiverse-d616-v0.3.17.zip",
   "background": "systems/multiverse-d616/ui/official/mmrpg-background.webp",
   "grid": {
     "distance": 5,

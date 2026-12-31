@@ -33,7 +33,7 @@ test('cancelar convite não consome reação; Reação pode ser usada fora do tu
 });
 test('integração de turnos confirma gasto por socket e serializa consumo no Mestre',()=>{
  const code=readFileSync(new URL('../scripts/combat/turn-tracker.mjs',import.meta.url),'utf8');
- assert.match(code,/consumeReaction: \(combatant\)/);assert.match(code,/waitForAck:true/);
+ assert.match(code,/consumeReaction: \(combatant,options\) => consumeTracked\(combatant,\x27reaction\x27/);assert.match(code,/waitForAck:true/);
  assert.match(code,/serializeSpend\(payload, requestingUser\)/);assert.match(code,/turnTrackerResult/);
  const escapes=readFileSync(new URL('../scripts/power-escapes.mjs',import.meta.url),'utf8');
  assert.match(escapes,/createActiveEffect/);assert.match(escapes,/offeredReactions/);assert.match(escapes,/Escapar com Reação/);

@@ -214,10 +214,10 @@ export async function resolveLot33(m,{confirm=approve,roll=check,move=moveTokens
       tracker=game.multiverseD616?.turnTracker,cb=tracked?combatantFor(source):null;
     if(tracked&&!cb)throw Error('Personagem fora da iniciativa.');
     let reserved=false,paid=false,irreversible=false;
-    const refund=async()=>{if(reserved&&r.turn===turn(game.combat)){await (r.resource==='reaction'?tracker.refundReaction(cb):tracker.refundAction(cb));reserved=false;}};
+    const refund=async()=>{if(reserved&&r.turn===turn(game.combat)){await (r.resource==='reaction'?tracker.refundReaction(cb,reserved):tracker.refundAction(cb,reserved));reserved=false;}};
     await m.setFlag(S,DONE33,'processing');
     try{
-      if(tracked){reserved=!!await tracker?.trackItemUse?.(item,r.resource,cb);if(!reserved)throw Error('Recurso indisponível.');}
+      if(tracked){reserved=await tracker?.trackItemUse?.(item,r.resource,cb,null,{receipt:true});if(!reserved)throw Error('Recurso indisponível.');}
       p=refresh();
       if(r.kind==='slip'){
         irreversible=true;

@@ -66,7 +66,7 @@ test('v200: GM applies voluntary Prone through the existing authenticated suppor
  scene.tokens.list=[source,allyToken1,allyToken2];scene.tokens.values=()=>scene.tokens.list.values();
  const combat={id:'combat',started:true,combatants:[{id:'caster-combatant',actor:caster,actorId:caster.id}]};
  globalThis.game={user:{id:'gm',isGM:true},users:{activeGM:{id:'gm'}},
-  multiverseD616:{turnTracker:{getState:()=>({reactionUsed:0,reactionMax:1}),async trackItemUse(){trackCalls++;}}}};
+  multiverseD616:{turnTracker:{getState:()=>({reactionUsed:0,reactionMax:1}),async trackItemUse(){trackCalls++;return true;}}}};
  globalThis.ChatMessage={getSpeaker:()=>({alias:'Commander'}),create:async data=>data};
  try{
   const params={caster,item,scene,sourceToken:source,targetTokens:[allyToken1,allyToken2],spent:5,combat};

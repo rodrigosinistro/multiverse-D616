@@ -1,3 +1,4 @@
+import {lightningAllocation} from './lightning-actions.mjs';
 import {nativeReactionScopes} from './native-scoped-reactions.mjs';
 import {passivePowerBenefits} from '../custom-automations.mjs';
 /**
@@ -25,17 +26,17 @@ export function hasCombatReflexes(actor) {
 }
 
 /** Combat Reflexes grants one additional Reaction each round. */
-export function genericReactionMaximum(actor) {
-  return (hasCombatReflexes(actor) ? 2 : 1) + passivePowerBenefits(actor).extraReactions;
+export function genericReactionMaximum(actor,mode=null) {
+  return (hasCombatReflexes(actor) ? 2 : 1) + passivePowerBenefits(actor).extraReactions + lightningAllocation(actor,mode).reaction;
 }
-export function actorReactionMaximum(actor) {
-  return genericReactionMaximum(actor) + nativeReactionScopes(actor).length;
+export function actorReactionMaximum(actor,mode=null) {
+  return genericReactionMaximum(actor,mode) + nativeReactionScopes(actor).length;
 }
 
 /**
  * Use the live maximum even when an old Combatant flag had cached a different
  * maximum. This fixes existing actors without a destructive data migration.
  */
-export function resolveTurnResourceState(state, actor) {
-  return { ...state, actionMax: 1 + passivePowerBenefits(actor).extraActions, reactionMax: actorReactionMaximum(actor) };
+export function resolveTurnResourceState(state, actor,mode=state?.lightningMode) {
+  return { ...state, actionMax: 1 + passivePowerBenefits(actor).extraActions + lightningAllocation(actor,mode).action, reactionMax: actorReactionMaximum(actor,mode) };
 }

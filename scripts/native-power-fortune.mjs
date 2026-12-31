@@ -179,18 +179,6 @@ export function registerFortuneCleanupHooks(){
       if(ids.length)void actor.deleteEmbeddedDocuments('ActiveEffect',ids).catch(console.error);
     }
   });
-  Hooks.on('updateToken',(token,changes)=>{
-    if(!game.user?.isGM||game.users?.activeGM?.id&&game.user.id!==game.users.activeGM.id)return;
-    if(!Object.hasOwn(changes??{},'x')&&!Object.hasOwn(changes??{},'y'))return;
-    const actor=token?.actor;
-    if(!actor?.deleteEmbeddedDocuments)return;
-    const affected=concentrationEffects(actor).filter(e=>{
-      const id=e.flags?.[NS]?.concentrationPower?.itemId;
-      const item=actor.items?.get?.(id);
-      return item?.type==='power'&&item.name==='Operations Center'&&item.system?.powerSet==='Tactics';
-    });
-    if(affected.length)void actor.deleteEmbeddedDocuments('ActiveEffect',affected.map(e=>e.id)).catch(console.error);
-  });
   Hooks.on('deleteCombat',combat=>{
     if(!game.user?.isGM||game.users?.activeGM?.id&&game.user.id!==game.users.activeGM.id)return;
     const actors=[...arr(game.actors),...arr(game.scenes).flatMap(s=>tokens(s).map(t=>t.actor))];

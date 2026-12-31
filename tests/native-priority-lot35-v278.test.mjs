@@ -595,3 +595,90 @@ test('v283: simultaneous incoming links use separate M identities and TNs',async
   await endLot35(first);
   assert.deepEqual(listLinkResistanceShortcuts(f.b).map(e=>[e.id,e.tn]),[[second.id,21]]);
 });
+
+// v0.3.6: mind reading is a check, not an attack or an order.
+test('v036: exact Mind Reading and Mind Interrogation identity, no request or spent resources without link',async()=>{
+ for(const name of ['Mind Reading','Mind Interrogation']){
+  const f=fixture(),i=power(f.a,name);
+  assert.equal(isLot35(i),true);assert.equal(isLot35({...i,system:{...i.system,powerSet:'Magic'}}),false);
+  game.user=f.player;
+  await assert.rejects(requestLot35(i,{scene:f.scene,source:f.source,select:async()=>{throw Error('should not present dialog')}}),/Ative Telepathic Link/);
+  assert.equal(f.bank.action,0);assert.equal(f.a.system.focus.value,100);
+ }
+});
+test('v036: Mind Reading targets the linked Actor, Logic vs Logic +1, no damage or Control flags',async()=>{
+ const f=fixture();await link(f);next(f);
+ const i=power(f.a,'Mind Reading'),m=await request(f,i,{});
+ const old=structuredClone(f.a.flags[S]?.[HISTORY]??null),targetFocus=f.b.system.focus.value;
+ const ok=await resolveLot35(m,{confirm:async(_c,ref)=>{assert.equal(ref.uuid,f.b.uuid);return {};},
+  roll:async p=>{assert.equal(p.target.uuid,f.b.uuid);assert.equal(p.tn,16);assert.equal(p.modifiers.length,0);return success;}});
+ assert.equal(ok,true);assert.equal(flag(m,DONE35),'success');assert.match(m.content,/pensamentos superficiais/i);assert.match(m.content,/1 rodada/);
+ assert.equal(f.a.system.focus.value,100);assert.equal(f.bank.action,1);
+ assert.equal(f.b.effects.length,0);assert.equal(f.b.system.focus.value,targetFocus);assert.equal(f.a.effects.length,1);
+ assert.deepEqual(f.a.flags[S]?.[HISTORY]??null,old);assert.equal(flag(m,RESULT35),undefined);
+});
+test('v036: Mind Interrogation success, Fantastic and miss cost exactly 5 Focus and one action',async()=>{
+ for(const [outcome,expected] of [[success,/pergunta simples/i],[fantastic,/informações mais complexas/i],[failure,/falha/i]]){
+  const f=fixture();await link(f);next(f);
+  const m=await request(f,power(f.a,'Mind Interrogation'),{});
+  assert.equal(await resolveLot35(m,{confirm:async()=>({}),roll:async p=>{assert.equal(p.tn,16);assert.equal(p.modifiers.length,0);return outcome;}}),true);
+  assert.match(m.content,expected);assert.equal(f.a.system.focus.value,95);assert.equal(f.bank.action,1);assert.equal(f.b.effects.length,0);assert.equal(f.a.effects.length,1);
+  assert.equal(await resolveLot35(m),false);
+ }
+});
+test('v036: Fantastic Mind Reading allows a simple question, does not grant Edge for later checks',async()=>{
+ const f=fixture();await link(f);next(f);const i=power(f.a,'Mind Reading');
+ let m=await request(f,i,{});await resolveLot35(m,{confirm:async()=>({}),roll:async()=>fantastic});
+ assert.match(m.content,/pergunta simples/i);next(f);m=await request(f,i,{});
+ await resolveLot35(m,{confirm:async()=>({}),roll:async p=>{assert.equal(p.modifiers.length,0);return success;}});
+});
+test('v036: active Indecipherable rejects both mental reads before approval, roll, Focus and action',async()=>{
+ for(const name of ['Mind Reading','Mind Interrogation']){
+  const f=fixture();await link(f);next(f);power(f.b,'Indecipherable');
+  const m=await request(f,power(f.a,name),{});
+  assert.equal(await resolveLot35(m,{confirm:async()=>{throw Error('unexpected approval');},roll:async()=>{throw Error('unexpected roll')}}),false);
+  assert.equal(flag(m,DONE35),'refused');assert.match(m.content,/Nenhum recurso consumido/);
+  assert.equal(f.a.system.focus.value,100);assert.equal(f.bank.action,0);assert.equal(f.a.effects.length,1);
+ }
+});
+test('v036: Indecipherable immunity is scoped to canonical active power and equipped equipment',async()=>{
+ const {mindReadingImmune}=await import('../scripts/native-priority-lot35.mjs');
+ const f=fixture(),i=power(f.b,'Indecipherable');assert.equal(mindReadingImmune(f.b),true);
+ i.system.powerSet='Custom';assert.equal(mindReadingImmune(f.b),false);i.system.powerSet='Translation';
+ const e=status(f.b,'mmrpg.power-suppressed',{nativeSuppressedPowers:{itemIds:[i.id]}});
+ assert.equal(mindReadingImmune(f.b),false);e.disabled=true;assert.equal(mindReadingImmune(f.b),true);
+ f.b.items.splice(f.b.items.indexOf(i),1);
+ const carrier=doc({type:'weapon',actor:f.b,system:{equipped:false},flags:{[S]:{attachedPowers:[{id:'attached',data:{type:'power',name:'Indecipherable',system:{powerSet:'Translation',duration:'Permanent'}}}]}}});
+ f.b.items.push(carrier);assert.equal(mindReadingImmune(f.b),false);carrier.system.equipped=true;assert.equal(mindReadingImmune(f.b),true);
+});
+test('v036: link foreign, expired, disabled or broken before resolution cannot authorize a mental read',async()=>{
+ for(const mode of ['foreign','expired','disabled','missing']){
+  const f=fixture();await link(f);next(f);const i=power(f.a,'Mind Interrogation'),m=await request(f,i,{});
+  const fx=f.a.effects.find(e=>flag(e,LINK));
+  if(mode==='foreign')fx.flags[S][LINK].source.uuid=f.d.uuid;
+  if(mode==='expired')fx.duration={expired:true};
+  if(mode==='disabled')fx.disabled=true;
+  if(mode==='missing')await f.a.deleteEmbeddedDocuments('ActiveEffect',[fx.id]);
+  await assert.rejects(resolveLot35(m,{confirm:async()=>{throw Error('invalid link')}}),/Telepathic Link/);
+  assert.equal(f.bank.action,0);assert.equal(f.a.system.focus.value,100);
+ }
+});
+test('v036: protection gained or link removed while resolving refunds reserved action and does not spend Focus',async()=>{
+ for(const change of ['immune','broken']){
+  const f=fixture();await link(f);next(f);const m=await request(f,power(f.a,'Mind Interrogation'),{});
+  const result=await resolveLot35(m,{confirm:async()=>({}),roll:async()=>{
+   if(change==='immune')power(f.b,'Indecipherable');
+   else await f.a.deleteEmbeddedDocuments('ActiveEffect',[f.a.effects.find(e=>flag(e,LINK)).id]);
+   return success;
+  }});
+  assert.equal(result,false);assert.equal(f.bank.action,0);assert.equal(f.a.system.focus.value,100);
+ }
+});
+test('v036: observer cannot resolve reading; cancellation and insufficient Focus do not charge',async()=>{
+ const f=fixture();await link(f);next(f);const i=power(f.a,'Mind Interrogation'),m=await request(f,i,{});
+ game.user=f.observer;assert.equal(await resolveLot35(m,{confirm:async()=>{throw Error('observer')}}),false);
+ game.user=f.gm;assert.equal(await resolveLot35(m,{confirm:async()=>({}),roll:async()=>null}),false);
+ assert.equal(f.bank.action,0);assert.equal(f.a.system.focus.value,100);
+ f.a.system.focus.value=4;game.user=f.player;await assert.rejects(requestLot35(i,{scene:f.scene,source:f.source,select:async()=>({})}),/Focus/);
+ assert.equal(f.a.system.focus.value,4);assert.equal(f.bank.action,0);
+});

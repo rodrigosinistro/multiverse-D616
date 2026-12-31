@@ -135,7 +135,7 @@ test('native integration returns before any damage card creation and forbids tar
  assert.ok(end>start);
  const readOnly=code.slice(start,end);
  assert.match(readOnly,/if \(previewMissesOnly\) resolveMisses=true/);
- assert.match(readOnly,/if \(!previewMissesOnly && !targetRefs.length && chatMessage.isAuthor\)/);
+ assert.match(readOnly,/if \(!previewMissesOnly && !targetRefs.length && chatMessage.isAuthor && !chatMessage.getFlag\('multiverse-d616','powerTargetSelection'\)\?\.frozen\)/);
  assert.match(readOnly,/if\(resolveMisses && resolvedTargets.length && \[\.\.\.outcomes.values\(\)\].every\(x=>x && !x.success\)\)/);
  assert.doesNotMatch(readOnly,/ChatMessage\.create/);
  assert.match(code,/stampFantasticAttackPosition\(messageData, this, game.combat\)/);
@@ -152,6 +152,7 @@ test('real native preview evaluates a Fantastic miss without generating damage, 
  const {naturalSixM6,combatAttackLabel}=await import('../scripts/combat-chat-v164.mjs');
  const {boostSuccessfulOutcome,suppressFantastic}=await import('../scripts/power-control-rules.mjs');
  const {quickTossOutcome}=await import('../scripts/native-priority-lot2.mjs');
+ const {validatePowerTargets,powerTargetSelectionOptions}=await import('../scripts/power-target-rules.mjs');
  const code=readFileSync(new URL('../multiverse-d616.mjs',import.meta.url),'utf8');
  const start=code.indexOf('  async _handleDamageChatButton('),end=code.indexOf('    if (previewMissesOnly) return;',start)+'    if (previewMissesOnly) return;'.length;
  const m=makeAttack();
@@ -172,7 +173,7 @@ test('real native preview evaluates a Fantastic miss without generating damage, 
   fromUuid:async id=>docs.get(id),mmGetDamageMultiplierContext:()=>({base:3,otherBonus:0,otherPenalty:0}),
   mmD616CollectLocalTargets:()=>{throw Error('preview must not recapture targets');},
   normalizeConditionDefense,getMarvelOutcome,rollSignature,adjudicateTargetOutcome,targetResultsReady,MULTI_TARGET_DECISION_KEY,
-  naturalSixM6,combatAttackLabel,boostSuccessfulOutcome,suppressFantastic,quickTossOutcome,
+  naturalSixM6,combatAttackLabel,boostSuccessfulOutcome,suppressFantastic,quickTossOutcome,validatePowerTargets,powerTargetSelectionOptions,
   findCrossingElementalBarrier:()=>null,guardTargetDefense:()=>{throw Error('no barrier in fixture');}
  });
  let result=await fixture._handleDamageChatButton(m.id,m.flavor,{previewMissesOnly:true});
@@ -186,4 +187,13 @@ test('real native preview evaluates a Fantastic miss without generating damage, 
  m.flags[S].targets.push({uuid:'Scene.s.Token.missing'});
  assert.equal(await fixture._handleDamageChatButton(m.id,m.flavor,{previewMissesOnly:true}),undefined);
  assert.equal(notices,0);
+ // v0.3.3: execute the actual preparation entry point with an invalid saved
+ // Spider-Strike selection; no preview, roll, or damage card may be generated.
+ sourceActor.items.set('owned',{id:'owned',type:'power',name:'Spider-Strike',system:{powerSet:'Spider-Powers'}});
+ m.flags[S].itemId='owned';
+ m.flags[S].targets=[{uuid:'Scene.s.Token.b'},{uuid:'Scene.s.Token.c'},{uuid:'Scene.s.Token.d'}];
+ assert.equal(await fixture._handleDamageChatButton(m.id,m.flavor,{previewMissesOnly:true}),undefined);
+ assert.equal(notices,0);
+ assert.equal(await fixture._handleDamageChatButton(m.id,m.flavor,{previewMissesOnly:false}),undefined);
+ assert.equal(notices,1);
 });

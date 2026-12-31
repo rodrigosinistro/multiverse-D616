@@ -126,7 +126,7 @@ export async function declareNativeGuardReaction(item,{
     if(!check.ok)throw new Error(check.reason);
     const card=nativeGuardReactionCard(item,amount);
     if(!card||typeof createMessage!=='function')throw new Error('Chat indisponível.');
-    tracked=!!(await tracker.trackItemUse(item));
+    tracked=(await tracker.trackItemUse(item,null,null,null,{receipt:true}));
     if(!tracked)throw new Error('A Reação não foi autorizada.');
     if(amount>0){
       prior=focusAvailable(actor);
@@ -144,7 +144,7 @@ export async function declareNativeGuardReaction(item,{
       catch(refundError){console.error('[D616] Reação: erro no estorno de Focus',refundError);}
     }
     if(tracked){
-      try{await tracker.refundReaction?.(combatant);}
+      try{await tracker.refundReaction?.(combatant,tracked);}
       catch(refundError){console.error('[D616] Reação: erro no estorno da Reação',refundError);}
     }
     throw error;

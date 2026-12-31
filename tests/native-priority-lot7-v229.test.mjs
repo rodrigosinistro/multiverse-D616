@@ -99,7 +99,8 @@ test('v229: source includes GM-authority checks, cost preflight and tracker exem
  assert.ok(main.indexOf('lot7Selection=await selectGroupTargets(this)')<main.indexOf('activateGroupAfterPay(this,lot7Selection)'));
  assert.ok(main.includes('registerNativePriorityLot7Hooks()'));
  assert.ok(tracker.includes('groupMoveIsForced(tokenDocument)'));
- assert.ok(tracker.includes('d616GroupForced'));
+ assert.ok(tracker.includes('movementActionIntent({movement,operation'));
+ assert.ok(readFileSync(new URL('../scripts/movement-concentration.mjs',import.meta.url),'utf8').includes('d616GroupForced===true'));
 });
 test('v229: GM activation binds exact concentration and creates only target-specific effect',async()=>{
  const previous={game:globalThis.game,ChatMessage:globalThis.ChatMessage};

@@ -111,7 +111,7 @@ export function checkKillZone(item,{combat=globalThis.game?.combat,targets=[],tr
   return {ok:true,applicable:true,targetUuid:targetUuid(target),round:Number(combat.round),combatId:combat.id};
 }
 export async function finishKillZone({item,combat=globalThis.game?.combat,targetUuid:targetId,
-  tracker=globalThis.game?.multiverseD616?.turnTracker,refund=true,post=data=>globalThis.ChatMessage?.create?.(data)}={}){
+  tracker=globalThis.game?.multiverseD616?.turnTracker,refund=true,receipt=null,post=data=>globalThis.ChatMessage?.create?.(data)}={}){
   if(!isKillZone(item)||!targetId||!combat?.started)return null;
   const actor=item.actor;
   const existing=actor.getFlag?.(SYSTEM,ZONE_FLAG)??actor.flags?.[SYSTEM]?.[ZONE_FLAG]??{};
@@ -123,7 +123,7 @@ export async function finishKillZone({item,combat=globalThis.game?.combat,target
   let refunded=false;
   if(refund){
     const combatant=reactionCombatant(actor,combat);
-    if(combatant&&tracker?.refundReaction)refunded=!!(await tracker.refundReaction(combatant));
+    if(combatant&&tracker?.refundReaction)refunded=!!(await tracker.refundReaction(combatant,receipt??false));
   }
   if(typeof post==='function'){
     try{await post({speaker:{actor:actor.id,alias:actor.name},

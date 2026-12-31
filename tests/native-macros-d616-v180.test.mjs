@@ -1,3 +1,4 @@
+import {LIGHTNING_EFFECT} from '../scripts/combat/lightning-actions.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -72,6 +73,7 @@ test('v180: catalog inventory comes from REAL Powers compendium and lists exactl
   // may differ, and both versions must match exactly.
   const correction=p.powerSet==='Shield Bearer'?SHIELD_THROW_TEXT[p.name]:p.powerSet==='Telepathy'&&p.name==='Telepathic Link'?TELEPATHIC_LINK_TEXT:null;
   if(correction){assert.equal(p.effect,correction.old,p.name);assert.equal(source.system.effect,correction.current,p.name);}
+  else if(p.powerId==='udQL9oQ3jtyI2Ypc'){assert.match(p.effect,/ação padrão extra/);assert.equal(source.system.effect,LIGHTNING_EFFECT);}
   else assert.equal(p.effect,source.system.effect,p.name);
   assert.equal(p.sourceUuid,`Compendium.multiverse-d616.powers.Item.${p.powerId}`);
  }
@@ -79,7 +81,7 @@ test('v180: catalog inventory comes from REAL Powers compendium and lists exactl
 
 test('v180: new native Macro compendium is a valid foldered LevelDB, with original icons and inert scripts',()=>{
  const pack=manifest.packs.find(p=>p.name==='macros-d616');
- assert.equal(manifest.version,'0.3.0');assert.equal(pack.type,'Macro');
+ assert.equal(manifest.version,'0.3.17');assert.equal(pack.type,'Macro');
  assert.equal(pack.label,'Macros_D616');
  assert.equal(pack.ownership.PLAYER,'OBSERVER');
  assert.equal([...bundled.keys()].filter(k=>k.startsWith('!folders!')).length,27);
@@ -111,7 +113,7 @@ test('v181: registry dispatches Anger only; previous power activations are untou
  assert.equal(anger.mode,'native-active');assert.equal(anger.matched,true);
  assert.equal(planNativePowerDispatch({type:'weapon',name:'Anger'}).mode,'generic-legacy');
  const legacy=planNativePowerDispatch(mockOwned('Lightning Actions','Super-Speed'));
- assert.equal(legacy.mode,'requires-configuration');
+ assert.equal(legacy.mode,'native-active');
  const mockGame={};const api=registerNativePowerAutomationAPI(mockGame);
  assert.equal(api,registerNativePowerAutomationAPI(mockGame));
  assert.ok(Object.isFrozen(api));assert.equal(api.list().length,162);

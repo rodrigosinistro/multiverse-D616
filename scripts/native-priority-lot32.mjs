@@ -190,12 +190,12 @@ export async function resolveLot32(m,{confirm=null,roll=teleportEgoCheck,concent
     const refund=async()=>{
       if(!reserved||r.turn!==turn(game.combat))return;
       reserved=false;
-      if(r.resource==='reaction')await tracker.refundReaction(cb);else await tracker.refundAction(cb);
+      if(r.resource==='reaction')await tracker.refundReaction(cb,reserved);else await tracker.refundAction(cb,reserved);
     };
     await m.setFlag(S,DONE,'processing');
     try{
       if(tracked){
-        reserved=!!await tracker?.trackItemUse?.(useItem,r.resource,cb);
+        reserved=await tracker?.trackItemUse?.(useItem,r.resource,cb,null,{receipt:true});
         if(!reserved)throw Error('Recurso do turno indisponível.');
       }
       p=refresh();

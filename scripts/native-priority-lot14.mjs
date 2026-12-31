@@ -147,12 +147,12 @@ export async function confirmRetroactiveBrace(message){
   const refund=Math.min(braceHealthRefund(candidate,amount),Math.max(0,Number(actor.system.health.max)-health));
   let spent=false,updated=false,marked=false;
   try{
-   spent=!!(await tracker.consumeReaction(combatant));if(!spent)throw Error('Reação não autorizada.');
+   spent=(await tracker.consumeReaction(combatant,{receipt:true}));if(!spent)throw Error('Reação não autorizada.');
    if(Number(actor.system.health.value)!==health||focusAvailable(actor)!==focus)throw Error('Recursos mudaram; tente novamente.');
    await actor.update({'system.health.value':health+refund,'system.focus.value':focus-amount});updated=true;
    await damageCard.setFlag(S,'nativeRetroBraceApplied',[...applied,{targetUuid:ctx.targetUuid,amount,refund,requestId:message.id}]);marked=true;
    await message.setFlag(S,'nativeRetroBraceDone',{announcementId:announcement.id,targetUuid:ctx.targetUuid,amount,refund});
-  }catch(error){if(marked)await damageCard.setFlag(S,'nativeRetroBraceApplied',applied).catch(()=>{});if(updated)await actor.update({'system.health.value':health,'system.focus.value':focus}).catch(()=>{});if(spent)await tracker.refundReaction?.(combatant);throw error;}
+  }catch(error){if(marked)await damageCard.setFlag(S,'nativeRetroBraceApplied',applied).catch(()=>{});if(updated)await actor.update({'system.health.value':health,'system.focus.value':focus}).catch(()=>{});if(spent)await tracker.refundReaction?.(combatant,spent);throw error;}
   try{await ChatMessage.create({speaker:message.speaker,content:`<p><b>Brace for Impact:</b> ${esc(caster.name)} recuperou ${refund} Health; gastou ${amount} Focus e 1 Reação. Dano original: ${candidate.damage}; dano ignorado: ${Math.min(candidate.damage,amount)}.</p>`});}catch(e){console.warn('[D616] Brace aplicado; erro no chat',e);}
   return true;
  }finally{locks.delete(key);}

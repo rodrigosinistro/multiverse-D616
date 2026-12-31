@@ -34,7 +34,7 @@ function setup({first='doctor',turn=0,bonusIds=['doctor'],spending={actionUsed:1
   };
   let writes=0;
   const context={
-    Map,Promise,Set,Array,Number,String,
+    Map,Promise,Set,Array,Number,String,hasLightningActions:()=>false,lightningRoundKey:()=>"",scheduleLightningRound:()=>{},
     pendingSpendWrites:new Map(),SYSTEM_ID:'multiverse-d616',BONUS_ROUND_FLAG:'bonusRound',
     game:{user:{id:'gm'}},
     ui:{notifications:{info(){}}},

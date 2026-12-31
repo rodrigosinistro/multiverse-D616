@@ -13,7 +13,7 @@
   <div class="mm-v2-npc-top">
     <section class="mm-v2-npc-identity mm-v2-card" aria-label="Retrato e recursos">
       <div class="mm-v2-npc-portrait">
-        <img src="{{actor.img}}" {{#if editable}}data-edit="img"{{/if}} alt="{{actor.name}}" title="{{actor.name}}"/>
+        <img data-d616-portrait src="{{#if portraitSrc}}{{portraitSrc}}{{else}}{{actor.img}}{{/if}}" {{#if editable}}data-edit="img"{{/if}} alt="{{actor.name}}" title="{{actor.name}}"/>
       </div>
       <div class="mm-v2-npc-resources">
         <div class="mm-v2-npc-resource">

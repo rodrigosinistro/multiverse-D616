@@ -1,3 +1,4 @@
+import {createChatKeyIndex} from './chat-key-index.mjs';
 /** Lote 39 — private, observer-scoped telepathic illusions.
  * Cloak uses separate native invisibility markers; other illusions remain mental.
  * No direct token visibility, appearance, detection-mode or camera mutations.
@@ -276,7 +277,7 @@ export async function resolveLot39(m,{confirm=approve,concentrate=handleConcentr
     verify();cb=combatantFor(source);tracker=game.multiverseD616?.turnTracker;
     await m.setFlag(S,DONE39,'processing');
     if(cb&&game.multiverseD616?.automationEnabled?.('turnActions')!==false){
-      reserved=!!await tracker?.trackItemUse?.(item,'action',cb);if(!reserved)throw Error('Ação Padrão indisponível.');
+      reserved=await tracker?.trackItemUse?.(item,'action',cb,null,{receipt:true});if(!reserved)throw Error('Ação Padrão indisponível.');
     }
     verify();
     let members=p.members,resistances=[],networkNotes=[];
@@ -332,7 +333,7 @@ export async function resolveLot39(m,{confirm=approve,concentrate=handleConcentr
       if(fx)await deleteLiveEffects(c.a,[fx.id]);
       if(historyBefore!==null)await c.a.setFlag(S,HISTORY39,historyBefore);
       if(paid)await c.a.update({'system.focus.value':Number(c.a.system.focus.value)+cost(c.r.kind)});
-      if(reserved&&c.r.turn===turn())await tracker?.refundAction?.(cb);
+      if(reserved&&c.r.turn===turn())await tracker?.refundAction?.(cb,reserved);
       await finish(m,'canceled',`<p>Não aplicado: ${esc(e.message)}.</p>`);
     }
     warn(e);return false;
@@ -536,6 +537,16 @@ function pendingNetwork(m,a,e,stamp){
   const q=flag(m,RESIST39);
   return q?.version===1&&q.target?.uuid===a.uuid&&q.markerId===e.id&&q.turn===stamp&&m.speaker?.actor===a.id&&own(a,m.author??m.user)&&[undefined,null,'processing'].includes(flag(m,RESIST_DONE39));
 }
+// The index retains only candidate message IDs; turn, speaker, live owner
+// permission and resolution are rechecked on every lookup.
+const networkResistanceKey=(uuid,markerId)=>JSON.stringify([uuid,markerId]);
+const networkResistanceIndex=createChatKeyIndex(m=>{
+  const q=flag(m,RESIST39);
+  return q?.version===1&&q.target?.uuid&&q.markerId?networkResistanceKey(q.target.uuid,q.markerId):null;
+});
+export function observeNetworkResistanceHudMessage(m,{deleted=false}={}){
+  return networkResistanceIndex.observe(globalThis.game?.messages,m,{deleted});
+}
 export function listNetworkResistanceShortcuts(a,user=globalThis.game?.user){
   if(!a?.uuid||!own(a,user))return [];
   return list(a.effects).flatMap(e=>{
@@ -551,7 +562,7 @@ export function listNetworkResistanceShortcuts(a,user=globalThis.game?.user){
         if(!tracker?.consumeAction)reason='Controle de Turno indisponível.';
         else if(state&&Number(state.actionUsed)>=Number(state.actionMax))reason='Ação Padrão indisponível neste turno.';
       }
-      if(!reason&&list(game.messages).some(m=>pendingNetwork(m,a,e,turn())))reason='Solicitação de resistência aguardando o Mestre.';
+      if(!reason&&networkResistanceIndex.documents(game.messages,networkResistanceKey(a.uuid,e.id)).some(m=>pendingNetwork(m,a,e,turn())))reason='Solicitação de resistência aguardando o Mestre.';
     }catch(err){reason=err.message;}
     return [{id:e.id,tn:d.tn,sourceName:d.sourceName??'Telepata',reason}];
   });
@@ -562,11 +573,16 @@ export async function requestNetworkResistance(a,markerId){
   const e=a.effects?.get?.(markerId),d=networkMark(a,e),cb=resistanceTurn(a);
   if(primary())networkResistanceState(a,e);
   const key='network:'+a.uuid+':'+markerId;if(pending.has(key))return false;
+  // Creation remains authoritative even if a presentation hook was missed.
+  const stamp=turn();
+  if(list(game.messages).some(m=>pendingNetwork(m,a,e,stamp)))throw Error('Solicitação de resistência aguardando o Mestre.');
   pending.add(key);
   try{
-    return await ChatMessage.create({speaker:speaker(a,cb?.token),whisper:recipients(a),blind:false,
+    const request=await ChatMessage.create({speaker:speaker(a,cb?.token),whisper:recipients(a),blind:false,
       content:`<p><b>Resistir ao Telepathic Network</b> — ${esc(a.name)} · Ação Padrão · Logic TN ${d.tn}. Aguardando o Mestre.</p>`,
-      flags:{[S]:{[RESIST39]:{version:1,target:d.target,markerId,source:d.source,sourceEffectId:d.sourceEffectId,turn:turn(),combatantId:cb?.id??null}}}});
+      flags:{[S]:{[RESIST39]:{version:1,target:d.target,markerId,source:d.source,sourceEffectId:d.sourceEffectId,turn:stamp,combatantId:cb?.id??null}}}});
+    observeNetworkResistanceHudMessage(request);
+    return request;
   }finally{pending.delete(key);}
 }
 function resistanceContext39(m){
@@ -597,7 +613,7 @@ export async function resolveNetworkResistance(m,{confirm=null,roll=rollNetworkR
       `<p>${esc(a.name)} tenta romper seu vínculo com a rede de ${esc(s.a.name)}.</p><p>Ação Padrão · Logic TN ${d.tn} · 0 Focus. Sucesso remove apenas este participante; falha mantém o vínculo.</p>`,()=>true,'Aprovar e testar')))();
     if(!approved){await finishResistance39(m,'refused','Solicitação cancelada. Nenhum recurso gasto.');return false;}
     verify();await m.setFlag(S,RESIST_DONE39,'processing');
-    if(tracked){reserved=!!await tracker?.consumeAction?.(cb);if(!reserved)throw Error('Ação Padrão indisponível.');}
+    if(tracked){reserved=await tracker?.consumeAction?.(cb,{receipt:true});if(!reserved)throw Error('Ação Padrão indisponível.');}
     verify();
     const result=await roll({a,source:cb?.token,tn:d.tn,modifiers:[]});
     if(!result||typeof result.success!=='boolean'||!Number.isFinite(result.total))throw Error('Teste cancelado ou inválido.');
@@ -613,7 +629,7 @@ export async function resolveNetworkResistance(m,{confirm=null,roll=rollNetworkR
     return true;
   }catch(err){
     if(!committed){
-      if(reserved&&c?.q.turn===turn())await tracker?.refundAction?.(c.cb);
+      if(reserved&&c?.q.turn===turn())await tracker?.refundAction?.(c.cb,reserved);
       await finishResistance39(m,'canceled',`Não aplicado: ${esc(err.message)}.`);
     }
     warn(err);return false;

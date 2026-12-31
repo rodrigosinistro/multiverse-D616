@@ -114,6 +114,6 @@ test('v119: editor supports first and extra recurring effects with auto-save sna
   assert.match(ui,/ongoingAmount:field\('ongoingAmount'\)/);
   assert.match(ui,/'ongoingAmount','ongoingTurns','ongoingResource'/);
   assert.match(mmdr,/export async function applyCustomRecurringDamage/);
-  assert.match(mmdr,/await applyExactEntries\(\[entry\]/);
+  assert.match(mmdr,/await damageQueue\('damage',\(\)=>applyExactEntries\(\[entry\]/);
   assert.match(mmdr,/applyCustomRecurringDamage = applyCustomRecurringDamage/);
 });

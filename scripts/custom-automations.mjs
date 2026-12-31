@@ -1,3 +1,4 @@
+import {hasLightningActions,isLightningActions} from './combat/lightning-actions.mjs';
 import {powerSuppressed} from './power-control-rules.mjs';
 /** Multiverse-D616 v0.2.119 — Central 4.7: gatilhos de resultado por alvo e catálogo de poderes.
  * A whitelist of safe triggers/conditions/effects: no user-supplied JavaScript,
@@ -269,12 +270,18 @@ export function passiveAttackModifiers({actor,attack=false,kind='',ability='',se
  * removes its benefit. Independent matching rules add a maximum of +3 each.
  */
 export function passivePowerBenefits(actor,settings=globalThis.game?.settings){
-  const result={extraActions:0,extraReactions:0,marvelM:false,initiativeEdge:false,sources:[]};
+  const nativeLightning=hasLightningActions(actor);
+  const result={extraActions:0,extraReactions:0,marvelM:nativeLightning,initiativeEdge:false,sources:nativeLightning?['Lightning Actions']:[]};
   if(!actor||!customRulesEnabled(settings))return result;
+  // Old Lightning Actions Central rules are retained but cannot re-grant the obsolete bonuses.
   for(const rule of getCustomRules(settings)){
-    if(!rule.enabled||rule.trigger!=='passivePower'||!ownedPowersForRule(actor,rule).length||!hasRequiredStatus(rule,actor))continue;
+    if(!rule.enabled||rule.trigger!=='passivePower'||!hasRequiredStatus(rule,actor))continue;
+    const owned=ownedPowersForRule(actor,rule);
+    if(!owned.length)continue;
+    const lightning=owned.some(isLightningActions);
     let matched=false;
     for(const effect of ruleEffects(rule)){
+      if(lightning&&['extraAction','extraReaction','initiativeMarvelM'].includes(effect.effectType))continue;
       switch(effect.effectType){
         case 'extraAction':result.extraActions=Math.min(3,result.extraActions+1);matched=true;break;
         case 'extraReaction':result.extraReactions=Math.min(3,result.extraReactions+1);matched=true;break;

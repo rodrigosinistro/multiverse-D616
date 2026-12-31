@@ -1,5 +1,7 @@
 /** Lote 33: independent condition/hold identification and Elemental Form state. */
 import {list,flag,rankOf} from './lot32-state.mjs';
+import {sourceMatchesHold,restraintIdentity} from './hold-provenance.mjs';
+import {findUsableAttachedPower} from './item-attached-powers.mjs';
 import {dampenFactor} from './power-control-rules.mjs';
 import {centerOf,spaces} from './lot32-objects.mjs';
 import {destinationConflicts} from './native-priority-lot23.mjs';
@@ -15,7 +17,7 @@ export const live=e=>!!e&&!e.disabled&&!e.isSuppressed&&e.duration?.expired!==tr
 export const statuses=e=>[...new Set([...list(e?.statuses),e?.flags?.core?.statusId].filter(Boolean))];
 const holds=new Set(['mmrpg.grabbed','mmrpg.power-grabbed','mmrpg.pinned']);
 const isHold=e=>live(e)&&!e.transfer&&statuses(e).length===1&&holds.has(statuses(e)[0])&&!(e.system?.changes??e.changes??[]).length;
-const holdFlag=e=>flag(e,'powerCondition');
+const holdFlag=restraintIdentity;
 const holdKey=e=>{
   const f=holdFlag(e);
   return f?.messageId&&f?.sourceActorUuid?'roll:'+f.sourceActorUuid+':'+f.messageId+':'+(f.recipientUuid??''):'effect:'+e.id;
@@ -37,15 +39,17 @@ export function telekineticHold(source,thrown){
   if(!a||!b||a.uuid===b.uuid)return null;
   const groups=slipGroups(b);
   const matches=groups.filter(g=>g.effects.some(e=>{
-    const f=holdFlag(e),item=a.items?.get?.(f?.sourceItemId),fx=a.effects?.get?.(f?.concentrationEffectId);
-    return f?.powerName==='Telekinetic Grab'&&f.sourceActorUuid===a.uuid&&f.recipientUuid===thrown.uuid&&
+    const f=holdFlag(e),owned=a.items?.get?.(f?.sourceItemId),attached=!owned&&findUsableAttachedPower(a,f?.sourceItemId),
+      item=owned??(attached?{...attached,actor:a}:null),fx=a.effects?.get?.(f?.concentrationEffectId);
+    return f?.powerName==='Telekinetic Grab'&&sourceMatchesHold(source,f)&&f.recipientUuid===thrown.uuid&&
       f.status==='grabbed'&&official(item,'Telekinetic Grab','Telekinesis')&&usable(item)&&live(fx)&&
-      flag(fx,'concentrationPower')?.itemId===item.id;
+      flag(fx,'concentrationPower')?.transient===true&&flag(fx,'concentrationPower')?.itemId===item.id;
   }));
   if(matches.length!==1)return null;
   const g=matches[0],f=holdFlag(g.effects.find(e=>holdFlag(e)?.status==='grabbed'));
   const effects=g.effects.filter(e=>holdFlag(e)?.sourceActorUuid===a.uuid&&
-    holdFlag(e)?.concentrationEffectId===f.concentrationEffectId&&holdFlag(e)?.sourceItemId===f.sourceItemId);
+    holdFlag(e)?.concentrationEffectId===f.concentrationEffectId&&holdFlag(e)?.sourceItemId===f.sourceItemId&&
+    holdFlag(e)?.recipientUuid===thrown.uuid&&sourceMatchesHold(source,holdFlag(e)));
   return {...g,effects,other:groups.filter(x=>x.key!==g.key),concentrationId:f.concentrationEffectId};
 }
 export function tossEligible(t){

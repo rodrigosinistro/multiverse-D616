@@ -1,3 +1,4 @@
+import {chatSpeakerActor} from './chat-speaker-actor.mjs';
 const MODULE_ID = "multiverse-d616";
 const MODULE_VER = "1.0.19";
 const SETTINGS = { ENABLE:"enable", SYSTEM_ID:"systemId", TYPES:"types" };
@@ -10,6 +11,10 @@ class MMHT {
   static _targetSystemId = "multiverse-d616";
   static _tooltipEl = null;
   static _moveHandler = null;
+  static _bound = false;
+
+  static _active(){ return MMHT._enabled && game.system.id === MMHT._targetSystemId; }
+  static _hide(){ if (MMHT._tooltipEl) MMHT._tooltipEl.style.display = "none"; }
 
   static log(...args){ console.log(`[D616-HT] v${MODULE_VER}`, ...args); }
   static warn(...args){ console.warn("[D616-HT]", ...args); }
@@ -19,12 +24,12 @@ class MMHT {
     game.settings.register(MODULE_ID, SETTINGS.ENABLE, {
       name: game.i18n.localize("MMHT.Settings.Enable"),
       scope: "world", config: true, type: Boolean, default: true,
-      onChange: v => MMHT._enabled = !!v
+      onChange: v => { MMHT._enabled = !!v; if (!MMHT._active()) MMHT._hide(); }
     });
     game.settings.register(MODULE_ID, SETTINGS.SYSTEM_ID, {
       name: game.i18n.localize("MMHT.Settings.SystemId"),
       scope: "world", config: true, type: String, default: MMHT._targetSystemId,
-      onChange: v => MMHT._targetSystemId = String(v||"").trim()
+      onChange: v => { MMHT._targetSystemId = String(v||"").trim() || "multiverse-d616"; if (!MMHT._active()) MMHT._hide(); }
     });
     game.settings.register(MODULE_ID, SETTINGS.TYPES, {
       name: game.i18n.localize("MMHT.Settings.TypesLabel"),
@@ -39,10 +44,11 @@ class MMHT {
     MMHT._types = foundry.utils.mergeObject(DEFAULT_TYPES, game.settings.get(MODULE_ID, SETTINGS.TYPES) || {}, {inplace:false});
     if (game.system.id !== MMHT._targetSystemId) {
       MMHT.warn(`System id mismatch. Current: ${game.system.id} / Target: ${MMHT._targetSystemId}. Tooltips inactive.`);
-      return;
     }
-    if (!MMHT._enabled) return;
-
+    // Bind exactly once, including when disabled at startup, so toggling the
+    // setting during a session does not need a page reload.
+    if (MMHT._bound) return;
+    MMHT._bound = true;
     MMHT._createTooltipElement();
     MMHT._bindGlobal();
     MMHT._bindDelegates();
@@ -88,7 +94,7 @@ class MMHT {
 
     Hooks.on("renderChatMessageHTML", (message, html) => {
       try {
-        const actor = message.speaker?.actor ? game.actors?.get(message.speaker.actor) : null;
+        const actor = chatSpeakerActor(message);
         if (!actor) return;
         for (const el of html.querySelectorAll("[data-item-id]")) {
           const id = el.dataset.itemId;
@@ -155,7 +161,7 @@ class MMHT {
     };
     let ticking = false;
     MMHT._moveHandler = (ev) => {
-      if (ticking) return;
+      if (ticking || !MMHT._tooltipEl || MMHT._tooltipEl.style.display === "none") return;
       ticking = true;
       requestAnimationFrame(() => { move(ev); ticking = false; });
     };
@@ -177,6 +183,7 @@ class MMHT {
   }
 
   static _onHover(ev){
+    if (!MMHT._active() || !MMHT._tooltipEl) return;
     const t = ev.target;
     // Allow hovering anywhere inside the row: climb to closest parent with our dataset
     const node = (t instanceof HTMLElement) ? t.closest('[data-mmht-type]') : null;

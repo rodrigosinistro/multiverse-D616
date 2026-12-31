@@ -56,7 +56,7 @@ export function resolveNativePowerByMacroId(macroId) {
 }
 
 /** Runtime routing description: legacy powers remain with their original
- * controllers. Lightning Actions requires a configured Central passive rule. */
+ * controllers. Lightning Actions uses the native round resource controller. */
 export function planNativePowerDispatch(item) {
   const entry=resolveNativePowerAutomation(item);
   if (!entry) return Object.freeze({matched:false,mode:'generic-legacy'});
@@ -142,7 +142,7 @@ export function showMacroInfo(macroId) {
     'stand':'remoção de Caído nos aliados marcados; capacidade de levantar e alcance da voz exigem confirmação',
     'rally':'Focus recuperado após movimento confirmado; alcance da voz e movimento são manuais',
     'edge':'Edge temporário automático; o Mestre confirma alcance da voz/audição',
-    'shield-wall':'Trouble enquanto concentrado; deslocamento do token interrompe a postura e deslocamento forçado exige conferência',
+    'shield-wall':'Trouble enquanto concentrado; encerra somente ao gastar Ação de Movimento; deslocamento forçado preserva a postura',
     'generic-focus-damage':'bônus de Focus já calculado pelo motor; área e dano parcial de Supernova exigem Narrador',
     'fortune':'Edge/Trouble e manutenção de Focus automáticos; Jinx You agora exige teste Melee real; alcance visual/voz depende do Mestre',
     'spider-sense':'Trouble contra Agility versus Vigilance; percepção de perigo ainda exige decisão narrativa',
@@ -151,7 +151,7 @@ export function showMacroInfo(macroId) {
     'tactical-once':'benefício de uma única rolagem para um aliado, sem reroll automático; alcance da audição e momento da reação precisam ser confirmados pelo Mestre',
     'sense-stealth':'fontes condicionais de Edge/Trouble para perceber ou passar despercebido; o card de atributo não distingue o propósito, portanto o Mestre confirma e o reroll permanece manual',
     'spider-pheromones':'Edge situacional em testes de Ego de intimidação/persuasão enquanto concentra; a adequação social do alvo depende do Mestre',
-    'reactive-dodge':'Reação instantânea após o ataque ser anunciado/rolado; texto completo no chat; o atacante ou Mestre aplica TROUBLE no card original manualmente. Spider-Dodge permite salto opcional após erro.',
+    'reactive-dodge':'Reação instantânea após o ataque ser anunciado/rolado; texto completo no chat; o atacante ou Mestre aplica TROUBLE no card original manualmente. Spider-Dodge vinculado ao ataque libera um salto gratuito após erro confirmado pelo Mestre; TROUBLE permanece manual.',
     'reactive-guard':'Reação instantânea após gatilho, com gasto único de Reação e do Focus aplicável; texto oficial no chat. Trouble, redução de recuo, Riposte e Point-Blank Parry requerem resolução manual pelo Mestre/atacante; nenhum segundo ataque é lançado automaticamente.',
     'counterstrike-technique':'após dano Melee real e Attack Stance ativo, o Mestre calcula o dano normal do atacante contra a RD dele, divide por dois (teto) e publica um card DANO de aplicação única; requer confirmação no card pelo Mestre.',
     'elemental-ricochet':'o motor existente permite novo ataque por Sucesso Fantástico resolvido pelo Mestre (mesmo quando toda a proteção absorve o dano), alcance acumulado e linha de visão; precisa selecionar outro alvo e não gasta novo Focus/Ação.',
@@ -159,7 +159,7 @@ export function showMacroInfo(macroId) {
   const state=entry.status==='native-partial'
     ?(partialDetails[entry.handlerId]??'automação parcial: depende de decisão do Mestre')
     :entry.status==='native-active'
-    ?(entry.handlerId==='scoped-reaction'?'passiva nativa: +1 Reação por rodada, exclusiva para poderes de Reação deste Power Set, consumida pelo rastreador de turnos'
+    ?(entry.handlerId==='lightning-actions'?'passiva nativa: escolha de conversão por rodada e M na iniciativa; sem configuração personalizada':entry.handlerId==='scoped-reaction'?'passiva nativa: +1 Reação por rodada, exclusiva para poderes de Reação deste Power Set, consumida pelo rastreador de turnos'
       :entry.handlerId==='real-jinx'?'passiva nativa: Trouble contra ataques diretos elegíveis, sem somar a outro Trouble'
       :'automação nativa ativa pelo HUD ou ficha')
     :entry.status==='requires-configuration'?'depende da funcionalidade existente habilitada na Central; o compêndio não a executa'

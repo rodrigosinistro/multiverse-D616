@@ -1,4 +1,8 @@
 import {hasRestoringFactor} from './godzilla-powers.mjs';
+import {powerDisrupted,copiedPowerUsable} from './power-control-rules.mjs';
+import {loanOriginal} from './lot32-state.mjs';
+import {withFocusLock,withHealthLock,withResourceLock} from './focus-transactions.mjs';
+import {authorityGM,registerAuthorityHandler,requestAuthority} from './multiplayer-authority.mjs';
 export {hasRestoringFactor};
 import { effectiveTeamDamageReduction } from './team-maneuvers-effects.mjs';
 /** Multiverse D616 v0.2.62 — recurring Power effects with explicit timing.
@@ -23,7 +27,7 @@ export const flameFlag=effect=>effect?.flags?.[SYSTEM]?.ongoingPower?.kind===FLA
 const effects=actor=>list(actor?.effects).filter(e=>flameFlag(e)&&!e.disabled);
 export const hasFaltineFlames=actor=>effects(actor).length>0;
 const isPower=(item,name)=>item?.type==='power'&&String(item.name).trim()===name;
-export function hasHealingFactor(actor){return list(actor?.items).some(i=>isPower(i,'Healing Factor')) || hasEquipmentPermanentPower(actor,'Healing Factor');}
+export function hasHealingFactor(actor){return list(actor?.items).some(i=>isPower(i,'Healing Factor')&&!powerDisrupted(i)&&!loanOriginal(i)&&copiedPowerUsable(i)) || hasEquipmentPermanentPower(actor,'Healing Factor');}
 export function healingAmount(actor){return Math.max(0,Number(actor?.system?.abilities?.res?.value)||0);}
 export function nextHealingHealth(actor){
   const now=Number(actor?.system?.health?.value)||0;
@@ -34,39 +38,60 @@ export function nextHealingHealth(actor){
 /** Without combat turns there is no time clock; the player/GM explicitly
  * advances one turn-equivalent of natural healing. Never run a real-time timer.
  */
-export async function healOutsideCombat(actor){
-  if(!actor||!hasHealingFactor(actor)||game.combat?.started)return false;
-  if(!game.user?.isGM&&!actor.testUserPermission?.(game.user,CONST?.DOCUMENT_OWNERSHIP_LEVELS?.OWNER??3))return false;
-  const before=Number(actor.system?.health?.value??0),next=nextHealingHealth(actor);
-  if(next<=before)return false;
-  await actor.update({'system.health.value':next});
-  await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor}),
-    content:`<p><b>${foundry.utils.escapeHTML?.(actor.name)??actor.name}</b>: Healing Factor recuperou <b>${next-before} Health</b> (turno narrativo fora de combate).</p>`});
-  return true;
-}
+export function healOutsideCombat(actor){return requestNarrativeRecovery(actor,'health');}
 export function nextRestoringFocus(actor){
   const now=Number(actor?.system?.focus?.value)||0;
   const max=Number(actor?.system?.focus?.max);
   const amount=Math.max(0,Number(actor?.system?.abilities?.vig?.value)||0);
   return Number.isFinite(max)&&max>0 ? Math.max(now,Math.min(max,now+amount)) : now;
 }
-async function restoreFocus(actor,suffix){
-  const before=Number(actor.system?.focus?.value??0),next=nextRestoringFocus(actor);
-  if(next<=before)return false;
-  await actor.update({'system.focus.value':next});
-  await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor}),
-    content:`<p><b>${foundry.utils.escapeHTML?.(actor.name)??actor.name}</b>: Restoring Factor recuperou <b>${next-before} Focus</b> ${suffix}.</p>`});
-  return true;
+function canRecoverNarratively(actor,resource,user){
+  return !!actor && !!user && !game.combat?.started &&
+    (user.isGM||actor.testUserPermission?.(user,globalThis.CONST?.DOCUMENT_OWNERSHIP_LEVELS?.OWNER??3)) &&
+    (resource==='health'?hasHealingFactor(actor):resource==='focus'?hasRestoringFactor(actor):false);
 }
-const narrativeRestoring=new Set();
-export async function restoreOutsideCombat(actor){
-  if(!actor||!hasRestoringFactor(actor)||game.combat?.started)return false;
-  if(!game.user?.isGM&&!actor.testUserPermission?.(game.user,CONST?.DOCUMENT_OWNERSHIP_LEVELS?.OWNER??3))return false;
-  const key=actor.uuid??actor;
-  if(narrativeRestoring.has(key))return false;
-  narrativeRestoring.add(key);
-  try{return await restoreFocus(actor,'(turno narrativo fora de combate)');}
-  finally{narrativeRestoring.delete(key);}
+async function recoverNarratively(actor,resource,user){
+  const writer=game.user.id;
+  return withResourceLock(actor,resource,async()=>{
+    // Revalidate the permission, power, authority and combat state at execution time.
+    const gm=authorityGM();
+    if(game.user.id!==writer||(gm&&gm.id!==writer)||!canRecoverNarratively(actor,resource,user))return false;
+    const before=Number(actor.system?.[resource]?.value??0);
+    const next=resource==='health'?nextHealingHealth(actor):nextRestoringFocus(actor);
+    if(next<=before)return false;
+    await actor.update({[`system.${resource}.value`]:next});
+    const label=resource==='health'?'Healing Factor':'Restoring Factor';
+    const name=resource==='health'?'Health':'Focus';
+    await announceRecurring(actor,`${label} recuperou <b>${next-before} ${name}</b> (turno narrativo fora de combate).`);
+    return true;
+  });
+}
+const narrativePending=new Set();
+async function requestNarrativeRecovery(actor,resource){
+  if(!canRecoverNarratively(actor,resource,game.user))return false;
+  const key=JSON.stringify([actor.uuid??actor.id,resource]);
+  if(narrativePending.has(key))return false;
+  narrativePending.add(key);
+  try{
+    // With an online GM, all automatic resource writes use the same client.
+    // Keep the existing owner-local narrative action when there is no GM.
+    const gm=authorityGM();
+    if(gm&&gm.id!==game.user.id){
+      try{return !!await requestAuthority('narrativeRecovery',{actorUuid:actor.uuid,resource},gm);}
+      catch(error){ui?.notifications?.warn?.('Recuperação sem confirmação do Mestre. Confira os recursos antes de tentar novamente.');return false;}
+    }
+    return await recoverNarratively(actor,resource,game.user);
+  }finally{narrativePending.delete(key);}
+}
+export function restoreOutsideCombat(actor){return requestNarrativeRecovery(actor,'focus');}
+/** Authenticated request: the requester cannot supply an amount or a power.
+ * The primary GM resolves the actual Actor, permission and power. */
+export async function processNarrativeRecoveryRequest(data,user){
+  if(!primaryGM()||!['health','focus'].includes(data?.resource)||
+     typeof data.actorUuid!=='string'||!data.actorUuid||data.actorUuid.length>512)return false;
+  const actor=await actorFromUuid(data.actorUuid);
+  if(!actor||actor.uuid!==data.actorUuid||!canRecoverNarratively(actor,data.resource,user))return false;
+  return recoverNarratively(actor,data.resource,user);
 }
 export function damageFromFaltine(actor){
   // Match the existing end-turn conditions engine: each DR point prevents 5 Health.
@@ -202,58 +227,112 @@ export async function processRecurringPowerTurn(combat,change){
   void task.finally(()=>{if(combatQueues.get(key)===task)combatQueues.delete(key);}).catch(()=>{});
   return task;
 }
+// The resource and its receipt belong to one Actor document update. A
+// rejected update cannot advance the receipt independently of Health/Focus.
+// The actor ledger is also authoritative if the subsequent cosmetic effect
+// flag or chat announcement fails.
+const receiptPath=key=>`flags.${SYSTEM}.${key}`;
+function receiptList(actor,key){
+  const value=actor.getFlag?.(SYSTEM,key)??actor.flags?.[SYSTEM]?.[key];
+  return Array.isArray(value)?value:[];
+}
+function appendReceipt(seen,stamp){return [...seen,stamp].slice(-500);}
+async function announceRecurring(actor,content){
+  try{await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor}),content:`<p><b>${foundry.utils.escapeHTML?.(actor.name)??actor.name}</b>: ${content}</p>`});}
+  catch(error){console.warn('[D616] Efeito periódico aplicado, aviso de chat não publicado:',error);}
+}
+async function recoverTurn(actor,stamp,{resource,key,nextValue,label}){
+  const seen=receiptList(actor,key);
+  if(seen.includes(stamp))return;
+  const before=Number(actor.system?.[resource]?.value??0),next=nextValue(actor);
+  const delta=Math.max(0,next-before);
+  const changes={[receiptPath(key)]:appendReceipt(seen,stamp)};
+  if(delta>0)changes[`system.${resource}.value`]=next;
+  // Even at the maximum, the turn was resolved.
+  await actor.update(changes);
+  if(delta>0)await announceRecurring(actor,`${label} recuperou <b>${delta} ${resource==='health'?'Health':'Focus'}</b> no fim do turno.`);
+}
+function flameParticipant(combat,target){
+  return list(combat.combatants).some(c=>(c.token?.actor??c.actor)?.uuid===target.uuid);
+}
+const periodicFlameKey='faltineRoundReceipts';
+async function burnRound(combat,target,fx,completedRound){
+  const f=flameFlag(fx);
+  if(!f||fx.disabled)return;
+  const sameCombat=f.combatId===combat.id;
+  if(sameCombat){
+    if(!Number.isInteger(f.appliedRound)||f.appliedRound>completedRound||Number(f.lastProcessedRound)>=completedRound)return;
+  }else{
+    // Do not transfer a burn from another ongoing encounter or tick across
+    // scenes. If the previous encounter ended, a participating victim keeps
+    // the existing flames (until extinguished) in the new encounter.
+    if(!flameParticipant(combat,target)||game.combats?.get?.(f.combatId)?.started)return;
+  }
+  const stamp=JSON.stringify([fx.id,f.sourceMessageId,f.sourceRollSignature,combat.id,completedRound]);
+  const seen=receiptList(target,periodicFlameKey);
+  let lost=0;
+  const alreadyApplied=seen.includes(stamp);
+  if(!alreadyApplied){
+    const before=Number(target.system?.health?.value??0);
+    lost=Math.min(Math.max(0,before),damageFromFaltine(target));
+    const changes={[receiptPath(periodicFlameKey)]:appendReceipt(seen,stamp)};
+    if(lost>0)changes['system.health.value']=before-lost;
+    await target.update(changes);
+  }
+  // Mirror the receipt on the effect for backward compatibility and the UI.
+  // If this write fails, the Actor already has a durable idempotence stamp.
+  const changes={[`flags.${SYSTEM}.ongoingPower.lastProcessedRound`]:completedRound};
+  if(!sameCombat){
+    changes[`flags.${SYSTEM}.ongoingPower.combatId`]=combat.id;
+    changes[`flags.${SYSTEM}.ongoingPower.appliedRound`]=completedRound;
+  }
+  await fx.update(changes);
+  if(!alreadyApplied)await announceRecurring(target,`Chamas de Faltine causaram <b>${lost} Health</b> no fim da rodada ${completedRound}${lost===0?' (bloqueado por proteção ou sem Health)':''}.`);
+}
 async function processCapturedAdvance(combat,advance){
-    const {previousRound,previousTurn,ended,completedRound}=advance;
-    const actor=ended?.token?.actor??ended?.actor;
-    if(actor&&hasHealingFactor(actor)&&automationEnabled('ongoingConditions',undefined,'Healing Factor')){
-      const stamp=`${combat.id}|${previousRound}|${previousTurn}|${ended.id}`;
-      const seen=actor.getFlag?.(SYSTEM,'healingFactorTurns')??[];
-      const next=nextHealingHealth(actor);
-      if(!seen.includes(stamp)&&next>Number(actor.system?.health?.value??0)){
-        // Persist recent resolved turns, not only the last turn. Rewind/replay
-        // must never turn the same old turn into another healing event.
-        await actor.setFlag(SYSTEM,'healingFactorTurns',[...seen,stamp].slice(-500));
-        const delta=next-Number(actor.system?.health?.value??0);
-        await actor.update({'system.health.value':next});
-        await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor}),
-          content:`<p><b>${foundry.utils.escapeHTML?.(actor.name)??actor.name}</b>: Healing Factor recuperou <b>${delta} Health</b> no fim do turno.</p>`});
+  const {previousRound,previousTurn,ended,completedRound}=advance;
+  const actor=ended?.token?.actor??ended?.actor;
+  const errors=[];
+  const isolate=async(label,operation)=>{
+    try{await operation();}
+    catch(error){errors.push(new Error(`${label}: ${error?.message??error}`,{cause:error}));}
+  };
+  if(!primaryGM())return false;
+  if(actor&&hasHealingFactor(actor)&&automationEnabled('ongoingConditions',undefined,'Healing Factor')){
+    const stamp=`${combat.id}|${previousRound}|${previousTurn}|${ended.id}`;
+    await isolate(`Healing Factor — ${actor.name}`,()=>withHealthLock(actor,()=>recoverTurn(actor,stamp,
+      {resource:'health',key:'healingFactorTurns',nextValue:nextHealingHealth,label:'Healing Factor'})));
+  }
+  if(actor&&hasRestoringFactor(actor)&&automationEnabled('ongoingConditions',undefined,'Restoring Factor')){
+    const stamp=`${combat.id}|${previousRound}|${previousTurn}|${ended.id}`;
+    await isolate(`Restoring Factor — ${actor.name}`,()=>withFocusLock(actor,()=>recoverTurn(actor,stamp,
+      {resource:'focus',key:'restoringFactorTurns',nextValue:nextRestoringFocus,label:'Restoring Factor'})));
+  }
+  if(completedRound!==null&&automationEnabled('ongoingConditions',undefined,'Flames of the Faltine')){
+    const visited=new Set();
+    const actors=[...list(game.actors)];
+    for(const scene of list(game.scenes))for(const token of list(scene.tokens))if(token.actor)actors.push(token.actor);
+    for(const target of actors){
+      if(!target?.uuid||visited.has(target.uuid))continue;
+      visited.add(target.uuid);
+      for(const fx of effects(target)){
+        await isolate(`Chamas de Faltine — ${target.name}`,()=>withHealthLock(target,()=>burnRound(combat,target,fx,completedRound)));
       }
     }
-    if(actor&&hasRestoringFactor(actor)&&automationEnabled('ongoingConditions',undefined,'Restoring Factor')){
-      const stamp=`${combat.id}|${previousRound}|${previousTurn}|${ended.id}`;
-      const seen=actor.getFlag?.(SYSTEM,'restoringFactorTurns')??[];
-      if(!seen.includes(stamp)){
-        await actor.setFlag(SYSTEM,'restoringFactorTurns',[...seen,stamp].slice(-500));
-        await restoreFocus(actor,'no fim do turno');
-      }
-    }
-    if(completedRound!==null && automationEnabled('ongoingConditions',undefined,'Flames of the Faltine')){
-      const visited=new Set();
-      const actors=[...list(game.actors)];
-      for(const scene of list(game.scenes))for(const token of list(scene.tokens))if(token.actor)actors.push(token.actor);
-      for(const target of actors){
-        if(!target?.uuid||visited.has(target.uuid))continue;
-        visited.add(target.uuid);
-        for(const fx of effects(target)){
-          const f=flameFlag(fx);
-          if(f.combatId!==combat.id||!Number.isInteger(f.appliedRound)||f.appliedRound>completedRound||
-             Number(f.lastProcessedRound)>=completedRound)continue;
-          // Persist before applying to guard against duplicate updateCombat events.
-          await fx.update({[`flags.${SYSTEM}.ongoingPower.lastProcessedRound`]:completedRound});
-          const before=Number(target.system?.health?.value??0),damage=damageFromFaltine(target);
-          const lost=Math.min(Math.max(0,before),damage);
-          if(lost>0)await target.update({'system.health.value':before-lost});
-          await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:target}),
-            content:`<p><b>${foundry.utils.escapeHTML?.(target.name)??target.name}</b>: Chamas de Faltine causaram <b>${lost} Health</b> no fim da rodada ${completedRound}${lost===0?' (bloqueado por proteção ou sem Health)':''}.</p>`});
-        }
-      }
-    }
-    return true;
+  }
+  // Independent effects have finished, even if one document rejected a write.
+  // A repeat of this transition retries only those whose receipts are missing.
+  if(errors.length)throw new AggregateError(errors,errors.map(e=>e.message).join('; '));
+  return true;
 }
 export function registerOngoingPowerHooks(){
+  registerAuthorityHandler('narrativeRecovery',processNarrativeRecoveryRequest);
   Hooks.on('updateCombat',(combat,change,options)=>{
     if(options?.m616BubbleTransition)return;
     if(!('turn'in(change??{})||'round'in(change??{})))return;
-    void processRecurringPowerTurn(combat,change).catch(e=>console.error('[D616] Recurring Powers',e));
+    void processRecurringPowerTurn(combat,change).catch(e=>{
+      console.error('[D616] Recurring Powers',e);
+      globalThis.ui?.notifications?.warn?.('Um ou mais efeitos periódicos não foram concluídos. Mestre: confira o console e os recursos antes de avançar.');
+    });
   });
 }

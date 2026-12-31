@@ -96,7 +96,7 @@ test('v203: support enforces allied single target, Focus, one-use-per-combat, re
   assert.equal(inspectSupportRequest({...args,combat:null}).ok,false);
   const saved={game:globalThis.game,ChatMessage:globalThis.ChatMessage};
   let track=0,chat=0;
-  globalThis.game={combat,user:{id:'gm',isGM:true},multiverseD616:{turnTracker:{getState:()=>({reactionUsed:0,reactionMax:1}),async trackItemUse(){track++;}}}};
+  globalThis.game={combat,user:{id:'gm',isGM:true},multiverseD616:{turnTracker:{getState:()=>({reactionUsed:0,reactionMax:1}),async trackItemUse(){track++;return true;}}}};
   globalThis.ChatMessage={getSpeaker:()=>({alias:'caster'}),create:async()=>{chat++;}};
   try{
    const result=await executeNativeSupportTransaction(args);

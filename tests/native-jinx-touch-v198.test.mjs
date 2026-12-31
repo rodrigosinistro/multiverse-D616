@@ -47,7 +47,7 @@ test('v198: a missed Melee touch must not put Trouble or concentration on target
  const old={game:globalThis.game,ChatMessage:globalThis.ChatMessage};
  let tracked=0;
  globalThis.game={user:gm,users:{activeGM:gm},messages:{get:id=>id===f.message.id?f.message:null},
-   multiverseD616:{turnTracker:{async trackItemUse(){tracked++}}}};
+   multiverseD616:{turnTracker:{async trackItemUse(){tracked++;return true;}}}};
  globalThis.ChatMessage={getSpeaker:()=>({}),async create(){}};
  try{
   const r=await executeNativeSupportTransaction(f.args);
@@ -97,7 +97,7 @@ test('v198: successful Jinx Melee touch authorizes exactly one concentration and
  globalThis.game={user:gm,users:{activeGM:gm},combat,
   scenes:{contents:[f.scene]},actors:{contents:[f.owner,f.target]},
   messages:{get:id=>id===f.message.id?f.message:null},
-  multiverseD616:{automationEnabled:()=>true,turnTracker:{async trackItemUse(){}}}};
+  multiverseD616:{automationEnabled:()=>true,turnTracker:{async trackItemUse(){return true;}}}};
  globalThis.ChatMessage={getSpeaker:()=>({}),async create(){}};
  try{
   const r=await executeNativeSupportTransaction({...f.args,combat});

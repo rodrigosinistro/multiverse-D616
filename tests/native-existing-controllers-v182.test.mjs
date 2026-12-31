@@ -26,7 +26,7 @@ const setActor=(...items)=>({items:new Map(items.map(i=>[i.id,i])),effects:[]});
 test('v182: all six legacy references have explicit, bounded, truthful controller routing',()=>{
  const tests=[
   ['Energy Absorption','Basic','energy-absorption','existing-pre-roll','reference-existing'],
-  ['Lightning Actions','Super-Speed','lightning-actions','central-passive-power','requires-configuration'],
+  ['Lightning Actions','Super-Speed','lightning-actions','native-round-resource-conversion','native-active'],
   ...[1,2,3,4].map(i=>[`Elemental Protection ${i}`,'Elemental Control','elemental-protection','existing-concentration-guard','reference-existing']),
  ];
  for(const [name,set,handler,mode,status] of tests){
@@ -34,47 +34,33 @@ test('v182: all six legacy references have explicit, bounded, truthful controlle
   assert.equal(record.handlerId,handler);assert.equal(record.executionMode,mode);assert.equal(record.status,status);
   const plan=planNativePowerDispatch(item);
   assert.equal(plan.handlerId,handler);assert.equal(plan.controller.controllerId,handler);
-  assert.equal(plan.controller.ownership,handler==='lightning-actions'?'central-configured':'existing-controller');
-  assert.equal(plan.controller.configRequired,handler==='lightning-actions');
+  assert.equal(plan.controller.ownership,handler==='lightning-actions'?'native-controller':'existing-controller');
+  assert.equal(plan.controller.configRequired,false);
   assert.equal(plan.controller.controllerFile.startsWith('scripts/'),true);
  }
  const anger=power('Anger','Basic');assert.equal(legacyControllerDescriptor(resolveNativePowerAutomation(anger)),null);
 });
 
-test('v182: registry API stays read-only and distinguishes Central-configured Lightning',()=>{
+test('v182/v0310: registry API stays read-only and identifies native Lightning regardless of Central',()=>{
  const api=registerNativePowerAutomationAPI({});
  assert.equal(api.list().length,162);
  assert.equal(typeof api.inspectController,'function');
- const actor=setActor();const lightning=power('Lightning Actions','Super-Speed',actor);
+ const actor=setActor(),lightning=power('Lightning Actions','Super-Speed',actor);
  actor.items.set(lightning.id,lightning);
- assert.equal(api.inspectController(lightning,actor,setting()).state,'not-configured');
- const configured=setting([lightningRule()]);
- assert.deepEqual(api.inspectController(lightning,actor,configured).enabledEffects,
-  ['extraAction','extraReaction','initiativeMarvelM']);
- assert.equal(api.inspectController(lightning,actor,configured).state,'configured');
- assert.equal(passivePowerBenefits(actor,configured).extraActions,1);
- assert.equal(passivePowerBenefits(actor,configured).extraReactions,1);
- assert.equal(passivePowerBenefits(actor,configured).marvelM,true);
- assert.equal(api.inspectController(lightning,actor,setting([lightningRule()],false)).state,'central-disabled');
- assert.equal(api.inspectController(lightning,null,configured).state,'not-evaluated');
+ for(const config of [setting(),setting([lightningRule()]),setting([lightningRule()],false)]){
+   assert.equal(api.inspectController(lightning,actor,config).state,'power-owned');
+   const benefits=passivePowerBenefits(actor,config);
+   assert.equal(benefits.extraActions,0);assert.equal(benefits.extraReactions,0);assert.equal(benefits.marvelM,true);
+ }
+ assert.equal(api.inspectController(lightning,null,setting()).state,'not-evaluated');
 });
-
-test('v182: incomplete or mismatched Lightning rules never register as configured',()=>{
- const actor=setActor();const powerItem=power('Lightning Actions','Super-Speed',actor);actor.items.set(powerItem.id,powerItem);
- const partly=normalizeCustomRule({id:'partial',name:'Somente ação',trigger:'passivePower',
-  powerName:'Lightning Actions',powerSet:'Super-Speed',enabled:true,effects:[{effectType:'extraAction'}]});
- assert.equal(inspectLegacyController(resolveNativePowerAutomation(powerItem),actor,setting([partly])).state,'partially-configured');
- const wrong=normalizeCustomRule({id:'wrong',name:'Outro Power Set',trigger:'passivePower',
-  powerName:'Lightning Actions',powerSet:'Magic',enabled:true,effects:[
-   {effectType:'extraAction'},{effectType:'extraReaction'},{effectType:'initiativeMarvelM'}]});
- assert.equal(inspectLegacyController(resolveNativePowerAutomation(powerItem),actor,setting([wrong])).state,'not-configured');
- assert.equal(inspectLegacyController(resolveNativePowerAutomation(powerItem),setActor(),setting([lightningRule()])).state,'power-not-owned');
- const conditioned=normalizeCustomRule({id:'cond',name:'exige status',trigger:'passivePower',
-  powerName:'Lightning Actions',powerSet:'Super-Speed',requiresStatus:'mmrpg.prone',enabled:true,effects:[
-   {effectType:'extraAction'},{effectType:'extraReaction'},{effectType:'initiativeMarvelM'}]});
- assert.equal(inspectLegacyController(resolveNativePowerAutomation(powerItem),actor,setting([conditioned])).state,'not-configured');
+test('v182/v0310: mismatched Lightning records never grant native conversion',()=>{
+ const actor=setActor(),item=power('Lightning Actions','Super-Speed',actor);
+ assert.equal(inspectLegacyController(resolveNativePowerAutomation(item),actor,setting()).state,'power-not-owned');
+ const wrong={...item,system:{...item.system,powerSet:'Magic'}};actor.items.set(wrong.id,wrong);
+ assert.equal(resolveNativePowerAutomation(wrong),null);
+ assert.equal(passivePowerBenefits(actor,setting()).marvelM,false);
 });
-
 test('v182: Elemental Protection levels report active state without modifying damage or Concentration',()=>{
  for(let level=1;level<=4;level++){
   const actor=setActor(),item=power(`Elemental Protection ${level}`,'Elemental Control',actor);

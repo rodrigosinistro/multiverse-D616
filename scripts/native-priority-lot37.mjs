@@ -167,7 +167,7 @@ export async function resolveLot37(m,{confirm=approve,roll=logicRoll}={}){
     verify();await m.setFlag(S,DONE37,'processing');
     cb=game.combat?.started?combatantFor(source):null;tracker=game.multiverseD616?.turnTracker;
     if(cb&&game.multiverseD616?.automationEnabled?.('turnActions')!==false){
-      reserved=!!await tracker?.trackItemUse?.(item,'action',cb);if(!reserved)throw Error('Ação Padrão indisponível.');
+      reserved=await tracker?.trackItemUse?.(item,'action',cb,null,{receipt:true});if(!reserved)throw Error('Ação Padrão indisponível.');
     }
     verify();
     const result=await roll({a,source,item,target:p.target,tn,label:item.name,whisper:recipients(a,c.user)});
@@ -189,7 +189,7 @@ export async function resolveLot37(m,{confirm=approve,roll=logicRoll}={}){
     if(!committed&&c){
       if(fx&&p)await deleteLiveEffects(p.target,[fx.id]);
       if(paid)await c.a.update({'system.focus.value':Number(c.a.system.focus.value)+costs[c.r.kind]});
-      if(reserved&&c.r.turn===turn())await tracker?.refundAction?.(cb);
+      if(reserved&&c.r.turn===turn())await tracker?.refundAction?.(cb,reserved);
       await finish(m,'canceled',`<p>Não aplicado: ${esc(e.message)}.</p>`);
     }
     warn(e);return false;

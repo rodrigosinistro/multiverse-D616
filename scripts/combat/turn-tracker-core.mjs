@@ -1,3 +1,4 @@
+import {isLightningActions,validLightningMode} from './lightning-actions.mjs';
 import {weatherForActor,weatherReaction} from '../lot29-weather-rules.mjs';
 import {phaseWalkActive} from '../lot24-state.mjs';
 import {dampenFactor} from '../power-control-rules.mjs';
@@ -47,6 +48,7 @@ export function classifyItemAction(item) {
     return { kind: "none", resources: [], source: "" };
   }
 
+  if(isLightningActions(item))return {kind:"none",resources:[],source:"Lightning Actions"};
   if(weatherReaction(item))return {kind:"choice",resources:["action","reaction"],source:"Control Weather 3"};
   const source = normalizeActionText(
     item?.system?.action?.value ?? item?.system?.action ?? ""
@@ -118,7 +120,7 @@ export function movementPreviewNotice(state, movementMax, proposal) {
   const nextDistance = (Number(state?.movementUsed)||0)+(Number(proposal)||0);
   if (!(maximum > 0) || nextDistance <= maximum+1e-6) return null;
   const usingExtra = !!state?.movementExtraActionUsed;
-  const actionAvailable = (Number(state?.actionUsed)||0) < (Number(state?.actionMax)||1);
+  const actionAvailable = (Number(state?.actionUsed)||0) < (Number(state?.actionMax??1));
   if (!usingExtra && actionAvailable && nextDistance <= maximum*2+1e-6)
     return {kind:'action', text:'Esse Movimento usará também sua Ação Padrão.'};
   if (nextDistance > maximum*(usingExtra || actionAvailable ? 2 : 1)+1e-6)
@@ -190,13 +192,15 @@ export function sanitizeTurnState(raw = {}, movementMaximum = 5) {
   const movementMax = finiteNonNegative(movementMaximum, 5);
   return {
     actionUsed: finiteNonNegative(raw.actionUsed),
-    actionMax: Math.max(finiteNonNegative(raw.actionMax, 1), 1),
+    actionMax: finiteNonNegative(raw.actionMax, 1),
     reactionUsed: finiteNonNegative(raw.reactionUsed),
-    reactionMax: Math.max(finiteNonNegative(raw.reactionMax, 1), 1),
+    reactionMax: finiteNonNegative(raw.reactionMax, 1),
     movementUsed: finiteNonNegative(raw.movementUsed),
     movementExtraActionUsed: !!raw.movementExtraActionUsed,
     movementMax,
     resetKey: String(raw.resetKey ?? ""),
+    ...(Array.isArray(raw.spendReceipts)?{spendReceipts:raw.spendReceipts}:{}),
+    ...(typeof raw.lightningKey==="string"&&raw.lightningKey?{lightningKey:raw.lightningKey,lightningMode:validLightningMode(raw.lightningMode)?raw.lightningMode:null}:{}),
   };
 }
 
@@ -250,8 +254,7 @@ export function validateTurnConsumption(raw, resources, movementMaximum = raw?.m
   if (new Set(resources).size !== resources.length) return false;
   if (resources.some(resource => !TURN_TRACKER_RESOURCES.includes(resource))) return false;
   const state = sanitizeTurnState(raw, movementMaximum);
-  return resources.every(resource => resource === "movement" ||
-    state[`${resource}Used`] < state[`${resource}Max`]);
+  return resources.every(resource => state[`${resource}Used`] < (resource==="movement"&&state.movementExtraActionUsed?2*state.movementMax:state[`${resource}Max`]));
 }
 
 export function consumeTurnResources(
@@ -263,7 +266,7 @@ export function consumeTurnResources(
 
   for (const resource of resources ?? []) {
     if (resource === "movement") {
-      state.movementUsed = Math.max(state.movementUsed, state.movementMax);
+      state.movementUsed = Math.max(state.movementUsed, state.movementMax*(state.movementExtraActionUsed?2:1));
     } else if (resource === "action" || resource === "reaction") {
       state = adjustTurnState(state, resource, 1, movementMaximum);
     }
@@ -283,6 +286,7 @@ export function resetTurnState(
   state.movementUsed = 0;
   state.movementExtraActionUsed = false;
   state.resetKey = String(resetKey ?? "");
+  if(state.spendReceipts)state.spendReceipts=state.spendReceipts.map(r=>({...r,revoked:true}));
   return state;
 }
 
@@ -362,4 +366,20 @@ export function movementIsTeleport(movement) {
     }
   }
   return false;
+}
+
+/** Snapshot the encounter position, including bonus and temporal phases.
+ * Both the client and the GM validate it before an ability attack is paid. */
+export function attributeActionPosition(combat){
+  if(!combat?.started||!combat.id)return null;
+  const flag=key=>combat.getFlag?.('multiverse-d616',key)??combat.flags?.['multiverse-d616']?.[key];
+  const phase=flag('timeOutPhase');
+  return JSON.stringify([combat.id,combat.round??0,combat.turn??0,combat.combatant?.id??null,
+    flag('bonusRound')?.active===true,phase?.messageId??null,phase?.remaining??null,phase?.cursor??null]);
+}
+export function validateAttributeActionRequest(payload,combat,state){
+  if(!combat?.started||!payload.attributePosition||payload.attributePosition!==attributeActionPosition(combat)
+    ||String(payload.attributeResetKey??'')!==String(state?.resetKey??''))return false;
+  if(payload.operation==='consume')return Array.isArray(payload.resources)&&payload.resources.length===1&&payload.resources[0]==='action';
+  return payload.operation==='adjust'&&payload.resource==='action'&&Number(payload.delta)===-1&&Number(state?.actionUsed)>0;
 }

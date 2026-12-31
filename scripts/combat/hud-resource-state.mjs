@@ -3,6 +3,7 @@
  * Os valores são somente-leitura e vêm do rastreador oficial do turno.
  */
 import {availableTurnIcons, movementArrowFill} from './compact-combat-core.mjs';
+import {spiderMovementHint} from '../spider-movement.mjs';
 
 export function hudResourceState({actor, token, combat, tracker, isGM=false}={}) {
   if (!actor || !token?.document || !combat?.started || !tracker?.getState) return null;
@@ -24,6 +25,7 @@ export function hudResourceState({actor, token, combat, tracker, isGM=false}={})
     : Math.max(0,Number(state.movementUsed)||0);
   const movement = movementArrowFill({movementMax:max,movementUsed:used});
   return {
+    ...(combatant.getFlag?.('multiverse-d616','nativeSpiderMovement')?{spiderHint:spiderMovementHint(combatant,combat)}:{}),
     actions: availableTurnIcons(state,'action'),
     reactions: availableTurnIcons(state,'reaction'),
     movement,

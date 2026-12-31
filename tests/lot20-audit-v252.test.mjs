@@ -15,5 +15,9 @@ test('Lote 20: published coverage totals match each classified row and power set
  assert.deepEqual(counts,summary.classification);assert.deepEqual(sets,summary.bySet);assert.equal(Object.keys(sets).length,27);
 });
 test('Lote 20: runtime audit totals match distributed catalog; report retains stable source',()=>{
- assert.deepEqual(auditPowerCatalog(items),summary.runtime);assert.equal(summary.base,'0.2.251');assert.equal(summary.release,'0.2.252');assert.equal(summary.divergentRecords,4);
+ // Historical data and report are frozen. v0.3.2 classifies exactly the
+ // three audited checks correctly even for legacy copies.
+ const expected=structuredClone(summary.runtime);
+ expected.totals.nonDamagingChecks+=3;expected.totals.otherRolls-=3;
+ assert.deepEqual(auditPowerCatalog(items),expected);assert.equal(summary.base,'0.2.251');assert.equal(summary.release,'0.2.252');assert.equal(summary.divergentRecords,4);
 });

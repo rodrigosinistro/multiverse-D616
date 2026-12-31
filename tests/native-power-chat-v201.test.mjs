@@ -73,7 +73,7 @@ test('v201: GM Scatter transaction publishes official description plus real targ
   const saved={game:globalThis.game,ChatMessage:globalThis.ChatMessage};
   const messages=[];let tracker=0;
   globalThis.game={user:{id:'gm',isGM:true},users:{activeGM:{id:'gm',isGM:true}},
-    multiverseD616:{turnTracker:{getState:()=>({reactionUsed:0,reactionMax:1}),async trackItemUse(){tracker++;}}}};
+    multiverseD616:{turnTracker:{getState:()=>({reactionUsed:0,reactionMax:1}),async trackItemUse(){tracker++;return true;}}}};
   globalThis.ChatMessage={getSpeaker:()=>({alias:'Zima'}),async create(data){messages.push(data);return data;}};
   try{
     const result=await executeNativeSupportTransaction({caster,item,scene,sourceToken:source,targetTokens:[target],spent:10,combat});

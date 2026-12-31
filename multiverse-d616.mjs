@@ -1,3 +1,7 @@
+import {enableAbilityDrag} from "./scripts/hotbar-extensions.js";
+import {isAuthorityRequest} from './scripts/multiplayer-authority.mjs';
+import {hasLightningActions,isLightningActions} from './scripts/combat/lightning-actions.mjs';
+import {portraitSource,watchPortrait} from './scripts/portrait-images.mjs';
 import {isSlowMotionShootDodge, shootDodgeContext, applyShootDodge, registerShootDodgeHooks} from './scripts/slow-motion-shoot-dodge.mjs';
 import {lot43Rule, lot43OriginalContext, lot43Invocation, claimLot43Bonus, validateLot43BonusRoll, markLot43BonusPublished, lot43Visibility, installLot43Hooks} from './scripts/fantastic-bonus-attacks.mjs';
 import {stampFantasticAttackPosition} from './scripts/fantastic-turn-misses.mjs';
@@ -31,8 +35,9 @@ import {isLot18,requestLot18,registerLot18Hooks} from './scripts/native-priority
 import {isLot17,requestLot17,registerLot17Hooks} from './scripts/native-priority-lot17.mjs';
 import {powerDisrupted} from './scripts/power-control-rules.mjs';
 import {isBlinkBarrage} from './scripts/native-power-blur.mjs';
-import {isInitiativeCard} from './scripts/initiative-message.mjs';
-import {validSnapShootingTargets} from './scripts/power-target-rules.mjs';
+import {isInitiativeCard, applyInitiativePrivacy, initiativeAudienceAllows} from './scripts/initiative-message.mjs';
+import {attributeRollSpec, prepareAttributeRoll, withAttributeAction} from './scripts/attribute-rolls.mjs';
+import {reviewedPowerTargetRule,powerTargetSelectionOptions,validatePowerTargets} from './scripts/power-target-rules.mjs';
 import {isLot14Counter,isLot14Brace,selectLot14Source,requestRetroactiveBrace,registerNativePriorityLot14Hooks} from './scripts/native-priority-lot14.mjs';
 import {isReverseThrow,isBlinkDefense,isMolecular,isTelespot,isLot13,selectLot13,lot13Position,registerNativePriorityLot13Hooks} from './scripts/native-priority-lot13.mjs';
 import {registerKarmaHooks} from "./scripts/karma-hud.mjs";
@@ -56,6 +61,7 @@ import { scrollCombatChatToResult } from './scripts/combat-chat-scroll.mjs';
 import {checkNativePowerUse,commitNativePowerAfterFocus,nativeDamageBonusForAttack,nativeStanceDamageBonusForAttack,nativeFocusedDamageForPower,nativeFocusedDamageHint,dispatchNativeExistingPreRoll} from './scripts/native-power-automations.mjs';
 import {nativeSupportRule,dispatchNativeSupportPower,registerNativeSupportRequestHooks} from './scripts/native-power-support.mjs';
 import {isNativeReactiveDodge,declareNativeReactiveDodge,reactionCombatant} from './scripts/native-power-spider-defenses.mjs';
+import {spiderStrikeAnchor,STRIKE_ANCHOR} from './scripts/spider-movement.mjs';
 import {isCounterstrikeTechnique,activateCounterstrike} from './scripts/native-power-counterstrike.mjs';
 import {isKillZone,checkKillZone,finishKillZone,isVenomSwordWeapon,isActiveVenomSwordWeapon,registerNativePriorityLot1Hooks} from './scripts/native-priority-lot1.mjs';
 import {isElementalInfusion,isReinforcementPower,infusionEligibility,bindElementalInfusion,infusedWeaponAttack} from './scripts/native-priority-lot5.mjs';
@@ -91,29 +97,32 @@ import { openPowerVfxBrowser } from "./scripts/power-vfx-browser.mjs";
 import { originalRepeatContext, stoppingPowerOriginalContext, hitNRunOriginalContext, installRepeatPowerHooks } from "./scripts/repeat-power-attacks.mjs";
 import { registerHeldConcentrationHooks } from "./scripts/held-concentration.mjs";
 import { casterTokenForItem } from "./scripts/combat-preflight.mjs";
+import {holdAttackRule} from './scripts/linked-attack-rules.mjs';
+import {authorizeHoldUse} from './scripts/combat-preflight-approval.mjs';
 import { registerAutomationSettings, automationEnabled } from "./scripts/automation-settings.mjs";
 import { registerAutomationCenterMenu } from "./scripts/automation-center.mjs";
 import { registerDiagnosticCenterMenu } from "./scripts/diagnostic-center.mjs";
 import { registerCustomAutomationSettings, registerCustomAutomationHooks, customDamageBonusForTarget, applyCustomDamageMultiplier, passivePowerBenefits } from "./scripts/custom-automations.mjs";
 import { prepareD616Movement } from "./scripts/movement-calculator.mjs";
 import { registerD616MovementActions } from "./scripts/combat/native-movement-actions.mjs";
-import { chooseD616Dialog, promptD616FocusExtra } from "./scripts/dialog-v14.mjs";
+import { chooseD616Dialog, promptD616FocusExtra, waitD616Dialog } from "./scripts/dialog-v14.mjs";
 import { growPowerLevel, promptGrowChoice, applyGrowChoice } from "./scripts/grow-size.mjs";
 import { shrinkPowerLevel, promptShrinkChoice, applyShrinkChoice } from "./scripts/shrink-size.mjs";
 import { isResizeOtherPower, promptResizeOtherChoice, requestResizeOther, registerResizeOtherSocket } from "./scripts/resize-other.mjs";
 import { registerPowerGrabbedHooks } from "./scripts/power-grabbed.mjs";
 import { syncActorTokenSize, registerTokenSizeHooks, RESIZE_SKIP_OPTION } from "./scripts/token-size.mjs";
-import { handleConcentrationOnUse } from "./scripts/concentration.js";
+import { getConcentrationPowerEffects,handleConcentrationOnUse } from "./scripts/concentration.js";
+import { debitFocus,refundFocus } from "./scripts/focus-transactions.mjs";
 import { parseFocusCost, focusAvailable, focusSpendLimit, validateFocusSpend } from "./scripts/focus-cost.mjs";
 import { beginFocusMaintenance, registerFocusMaintenanceHooks } from "./scripts/focus-maintenance.mjs";
-import { registerPowerConditionHooks, getMarvelOutcome, normalizeConditionDefense } from "./scripts/power-conditions.mjs";
+import { registerPowerConditionHooks, getMarvelOutcome, normalizeConditionDefense, HELLFIRE_BINDING, hellfireConcentrationSnapshot } from "./scripts/power-conditions.mjs";
 import {adjudicateTargetOutcome, targetResultsReady, filterHitTargets, rollSignature, MULTI_TARGET_DECISION_KEY} from "./scripts/multi-target-combat.mjs";
 import { registerPowerEscapeHooks } from "./scripts/power-escapes.mjs";
 import { registerConditionRecoveryHooks } from "./scripts/condition-actions.mjs";
 import { registerPoisonTurnHooks } from "./scripts/poisoned-turn.mjs";
 import { registerOngoingPowerHooks } from "./scripts/ongoing-power-effects.mjs";
 import { registerSmartTargetSettings, migrateSmartTargetSettings, chooseSmartTargets, shouldPromptForTargets, setSmartTargetIds } from "./scripts/smart-targets.mjs";
-import { confirmAttackPreflight, registerCombatIntelligenceSettings, registerCombatRangeApproval } from "./scripts/combat-preflight.mjs";
+import { confirmAttackPreflight, currentReviewedAttackSnapshot, registerCombatIntelligenceSettings, registerCombatRangeApproval } from "./scripts/combat-preflight.mjs";
 import { findCrossingElementalBarrier, guardTargetDefense } from "./scripts/elemental-shields.mjs";
 import { resolveConditionEdges, localTargetActors, resolveConditionReroll, registerConditionEdgeHooks } from "./scripts/condition-edge.mjs";
 import { isAdvancedElementalPower, areaPowerProtection, resolvedAdvancedFocusItem, validateAdvancedElementalTargets, registerElementalAdvancedHooks, advancedNeedsDamage } from "./scripts/elemental-advanced.mjs";
@@ -122,11 +131,12 @@ import { calculateD616Damage } from "./scripts/damage-calculation.js";
 import {plasmaHealthDr,registerGodzillaPowerHooks} from "./scripts/godzilla-powers.mjs";
 import { hasAdamantiumEffect, weaponAdamantiumValue, adamantiumEffectData, applyAdamantiumToHealthDr } from "./scripts/adamantium.mjs";
 import { normalizeItemEffectDurations } from "./scripts/active-effect-v14-compat.mjs";
+import { powerIdentity } from "./apps/charactermancer/scripts/utils/mmc-power-catalog.mjs";
 import { getAttachedPowers, supportsAttachedPowers, attachPower, detachPower, editAttachedPower, attachedPowerUsable, activateAttachedPower } from "./scripts/item-attached-powers.mjs";
-import {resolveEquipmentPermanentEffects,hasEquipmentPermanentPower} from "./scripts/equipment-permanent-effects.mjs";
+import {resolveEquipmentPermanentEffects} from "./scripts/equipment-permanent-effects.mjs";
 import { calculatePowerDamage } from "./scripts/power-fantastic-damage.mjs";
 import { buildItemRollFormula } from "./scripts/roll-formula.mjs";
-import { resolvePowerRoll, checkPowerOutcome, hasNaturalUltimateFantastic, powerDamageReductionCategory, disruptPersonHealthDr } from "./scripts/power-rolls.mjs";
+import { resolvePowerRoll, isUnopposedSignLanguageCheck, checkPowerOutcome, hasNaturalUltimateFantastic, powerDamageReductionCategory, disruptPersonHealthDr } from "./scripts/power-rolls.mjs";
 import { mayCreateBangingHeadsDamage } from "./scripts/power-target-rules.mjs";
 import {naturalSixM6, combatAttackLabel, combatChatVisibleOutcome, combatChatDamageBreakdown} from "./scripts/combat-chat-v164.mjs";
 import {
@@ -430,7 +440,7 @@ class MarvelMultiverseRoll extends Roll {
         messageData,
         "flags.multiverse-d616.targets"
       );
-      if (!isInitiativeCard(messageData) && !this.options?.nativeInitiativeRoll && !existingTargets?.length && !messageData.flags?.[M616_SYSTEM_ID]?.nativeKarmaRecovery && !messageData.flags?.[M616_SYSTEM_ID]?.nativeLot21Check && !messageData.flags?.[M616_SYSTEM_ID]?.nativeLot22Check && !messageData.flags?.[M616_SYSTEM_ID]?.nativeLot27Check && !messageData.flags?.[M616_SYSTEM_ID]?.nativeLot23Check && messageData.flags?.[M616_SYSTEM_ID]?.nativeLot13?.kind!=='blink' && !messageData.flags?.[M616_SYSTEM_ID]?.nativeLot13?.point) {
+      if (!isInitiativeCard(messageData) && !this.options?.nativeInitiativeRoll && !existingTargets?.length && !messageData.flags?.[M616_SYSTEM_ID]?.powerTargetSelection?.frozen && !messageData.flags?.[M616_SYSTEM_ID]?.nativeKarmaRecovery && !messageData.flags?.[M616_SYSTEM_ID]?.nativeLot21Check && !messageData.flags?.[M616_SYSTEM_ID]?.nativeLot22Check && !messageData.flags?.[M616_SYSTEM_ID]?.nativeLot27Check && !messageData.flags?.[M616_SYSTEM_ID]?.nativeLot23Check && messageData.flags?.[M616_SYSTEM_ID]?.nativeLot13?.kind!=='blink' && !messageData.flags?.[M616_SYSTEM_ID]?.nativeLot13?.point) {
         const localTargets = mmD616CollectLocalTargets();
         if (localTargets?.length) {
           foundry.utils.setProperty(
@@ -641,6 +651,7 @@ class MarvelMultiverseActor extends Actor {
     const roll=this._cachedInitiativeRoll?.clone?.() ??
       new CONFIG.Dice.MarvelMultiverseRoll("{1d6,1dm,1d6}",this.getRollData(),
         {...options,forceMarvelM:forceMarvelM||!!options.forceMarvelM});
+    if(roll?.options)roll.options.nativeInitiativeRoll=true;
     if(forceMarvelM){
       roll.options.forceMarvelM=true;
       const nativeEvaluate=roll.evaluate.bind(roll);
@@ -746,6 +757,13 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
     if(options?.lot43Bonus&&!lot43Bonus){ui.notifications?.warn?.('Ataque adicional não autorizado ou expirado.');return false;}
     if(game.multiverseD616?.turnTracker?.canActDuringTimeOut?.(this.actor)===false){ui.notifications?.warn?.('Time-Out: personagem congelado.');return false;}
     if(this.actor?.token?.getFlag?.('multiverse-d616','astralAvatar')){ui.notifications?.warn?.('Use a ficha do corpo original para as interações astrais autorizadas pelo Mestre.');return false;}
+    if(isLightningActions(this)){
+      if(!this.actor?.isOwner&&!game.user?.isGM)return false;
+      if(!hasLightningActions(this.actor))return false;
+      const opened=await game.multiverseD616?.turnTracker?.openLightningActions?.(this);
+      if(!opened)ui.notifications?.info?.('Lightning Actions: passivo. Escolha uma modalidade por rodada durante o combate; M na iniciativa automático.');
+      return opened??false;
+    }
     if(!copiedPowerUsable(this)){ui.notifications?.warn?.('Copy Power: Concentração encerrada.');return;}
     if(powerDisrupted(this)){ui.notifications?.warn?.('Poder temporariamente bloqueado (Power Control / Disrupt Electronics).');return;}
     if(mirrorImageToken(this.actor?.token)){ui.notifications?.warn?.('Mirror Images: duplicatas não realizam ataques reais.');return false;}
@@ -794,10 +812,10 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
     // ORIGINAL attack card. No prepared effect, extra roll or auto-reroll.
     if(isNativeReactiveDodge(this)){
       try{
-        await declareNativeReactiveDodge(this,{
+        const declared=await declareNativeReactiveDodge(this,{
           applyMode:data=>mmApplyMessageMode(data),
         });
-        return this;
+        return declared?this:false;
       }catch(error){
         console.warn('[D616] Reação defensiva:',error);
         ui.notifications?.warn?.(String(error?.message??error));
@@ -854,7 +872,7 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
     // Focus, Concentration, effects or chat; self-use powers are never prompted.
     if (!lot14Counter && !isMolecular(this) && !powerControlSelection && (isDispelSpell(this)||shouldPromptForTargets(this,resolvePowerRoll(this)))) {
       if(!isBodySphere(this)&&!isTelespot(this))try {
-        const confirmed=await chooseSmartTargets(this,lot43Bonus?{force:true,requireTargets:true,maxTargets:1}:isSlowMotionShootDodge(this)?{force:true,requireTargets:true,maxTargets:2}:isDispelSpell(this)?{force:true,requireTargets:true}:{});
+        const confirmed=await chooseSmartTargets(this,lot43Bonus?{force:true,requireTargets:true,maxTargets:1}:isSlowMotionShootDodge(this)?{force:true,requireTargets:true,maxTargets:2}:isDispelSpell(this)?{force:true,requireTargets:true}:powerTargetSelectionOptions(this));
         if(!confirmed)return;
       } catch(error) {
         console.error('[D616] Falha na seleção inteligente de alvos',error);
@@ -964,17 +982,10 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
       catch(error){ui.notifications?.warn?.(String(error?.message??error));return;}
       if(!lot11Selection)return;
     }
-        // Both Banging Heads variants require exactly TWO marked targets for the
-    // shared Melee roll. Validate before spending Focus/action/Concentration.
-    if (this.type === 'power' && this.name === 'Banging Heads' &&
-        mmD616CollectLocalTargets().length !== 2) {
-      ui.notifications?.warn?.('Banging Heads: marque exatamente dois alvos antes do ataque.');
-      return;
-    }
-    if(this.type==='power'&&this.name==='Snap Shooting'&&this.system?.powerSet==='Ranged Weapons'){
-      const refs=mmD616CollectLocalTargets();
-      if(!validSnapShootingTargets(refs)){ui.notifications?.warn?.('Snap Shooting: selecione um ou dois alvos diferentes.');return;}
-    }
+    // The canonical power's quantity is independent of range/vision settings.
+    // Banging Heads: marque exatamente dois alvos antes do ataque.
+    const initialTargetCheck=reviewedPowerTargetRule(this)?validatePowerTargets(this,mmD616CollectLocalTargets(),{bonus:!!lot43Bonus}):{ok:true};
+    if(!initialTargetCheck.ok){ui.notifications?.warn?.(initialTargetCheck.reason);return false;}
     // Rico-Shield makes one attack per ricochet, never a multi-target roll.
     // Check before paying Focus and recording a Standard Action.
     if (isRicochetPower(this) &&
@@ -1045,7 +1056,7 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
     // walls before any Focus, Concentration, turn use or chat is committed.
     // Override is deliberate and recorded on the originating roll card.
     let preflight = { ok: true, results: [], overridden: [] };
-    try { if(!isMolecular(this)&&!isTelespot(this))preflight = await confirmAttackPreflight(this, resolvePowerRoll(this)); }
+    try { if(!isMolecular(this)&&!isTelespot(this))preflight = await confirmAttackPreflight(this, resolvePowerRoll(this),{bonus:!!lot43Bonus}); }
     catch(error) {
       console.error('[D616] Verificação de alcance/visão falhou:',error);
       // A broken validator must never silently consume an action/Focus.
@@ -1053,6 +1064,22 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
       return;
     }
     if (!preflight.ok) return;
+    const reviewedSelection=reviewedPowerTargetRule(this);
+    const reviewedTargetKey=refs=>JSON.stringify(refs.map(r=>r.uuid).sort());
+    const preflightRefs=reviewedSelection?mmD616CollectLocalTargets():null;
+    function checkReviewedSelection(item){
+      if(!reviewedSelection)return true;
+      const refs=mmD616CollectLocalTargets();
+      const check=validatePowerTargets(item,refs,{bonus:!!lot43Bonus});
+      if(!check.ok){ui.notifications?.warn?.(check.reason);return false;}
+      if(reviewedTargetKey(refs)!==reviewedTargetKey(preflightRefs)||
+         currentReviewedAttackSnapshot(item)!==(preflight.scopeSnapshot??null)){
+        ui.notifications?.warn?.('A seleção ou a posição dos alvos mudou. Revise o ataque e tente novamente. Nenhum recurso foi gasto.');
+        return false;
+      }
+      return true;
+    }
+    if(!checkReviewedSelection(this))return false;
     if(powerControlSelection&&isDampenPower(this)){
       const selected=mmD616CollectLocalTargets();
       if(selected.length!==1||selected[0].uuid!==`Scene.${powerControlSelection.sceneId}.Token.${powerControlSelection.targetTokenId}`){ui.notifications?.warn?.('Dampen Power: o alvo mudou. Recomece a seleção.');return;}
@@ -1176,58 +1203,113 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
     // v0.2.9: resolve Focus selection and availability BEFORE making any
     // Concentration changes. Cancelling an expenditure never replaces an
     // existing Concentration. The deduction commits only after acceptance.
-    if(lot43Bonus){
-      const claim=await claimLot43Bonus(lot43Bonus,mmD616CollectLocalTargets());
-      if(!claim.ok){ui.notifications?.warn?.(claim.reason);return false;}
-    }
+    if(!checkReviewedSelection(this))return false;
     const preFocus = isAmplificationPower(this)?{spent:0,bonus:0,summary:""}:lot43Bonus?{spent:0,bonus:0,summary:""}:await mmPreSpendFocusForPowerUse(this.actor, advancedSelection ? resolvedAdvancedFocusItem(this,this.actor) : this);
     if (preFocus === null) return;
+    if(!checkReviewedSelection(this))return false;
+    // Freeze the exact reviewed selection before resource/concentration writes.
+    // A later UI prompt or click cannot introduce a third victim or change
+    // the defenders after authorization. The user's live selection is untouched.
+    const lockedPowerTargets=isUnopposedSignLanguageCheck(this,powerRoll)?[]:reviewedSelection?mmD616CollectLocalTargets():null;
+    const lockedPowerTokens=lockedPowerTargets?.map(ref=>{
+      const token=(canvas?.tokens?.placeables??[]).find(t=>(t.document??t).uuid===ref.uuid)??
+        canvas?.scene?.tokens?.get?.(ref.uuid.split('.').at(-1));
+      return (token?.document??token)?.uuid===ref.uuid&&(token?.actor??token?.document?.actor)?token:null;
+    }).filter(Boolean);
+    if(lockedPowerTargets&&lockedPowerTokens.length!==lockedPowerTargets.length){
+      ui.notifications?.warn?.('Não foi possível localizar todos os alvos revisados. Nenhum recurso foi gasto.');
+      return false;
+    }
+    // These attacks are still resolved through the existing normal attack,
+    // Edge/Trouble, damage multiplier, damage confirmation and condition path.
+    // Only the prerequisite is authorized by the active GM before any spend.
+    const holdRule=holdAttackRule(this);
+    let holdApproval=null,holdCombatant=null,holdSource=null;
+    if(holdRule){
+      if(lot43Bonus||classifyItemAction(this).kind!=='single'||classifyItemAction(this).resources[0]!=='reaction'){
+        ui.notifications?.warn?.('Este poder exige a Reação vinculada ao agarrão.');return false;
+      }
+      const scene=globalThis.canvas?.scene,origin=casterTokenForItem(this.actor,scene,canvas?.tokens?.placeables);
+      const source=origin?.document??origin,targets=lockedPowerTokens?.map(t=>t.document??t);
+      holdSource=source;
+      try{holdApproval=await authorizeHoldUse({item:this,scene,source,targets});}
+      catch(error){console.warn('[D616] Verificação de agarrão:',error);return false;}
+      if(!holdApproval||!checkReviewedSelection(this))return false;
+      if(game.combat?.started&&automationEnabled('turnActions')){
+        holdCombatant=Array.from(game.combat.combatants??[]).find(cb=>(cb.tokenId??cb.token?.id)===source?.id&&
+          (cb.sceneId??cb.token?.parent?.id)===scene?.id&&cb.actor?.uuid===this.actor.uuid);
+        if(!holdCombatant){ui.notifications?.warn?.('O token que realizou o agarrão deve estar na iniciativa.');return false;}
+      }
+    }
+    if(lot43Bonus){
+      const claim=await claimLot43Bonus(lot43Bonus,lockedPowerTargets??mmD616CollectLocalTargets());
+      if(!claim.ok){ui.notifications?.warn?.(claim.reason);return false;}
+    }
     // v209: when this Actor owns an additional class-restricted Reaction,
     // reserve an eligible Reaction BEFORE paying Focus. Otherwise the GM could
     // reject an ineligible item *after* its Focus was already deducted.
     // This does not touch established Support/Guard/Reactive Dodge dispatches.
     const explicitTelespot= isTelespot(this)&&game.combat?.started&&automationEnabled('turnActions');
     const explicitBoost=isAmplificationPower(this)&&game.combat?.started&&automationEnabled('turnActions');
-    const scopedReaction = this.type==='power' && (killZoneContext?.applicable || lot14Counter || isReverseThrow(this) || isBlinkDefense(this) || nativeReactionScopes(this.actor).length>0) &&
+    const scopedReaction = this.type==='power' && (holdRule?!!holdCombatant:(killZoneContext?.applicable || lot14Counter || isReverseThrow(this) || isBlinkDefense(this) || nativeReactionScopes(this.actor).length>0)) &&
       automationEnabled('turnActions') &&
       classifyItemAction(this).kind==='single' &&
       classifyItemAction(this).resources[0]==='reaction';
-    let scopedReserved=false;
+    let scopedReserved=false,turnReceipt=null;
+    const tracker=game.multiverseD616?.turnTracker;
     const refundScoped=async()=>{
-      if(!scopedReserved)return;
-      scopedReserved=false;
-      try{
-        const combatant=reactionCombatant(this.actor,game.combat);
-        if(combatant){if(weatherResource==='action'||explicitBoost||(explicitTelespot&&lot13Context.resource==='action'))await game.multiverseD616?.turnTracker?.refundAction?.(combatant);else await game.multiverseD616?.turnTracker?.refundReaction?.(combatant);}
-      }catch(error){console.warn('[D616] Estorno de Reação reservada:',error);}
+      if(!turnReceipt)return;
+      const receipt=turnReceipt;turnReceipt=null;scopedReserved=false;
+      try{if(!await tracker?.refundItemUse?.(receipt))ui.notifications?.warn?.('Estorno do recurso não confirmado. Mestre: confira o Controle de Turno.');}
+      catch(error){console.warn('[D616] Estorno de recurso reservado:',error);}
     };
-    if(scopedReaction||explicitTelespot||explicitBoost||weatherResource){
+    const trackingActive=!!game.combat?.started&&automationEnabled('turnActions');
+    const trackedItem=trackingActive&&!lot43Bonus&&classifyItemAction(this).resources.length>0&&
+      (tracker?.hasCombatant?.(this.actor)||holdCombatant);
+    if(!lot43Bonus&&trackingActive&&(scopedReaction||explicitTelespot||explicitBoost||weatherResource)){
       if(weatherResource==='reaction'&&!weatherReaction(this)){ui.notifications?.warn?.('Control Weather 3 não está mais ativo.');return;}
-      try{scopedReserved=!!(await game.multiverseD616?.turnTracker?.trackItemUse?.(this,weatherResource??(explicitBoost?'action':explicitTelespot?lot13Context.resource:null)));}
+      try{turnReceipt=await tracker?.reserveItemUse?.(this,weatherResource??(explicitBoost?'action':explicitTelespot?lot13Context.resource:null),holdCombatant,holdApproval);}
       catch(error){console.warn('[D616] Reserva de Reação:',error);}
-      if(!scopedReserved){
-        // The GM still decides authoritatively. Explain a likely local reason
-        // rather than reporting every denied Reaction as a generic error.
-        const combatant=reactionCombatant(this.actor,game.combat);
-        const state=combatant&&game.multiverseD616?.turnTracker?.getState?.(combatant);
+      if(!turnReceipt){
+        const combatant=holdCombatant??reactionCombatant(this.actor,game.combat);
+        const state=combatant&&tracker?.getState?.(combatant);
         const decision=state?nativeScopedReactionDecision({actor:this.actor,state,itemId:this.id,
-          genericMax:genericReactionMaximum(this.actor)}):null;
-        const reason=decision&&!decision.ok?decision.reason:
-          (combatant?'Não foi possível confirmar a Reação com o Mestre. Confira o estado do turno.':
-            'Não foi encontrado um Combatant para este personagem na iniciativa.');
-        ui.notifications?.warn?.(`${explicitBoost?'Ação Padrão indisponível ou não confirmada.':reason} Nenhum Focus gasto.`);
-        return;
+          genericMax:genericReactionMaximum(this.actor,state.lightningMode)}):null;
+        ui.notifications?.warn?.(`${explicitBoost?'Ação Padrão indisponível ou não confirmada.':decision&&!decision.ok?decision.reason:'Recurso indisponível ou não confirmado pelo Mestre.'} Nenhum Focus gasto.`);
+        return false;
       }
+      scopedReserved=true;
+    }else if(trackedItem){
+      // The same primary-GM reservation used for Lightning Actions is now
+      // applied to ordinary combat powers and weapons BEFORE Focus/effects.
+      try{turnReceipt=await tracker?.reserveItemUse?.(this,blinkResource??null,null,null,{allowOverride:true});}
+      catch(error){console.warn('[D616] Reserva de recurso de turno:',error);}
+      if(!turnReceipt){ui.notifications?.warn?.('Recurso de turno indisponível ou escolha cancelada. Nenhum Focus gasto.');return false;}
+      scopedReserved=true;
     }
-    const __okConc = lot43Bonus ? true : await handleConcentrationOnUse(this.actor, this);
-    if (!__okConc){await refundScoped();return;}
+    const concentrationBefore=new Set(getConcentrationPowerEffects(this.actor).map(e=>e.id));
     const focusCommitted = await mmCommitFocusForPowerUse(this.actor, preFocus);
     if (!focusCommitted){await refundScoped();return;}
-    if(blinkResource){
-      let accepted=false;
-      try{accepted=await game.multiverseD616?.turnTracker?.trackItemUse?.(this,blinkResource);}catch(error){console.warn('[D616] Blink Barrage',error);}
-      if(!accepted){if(Number(preFocus?.spent)>0)await this.actor.update({'system.focus.value':focusAvailable(this.actor)+Number(preFocus.spent)});ui.notifications?.warn?.('Blink Barrage: recurso indisponível. Focus estornado.');return;}
-    }
+    let activationRefunded=false;
+    const refundActivation=async()=>{
+      if(activationRefunded)return;
+      activationRefunded=true;
+      // Remove only a newly created effect of this use. Never delete an
+      // unrelated or previously existing Concentration.
+      try{
+        const ids=getConcentrationPowerEffects(this.actor).filter(e=>!concentrationBefore.has(e.id)&&
+          String(e.flags?.['multiverse-d616']?.concentrationPower?.itemId)===String(this.id)).map(e=>e.id);
+        if(ids.length)await this.actor.deleteEmbeddedDocuments('ActiveEffect',ids);
+      }catch(error){console.warn('[D616] Falha ao remover a nova Concentração:',error);}
+      try{if(!await refundFocus(this.actor,focusCommitted))ui.notifications?.warn?.('Estorno de Focus não confirmado. Mestre: confira o saldo.');}
+      catch(error){console.warn('[D616] Falha ao estornar Focus:',error);}
+      await refundScoped();
+    };
+    try{
+      const __okConc = lot43Bonus ? true : await handleConcentrationOnUse(this.actor, this);
+      if (!__okConc){await refundActivation();return;}
+    }catch(error){console.warn('[D616] Concentração não aplicada:',error);await refundActivation();return false;}
+    const hellfireBinding=hellfireConcentrationSnapshot(this.actor,this);
     // The registry dispatches only compiled native handlers. Anger attaches its
     // bonus and Logic penalty to the existing transient Concentration effect.
     let nativeActivationFeedback = weatherResource==='reaction'?'<p><strong>Control Weather 3:</strong> Elemental Blast (Electricity) como Reação; Mestre confirma o ataque que motivou a Reação.</p>':'';
@@ -1255,11 +1337,7 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
     } catch (error) {
       console.error('[multiverse-d616] Falha na automação nativa do poder:',error);
       // No chat or action is committed when the native setup fails.
-      if (Number(preFocus?.spent??0)>0) {
-        try { await this.actor.update({'system.focus.value':focusAvailable(this.actor)+Number(preFocus.spent)}); }
-        catch(refundError) { console.error('[D616] Falha ao estornar Focus após erro nativo:',refundError); }
-      }
-      await refundScoped();
+      await refundActivation();
       ui.notifications?.error?.('A automação nativa não foi aplicada. Focus estornado quando possível; confira a Concentração.');
       return;
     }
@@ -1272,7 +1350,7 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
       }catch(error){
         console.error('[D616] Elemental Infusion: falha ao vincular arma',error);
         ui.notifications?.warn?.(String(error?.message??error));
-        return;
+        await refundActivation();return;
       }
     }
     let resizeOtherFeedback = '';
@@ -1282,13 +1360,8 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
         resizeOtherFeedback = `<p><strong>Resize Other:</strong> ${result.label} — ${result.range}.</p>`;
       } catch(error) {
         console.error('[multiverse-d616] Resize Other não pôde ser aplicado:',error);
-        // The target was not modified (or GM could not be reached), so refund
-        // this activation. Concentration is not used by this Permanent power.
-        if (Number(preFocus?.spent??0)>0) {
-          try { await this.actor.update({'system.focus.value':focusAvailable(this.actor)+Number(preFocus.spent)}); }
-          catch(refundError){console.error('[multiverse-d616] Falha ao estornar Focus de Resize Other:',refundError);}
-        }
-        await refundScoped();
+        // The target was not modified: refund the exact activation.
+        await refundActivation();
         ui.notifications?.error?.(String(error?.message ?? error));
         return;
       }
@@ -1300,7 +1373,7 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
       if(!lot43Bonus)await beginFocusMaintenance(this.actor, this);
     } catch (error) {
       console.error('[multiverse-d616] Falha ao iniciar manutenção de Focus:', error);
-      await refundScoped();
+      await refundActivation();
       ui.notifications?.error?.('Não foi possível iniciar a manutenção de Focus deste poder.');
       return;
     }
@@ -1313,7 +1386,7 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
       } catch (error) {
         console.error('[multiverse-d616] Falha ao aplicar Crescimento:', error);
         ui.notifications?.error?.('Não foi possível aplicar o tamanho escolhido.');
-        return;
+        await refundActivation();return;
       }
     }
 
@@ -1324,18 +1397,20 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
       } catch (error) {
         console.error('[multiverse-d616] Falha ao aplicar Encolhimento:', error);
         ui.notifications?.error?.('Não foi possível aplicar o tamanho escolhido.');
-        return;
+        await refundActivation();return;
       }
     }
 
-    // Assisted turn tracking must never prevent an Item from being used.
-    if(!scopedReserved&&!blinkResource){
-      if(!lot43Bonus)try { await game.multiverseD616?.turnTracker?.trackItemUse?.(this,isTelespot(this)?lot13Context.resource:null); }
-      catch(error){console.warn('[multiverse-d616] Turn Tracker could not record Item use',error);}
+    if(turnReceipt){
+      let finished=false;
+      try{finished=await tracker?.finishItemUse?.(turnReceipt);}catch(error){console.warn('[D616] Finalização de recurso:',error);}
+      if(!finished){await refundActivation();ui.notifications?.warn?.('Não foi possível concluir a reserva do poder. Confira o turno.');return false;}
     }
+    const resourceReceipt=turnReceipt?.id?{id:turnReceipt.id,combatId:turnReceipt.combatId,
+      combatantId:turnReceipt.combatantId,resources:turnReceipt.resources,itemId:turnReceipt.itemId}:null;
 
     // Initialize chat data.
-    const speaker = lot43Bonus ? lot43Bonus.source.speaker : ChatMessage.getSpeaker({ actor: this.actor });
+    const speaker = lot43Bonus ? lot43Bonus.source.speaker : holdSource?{scene:holdSource.parent.id,token:holdSource.id,actor:this.actor.id,alias:holdSource.name??this.actor.name}:ChatMessage.getSpeaker({ actor: this.actor });
     const bonusVisibility = lot43Bonus ? lot43Visibility(lot43Bonus.source) : null;
     const messageMode = bonusVisibility?.mode ?? mmGetMessageMode();
     const abilityLabel =
@@ -1442,15 +1517,15 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
       // Retrieve roll data.
       const rollData = this.getRollData();
       // Invoke the roll and submit it to chat.
-      const combatTrickery = mmD616CombatTrickeryAttackContext(this.actor, this);
+      const combatTrickery = mmD616CombatTrickeryAttackContext(this.actor, this,lockedPowerTokens?.map(t=>t.actor??t.document?.actor).filter(Boolean));
       if (combatTrickery.armed && !combatTrickery.apply && combatTrickery.warning) {
         ui.notifications?.warn?.(combatTrickery.warning);
       }
 
       // If Combat Trickery or Offensive 3 already guarantees M, do not
       // spend a limited Ultimate Fantastic use on the same attack.
-      const markedCount = Number(game.user?.targets?.size ?? 0);
-      const markedActors = localTargetActors();
+      const markedCount = lockedPowerTargets?.length??Number(game.user?.targets?.size ?? 0);
+      const markedActors = lockedPowerTokens?lockedPowerTokens.map(t=>t.actor??t.document?.actor).filter(Boolean):localTargetActors();
       const forceTeamMarvelM = !isDampened && isAttackItem(this) && markedCount > 0 &&
         markedActors.length === markedCount &&
         teamOffensive3ForcesRoll(this.actor,markedActors);
@@ -1488,12 +1563,12 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
       // of the roll, without changing the original power's static Edge mode.
       // Only one identical target modifier is valid for a shared multi-target roll.
       const conditionEdges = resolveConditionEdges({
-        actor: this.actor, targetActors: localTargetActors(),
-        targetTokens:Array.from(game.user?.targets??[]).filter(t=>t?.actor??t?.document?.actor),
+        actor: this.actor, targetActors:lockedPowerTokens?markedActors:localTargetActors(),
+        targetTokens:lockedPowerTokens??Array.from(game.user?.targets??[]).filter(t=>t?.actor??t?.document?.actor),
         ability: powerRoll.ability, attack: isAttackItem(this),
         item: this, kind: this.system.attackKind,
         action: this.system.action || 'standard',
-        targeted: Boolean(game.user?.targets?.size),
+        targeted: lockedPowerTargets?lockedPowerTargets.length>0:Boolean(game.user?.targets?.size),
         baseMode: elementalEdgeMode,
       });
       if (conditionEdges.edgeMode) rollOptions.edgeMode = conditionEdges.edgeMode;
@@ -1535,6 +1610,8 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
       const systemFlags = {
         actorId: this.actor?.id ?? null,
         itemId: this._id,
+        ...(holdApproval?{holdApproval}:{}),
+        ...(hellfireBinding?{[HELLFIRE_BINDING]:hellfireBinding}:{}),
         nativeLot13Position:lot13Position(),
         nativeLot13AbilityDamage:Number(this.actor?.system?.abilities?.[abilityKey]?.value??0),
         ...(lot13Context?{nativeLot13:lot13Context}:{}),
@@ -1565,7 +1642,7 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
         ...(exploitContext?.applicable?{nativeExploit:{version:1,
           sourceMessageId:exploitContext.mark.sourceMessageId,weaponId:exploitContext.mark.weaponId}}:{}),
         ...(quickTossContext?{nativeQuickToss:quickTossContext}:{}),
-        ...(catchContext?{nativeCatchBullets:catchContext}:{}),
+        ...(catchContext?{nativeCatchBullets:{...catchContext,resourceReceipt}}:{}),
         ...(dispelContext?.applicable?{nativeDispelSpell:{version:1,sceneId:dispelContext.sceneId,
           targetUuid:dispelContext.targetUuid,targetActorUuid:dispelContext.targetActorUuid,
           egoDefense:dispelContext.egoDefense}}:{}),
@@ -1626,7 +1703,7 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
         // modifiers from DIFFERENT conditions, without asking for a GM ruling.
         // Statuses may change while the GM is adjudicating the same card.
         const separate={};
-        for(const token of Array.from(game.user?.targets??[])){
+        for(const token of (lockedPowerTokens??Array.from(game.user?.targets??[]))){
           const tokenDoc=token?.document??token;
           const targetActor=token?.actor??tokenDoc?.actor;
           if(!tokenDoc?.uuid||!targetActor)continue;
@@ -1673,12 +1750,15 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
       }
 
             try {
-        const targets = mmD616CollectLocalTargets();
+        const targets = lockedPowerTargets??mmD616CollectLocalTargets();
         // Store lightweight target refs so EVERY client can render the target list.
         // IMPORTANT: We only store the targets marked by THE ROLLING USER.
         if(isMolecular(this)&&lot13Context){
           if(lot13Context.objectUuid){const obj=canvas.scene.tokens.get(lot13Context.objectUuid.split('.').at(-1));systemFlags.targets=[{uuid:lot13Context.objectUuid,actorUuid:obj.actor.uuid,name:obj.name,img:obj.texture?.src??obj.actor.img??''}];}
           else systemFlags.targets=[];
+        }else if(lockedPowerTargets){
+          systemFlags.targets=targets;
+          systemFlags.powerTargetSelection={version:1,frozen:true};
         }else if (targets?.length&&!isBlinkDefense(this)) systemFlags.targets = targets;
       } catch (e) {
         console.warn(
@@ -1702,6 +1782,8 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
         ?shootDodgeContext(this,speaker,systemFlags.targets??[],{bonus:!!lot43Bonus,spent:preFocus.spent})
         :null;
       if(shootDodge)systemFlags.nativeShootDodgeActivation=shootDodge;
+      const spiderAnchor=spiderStrikeAnchor(this,speaker,systemFlags.targets??[],game.combat);
+      if(spiderAnchor)systemFlags[STRIKE_ANCHOR]=spiderAnchor;
       const msgData = {
         ...(bonusVisibility?.data??{}),
         title: this.name,
@@ -1741,7 +1823,7 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
       if(killZoneContext?.applicable){
         try{
           const done=await finishKillZone({item:this,combat:game.combat,
-            targetUuid:killZoneContext.targetUuid,refund:scopedReserved});
+            targetUuid:killZoneContext.targetUuid,refund:scopedReserved,receipt:resourceReceipt});
           if(done?.refunded)scopedReserved=false;
           if(!done?.refunded&&scopedReserved)ui.notifications?.warn?.(
             'Kill Zone: confira o estorno da Reação no rastreador do Mestre.');
@@ -2456,18 +2538,15 @@ async function mmPreSpendFocusForPowerUse(actor, item) {
 
 /** Commit the validated Focus amount exactly once, after Concentration prompts. */
 async function mmCommitFocusForPowerUse(actor, prepared) {
-  const spent = Number(prepared?.spent ?? 0);
-  const check = validateFocusSpend(actor, spent);
-  if (!check.ok) {
-    ui.notifications?.warn?.(check.reason);
-    return false;
-  }
-  if (!spent) return true;
-  try {
-    await actor.update({ "system.focus.value": focusAvailable(actor) - spent });
-    return true;
-  } catch (error) {
-    console.error('[multiverse-d616] Falha ao descontar Focus:', error);
+  const spent=Number(prepared?.spent??0);
+  const check=validateFocusSpend(actor,spent);
+  if(!check.ok){ui.notifications?.warn?.(check.reason);return false;}
+  try{
+    const receipt=await debitFocus(actor,spent);
+    if(!receipt)ui.notifications?.warn?.('Focus insuficiente ou débito não confirmado. O poder não foi usado.');
+    return receipt;
+  }catch(error){
+    console.error('[multiverse-d616] Falha ao descontar Focus:',error);
     ui.notifications?.error?.('Não foi possível descontar o Focus. O poder não foi usado.');
     return false;
   }
@@ -2715,7 +2794,7 @@ function mmD616LocalTargetActors() {
     .filter(Boolean);
 }
 
-function mmD616CombatTrickeryAttackContext(actor, item) {
+function mmD616CombatTrickeryAttackContext(actor, item, lockedActors=null) {
   const state = mmD616GetCombatTrickeryState(actor);
   // Many legacy offensive powers (for example Double Tap) have attack:false
   // in their compendium records, even though they roll against a defense.
@@ -2724,7 +2803,7 @@ function mmD616CombatTrickeryAttackContext(actor, item) {
     return { armed: false, apply: false, state };
   }
 
-  const targets = mmD616LocalTargetActors();
+  const targets = lockedActors??mmD616LocalTargetActors();
   if (!targets.length) {
     return {
       armed: true,
@@ -2928,11 +3007,7 @@ function mmResolveInitiativeCombatant(message) {
 }
 
 function mmCanAdjustInitiativeMessage(message) {
-  if (game.user?.isGM || message?.author?.id === game.user?.id) return true;
-  const { combatant } = mmResolveInitiativeCombatant(message);
-  const actor = combatant?.actor ?? combatant?.token?.actor ?? message?.speakerActor ?? null;
-  const ownerLevel = CONST.DOCUMENT_OWNERSHIP_LEVELS?.OWNER ?? 3;
-  return !!actor?.testUserPermission?.(game.user, ownerLevel);
+  return !!(game.user?.isGM || message?.author?.id === game.user?.id);
 }
 
 async function mmResolveInitiativeResult(message, initiative = null) {
@@ -2969,6 +3044,16 @@ async function mmResolveInitiativeResult(message, initiative = null) {
 
 
 class ChatMessageMarvel extends ChatMessage {
+  get visible(){return !isAuthorityRequest(this)&&initiativeAudienceAllows(this)&&super.visible;}
+  get isContentVisible(){return !isAuthorityRequest(this)&&initiativeAudienceAllows(this)&&super.isContentVisible;}
+  /** Persist private initiative recipients after Foundry has applied its roll mode. */
+  async _preCreate(data,options,user){
+    const result=await super._preCreate(data,options,user);
+    if(result===false)return false;
+    if(applyInitiativePrivacy(this,data)===false)return false;
+    return result;
+  }
+
   /* -------------------------------------------- */
   /*  Rendering                                   */
   /* -------------------------------------------- */
@@ -3202,7 +3287,7 @@ class ChatMessageMarvel extends ChatMessage {
                   [`flags.${M616_SYSTEM_ID}.${M616_INITIATIVE_FLAG}.resolution`]: "kept",
                   [`flags.${M616_SYSTEM_ID}.${M616_INITIATIVE_FLAG}.resolvedAt`]: now,
                 })) ?? message;
-              await mmResolveInitiativeResult(updated, null);
+              if(!await mmResolveInitiativeResult(updated, null))ui.notifications?.warn?.("Iniciativa não confirmada. Revise com o Mestre.");
             } catch (error) {
               console.error(
                 `[${M616_SYSTEM_ID}] Could not keep the current initiative result`,
@@ -3407,7 +3492,7 @@ class ChatMessageMarvel extends ChatMessage {
       ? []
       : (this.getFlag("multiverse-d616", "targets") ?? []);
 
-    if (!targets?.length && (!powerCheckOnly || attackTargetAbr)) {
+    if (!targets?.length && !this.getFlag('multiverse-d616','powerTargetSelection')?.frozen && (!powerCheckOnly || attackTargetAbr)) {
       const authorId = this.author?.id ?? null;
       if (authorId && game.user?.id === authorId) {
         const localTargets = mmD616CollectLocalTargets();
@@ -3499,43 +3584,9 @@ class ChatMessageMarvel extends ChatMessage {
     };
 
 
-    // Trait-based defense swaps (Marvel Multiverse rules) applied on the *target*.
-    // IMPORTANT: these swaps are keyed to the DEFENSE being targeted by the attack,
-    // not to the ability used to make the roll. This matters for powers such as
-    // Telekinetic Grab (Logic vs Melee): a target with Evasion defends with Agility.
-    // Brawling: attacks targeting Agility are defended with Melee.
-    // Evasion: attacks targeting Melee are defended with Agility.
-    // Wisdom: attacks targeting Logic are defended with Ego.
-    // Integrity: attacks targeting Ego are defended with Logic.
-    const mmD616Norm = (s) => String(s ?? "").trim().toLowerCase();
-
-    const mmD616HasNamedTrait = (actor, traitName) => {
-      const want = mmD616Norm(traitName);
-      const items = actor?.items?.contents ?? (actor?.items ? Array.from(actor.items) : []);
-      for (const it of items) {
-        if (!it) continue;
-        const t = it.type ?? "";
-        if (t && !["trait", "power"].includes(t)) continue;
-        const n = mmD616Norm(it.name);
-        if (n === want || n.startsWith(`${want} `) || n.startsWith(`${want} (`)) return true;
-      }
-      return hasEquipmentPermanentPower(actor,traitName);
-    };
-
-    const mmD616ResolveDefenseAbility = (attackAbr, configuredDefenseAbr, actor) => {
-      // The Power/Weapon's attackTarget is the defense the incoming attack actually
-      // challenges. Defensive Basic powers therefore react to that targeted defense,
-      // even when the roll itself uses a different ability (for example Logic vs Melee).
-      let def = configuredDefenseAbr || attackAbr;
-      if (!actor || !def) return def;
-      if (def === "agl" && mmD616HasNamedTrait(actor, "Brawling")) def = "mle";
-      else if (def === "mle" && mmD616HasNamedTrait(actor, "Evasion")) def = "agl";
-      else if (def === "log" && mmD616HasNamedTrait(actor, "Wisdom")) def = "ego";
-      else if (def === "ego" && mmD616HasNamedTrait(actor, "Integrity")) def = "log";
-      return def;
-    };
-
-        const decisionSignature=this.getFlag('multiverse-d616','multiTargetDecisionRollSignature');
+    // Use the same defense (including suppression and equipment) as damage
+    // and condition resolution. Only the GM evaluates target defenses.
+    const decisionSignature=this.getFlag('multiverse-d616','multiTargetDecisionRollSignature');
     const targetDecisions=decisionSignature===rollSignature(attackRoll)
       ?(this.getFlag("multiverse-d616",MULTI_TARGET_DECISION_KEY)??{}):{};
     const mixedConditions=this.getFlag("multiverse-d616","conditionEdges")?.ambiguousTargets===true;
@@ -3544,7 +3595,7 @@ class ChatMessageMarvel extends ChatMessage {
         const tokenDoc = await resolveTokenDocFromUuid(t.uuid);
         const a = tokenDoc?.actor ?? null;
         const defenseAbr = isGM && (abilityAbr || attackTargetAbr)
-          ? mmD616ResolveDefenseAbility(abilityAbr, attackTargetAbr, a) : null;
+          ? normalizeConditionDefense(attackTargetAbr || abilityAbr, a) : null;
         const currentAc = isGM && defenseAbr && a?.system?.abilities?.[defenseAbr]?.defense != null
           ? a.system.abilities[defenseAbr].defense : null;
         const crossing = isGM && tokenDoc
@@ -4124,13 +4175,19 @@ class ChatMessageMarvel extends ChatMessage {
     // Only legacy cards without saved targets may capture the author's current
     // targets, and those targets are immediately persisted on the old card.
     let targetRefs = chatMessage.getFlag("multiverse-d616", "targets") ?? [];
+    const rawPowerTargets=targetRefs;
+    const bonusTarget=!!chatMessage.getFlag('multiverse-d616','lot43BonusParent');
+    if(Array.isArray(rawPowerTargets)&&rawPowerTargets.length){
+      const check=validatePowerTargets(item,rawPowerTargets,{bonus:bonusTarget});
+      if(!check.ok){if(!previewMissesOnly)ui.notifications?.warn?.(check.reason);return;}
+    }
     targetRefs = (Array.isArray(targetRefs) ? targetRefs : [])
       .map((target) =>
         typeof target === "string" ? { uuid: target } : { ...target }
       )
       .filter((target) => target?.uuid);
 
-    if (!previewMissesOnly && !targetRefs.length && chatMessage.isAuthor) {
+    if (!previewMissesOnly && !targetRefs.length && chatMessage.isAuthor && !chatMessage.getFlag('multiverse-d616','powerTargetSelection')?.frozen) {
       targetRefs = mmD616CollectLocalTargets();
       if (targetRefs.length) {
         await chatMessage.setFlag(
@@ -4144,6 +4201,8 @@ class ChatMessageMarvel extends ChatMessage {
       }
     }
 
+    const savedTargetCheck=validatePowerTargets(item,targetRefs,{bonus:bonusTarget});
+    if(!savedTargetCheck.ok){if(!previewMissesOnly)ui.notifications?.warn?.(savedTargetCheck.reason);return;}
     const resolvedTargets = [];
     const seenTargetUuids = new Set();
     for (const ref of targetRefs) {
@@ -4184,6 +4243,10 @@ class ChatMessageMarvel extends ChatMessage {
       resolvedTargets.push({ ref, document: targetDocument, actor: targetActor });
     }
 
+    if(powerTargetSelectionOptions(item,{bonus:bonusTarget}).maxTargets&&resolvedTargets.length!==targetRefs.length){
+      if(!previewMissesOnly)ui.notifications?.warn?.('Nem todos os alvos originais do poder puderam ser localizados. Revise o ataque.');
+      return;
+    }
     if (previewMissesOnly && resolvedTargets.length !== new Set(targetRefs.map(ref=>ref.uuid)).size) return;
     if (!previewMissesOnly && targetRefs.length && resolvedTargets.length !== targetRefs.length) {
       ui.notifications?.warn(
@@ -4235,7 +4298,6 @@ class ChatMessageMarvel extends ChatMessage {
       }))};
     }
     if (previewMissesOnly) return;
-    if(item?.type==='power'&&item.name==='Snap Shooting'&&item.system?.powerSet==='Ranged Weapons'&&!validSnapShootingTargets(resolvedTargets.map(t=>t.ref))){ui.notifications?.warn?.('Snap Shooting: selecione um ou dois alvos diferentes.');return;}
     let damageTargets=resolvedTargets.length?filterHitTargets(resolvedTargets,outcomes):resolvedTargets;
     // Shared attack: Banging Heads succeeds ONLY if both Melee defenses are
     // beaten. Never generate a DAMAGE card for just one of the two targets.
@@ -4418,6 +4480,11 @@ class ChatMessageMarvel extends ChatMessage {
         "multiverse-d616": {
           sourceMessageId: chatMessage.id,
           targets: preservedTargets,
+          // Preserve the authoritative zero-or-one target selection on a basic
+          // attack's damage card. A later token selection must not become a
+          // recipient of the manual calculation for "Sem alvo".
+          ...(chatMessage.getFlag(M616_SYSTEM_ID,'nativeAttributeAttack')?.version===1
+            ?{nativeAttributeAttack:{version:1},powerTargetSelection:{version:1,frozen:true}}:{}),
           authorTargets: preservedTargets.map((target) => target.uuid),
           ability: abilityAbr,
           damageType,
@@ -4728,7 +4795,7 @@ class ChatMessageMarvel extends ChatMessage {
     const updatedMessage = (await chatMessage.update(messageUpdate)) ?? chatMessage;
 
     if (isInitiative) {
-      await mmResolveInitiativeResult(updatedMessage, Number(roll.total));
+      if(!await mmResolveInitiativeResult(updatedMessage, Number(roll.total)))ui.notifications?.warn?.("Iniciativa não confirmada. Revise com o Mestre.");
     }
 
     return updatedMessage;
@@ -5317,9 +5384,15 @@ render(force = false, options = {}) {
         CONFIG.MULTIVERSE_D616.damageAbility[dataset.label] ?? dataset.label;
       let label = `ability: ${ability}<br/>${item?.type}: ${item?.name}`;
       const title = dataset.power ? `[power] ${dataset.power}` : "";
+      const attributeSpec = attributeRollSpec(dataset.formula);
+      const attributeRoll = attributeSpec
+        ? await prepareAttributeRoll(this.actor,attributeSpec.ability,attributeSpec.mode,{label:ability})
+        : null;
+      if(attributeSpec&&!attributeRoll)return false;
 
-      label = dataset.damagetype
-        ? `${label}<br/>damagetype: ${dataset.damagetype}`
+      const rollDamageType=attributeRoll?.flags.damageType??dataset.damagetype;
+      label = rollDamageType
+        ? `${label}<br/>damagetype: ${rollDamageType}`
         : label;
 
       const speaker = ChatMessage.getSpeaker({ actor: this.actor });
@@ -5337,28 +5410,33 @@ render(force = false, options = {}) {
 
       const tacticalOnce=tacticalOnceModifier(this.actor);
       const useTacticalM=!!tacticalOnce.forcedMarvelEffect;
-      const useUltimateFantastic = useTacticalM?false:await maybeRequestUltimateFantastic(this.actor);
       const actorEdgeMode = 0; // Force is included by resolveConditionEdges
-      const conditionEdges = resolveConditionEdges({actor:this.actor, ability:dataset.label,
+      const conditionEdges = attributeRoll?.conditionEdges ?? resolveConditionEdges({actor:this.actor, ability:dataset.label,
         action:'standard', baseMode:actorEdgeMode});
-      const rollOptions = useUltimateFantastic ? { forceMarvelM: true } : {};
-      if(useTacticalM){rollOptions.forceMarvelM=true;rollOptions.lockMarvelTrouble=true;rollOptions.tacticalCombatSupport=true;}
-      if (conditionEdges.edgeMode) rollOptions.edgeMode = conditionEdges.edgeMode;
-      const roll = new CONFIG.Dice.MarvelMultiverseRoll(
-        dataset.formula,
-        this.actor.getRollData(),
-        rollOptions
-      );
+      let roll;
+      const message = await withAttributeAction(this.actor,attributeRoll,speaker,async current=>{
+        const useUltimateFantastic = useTacticalM?false:await maybeRequestUltimateFantastic(this.actor);
+        if(!current())return null;
+        const rollOptions = useUltimateFantastic ? { forceMarvelM: true } : {};
+        if(useTacticalM){rollOptions.forceMarvelM=true;rollOptions.lockMarvelTrouble=true;rollOptions.tacticalCombatSupport=true;}
+        if (conditionEdges.edgeMode) rollOptions.edgeMode = conditionEdges.edgeMode;
+        roll = new CONFIG.Dice.MarvelMultiverseRoll(
+          dataset.formula,
+          this.actor.getRollData(),
+          rollOptions
+        );
 
-      const message = await roll.toMessage(
-        {
-          speaker: speaker,
-          flavor: label,
-          title: title,
-          flags:{'multiverse-d616':{conditionEdges,...(game.combat?.started&&mmD616NormalizeAbilityKey(dataset.label)==='mle'&&!/noncom/i.test(dataset.formula)&&game.user?.targets?.size?{nativeLot13BasicAttack:true}:{}),...(useTacticalM?{tacticalCombatSupport:{applied:true,noMarvelTrouble:true}}:{})}},
-        },
-        { messageMode, itemId: itemId }
-      );
+        return roll.toMessage(
+          {
+            speaker: speaker,
+            flavor: label,
+            title: title,
+            flags:{'multiverse-d616':{conditionEdges,...(attributeRoll?.flags??{}),...(useTacticalM?{tacticalCombatSupport:{applied:true,noMarvelTrouble:true}}:{})}},
+          },
+          { messageMode, itemId: itemId }
+        );
+      });
+      if(!message)return false;
       if(conditionEdges.sources.length && conditionEdges.autoCount)
         await resolveConditionReroll(message,conditionEdges);
       try{await consumeTacticalOnce(this.actor,{marvelM:useTacticalM,edge:true});}
@@ -5835,34 +5913,46 @@ render(force = false, options = {}) {
         CONFIG.MULTIVERSE_D616.damageAbility[dataset.label] ?? dataset.label;
       let label = `[ability] ${ability}`;
       const title = dataset.power ? `[power] ${dataset.power}` : "";
-      label = dataset.damageType
-        ? `${label} [damageType] ${dataset.damageType}`
+      const attributeSpec = attributeRollSpec(dataset.formula);
+      const attributeRoll = attributeSpec
+        ? await prepareAttributeRoll(this.actor,attributeSpec.ability,attributeSpec.mode,{label:ability})
+        : null;
+      if(attributeSpec&&!attributeRoll)return false;
+      const rollDamageType=attributeRoll?.flags.damageType??dataset.damageType;
+      label = rollDamageType
+        ? `${label} [damageType] ${rollDamageType}`
         : label;
 
       const tacticalOnce=tacticalOnceModifier(this.actor);
       const useTacticalM=!!tacticalOnce.forcedMarvelEffect;
-      const useUltimateFantastic = useTacticalM?false:await maybeRequestUltimateFantastic(this.actor);
       const actorEdgeMode = 0; // Force is included by resolveConditionEdges
-      const conditionEdges = resolveConditionEdges({actor:this.actor, ability:dataset.label,
+      const conditionEdges = attributeRoll?.conditionEdges ?? resolveConditionEdges({actor:this.actor, ability:dataset.label,
         action:'standard', baseMode:actorEdgeMode});
-      const rollOptions = useUltimateFantastic ? { forceMarvelM: true } : {};
-      if(useTacticalM){rollOptions.forceMarvelM=true;rollOptions.lockMarvelTrouble=true;rollOptions.tacticalCombatSupport=true;}
-      if (conditionEdges.edgeMode) rollOptions.edgeMode = conditionEdges.edgeMode;
-      const roll = new CONFIG.Dice.MarvelMultiverseRoll(
-        dataset.formula,
-        this.actor.getRollData(),
-        rollOptions
-      );
+      const speaker = ChatMessage.getSpeaker({ actor: this.actor });
+      let roll;
+      const message = await withAttributeAction(this.actor,attributeRoll,speaker,async current=>{
+        const useUltimateFantastic = useTacticalM?false:await maybeRequestUltimateFantastic(this.actor);
+        if(!current())return null;
+        const rollOptions = useUltimateFantastic ? { forceMarvelM: true } : {};
+        if(useTacticalM){rollOptions.forceMarvelM=true;rollOptions.lockMarvelTrouble=true;rollOptions.tacticalCombatSupport=true;}
+        if (conditionEdges.edgeMode) rollOptions.edgeMode = conditionEdges.edgeMode;
+        roll = new CONFIG.Dice.MarvelMultiverseRoll(
+          dataset.formula,
+          this.actor.getRollData(),
+          rollOptions
+        );
 
-      const message = await roll.toMessage(
-        {
-          speaker: ChatMessage.getSpeaker({ actor: this.actor }),
-          flavor: label,
-          title: title,
-          flags:{'multiverse-d616':{conditionEdges,...(game.combat?.started&&mmD616NormalizeAbilityKey(dataset.label)==='mle'&&!/noncom/i.test(dataset.formula)&&game.user?.targets?.size?{nativeLot13BasicAttack:true}:{}),...(useTacticalM?{tacticalCombatSupport:{applied:true,noMarvelTrouble:true}}:{})}},
-        },
-        { messageMode: mmGetMessageMode() }
-      );
+        return roll.toMessage(
+          {
+            speaker: speaker,
+            flavor: label,
+            title: title,
+            flags:{'multiverse-d616':{conditionEdges,...(attributeRoll?.flags??{}),...(useTacticalM?{tacticalCombatSupport:{applied:true,noMarvelTrouble:true}}:{})}},
+          },
+          { messageMode: mmGetMessageMode() }
+        );
+      });
+      if(!message)return false;
       if(conditionEdges.sources.length && conditionEdges.autoCount)
         await resolveConditionReroll(message,conditionEdges);
       try{await consumeTacticalOnce(this.actor,{marvelM:useTacticalM,edge:true});}
@@ -5896,6 +5986,7 @@ async function d616ActorSheetContext(sheet, context, legacy) {
   // DataModel while maintaining the original template contract.
   const snapshot = actor.toObject(false);
   context.actor = actor;
+  context.portraitSrc = portraitSource(actor.img);
   context.data = snapshot;
   // Actor#toObject already serializes its embedded Items. Reuse that detached
   // snapshot instead of serializing every power, weapon and trait a second time.
@@ -6038,10 +6129,17 @@ function d616ActivateTab(sheet, tab) {
   });
 }
 
+function d616IsDuplicateActorItem(existing, data) {
+  if(existing.type!==data.type)return false;
+  if(['trait','tag'].includes(data.type)&&data.system?.multiple===true)return false;
+  if(data.type==='power')return powerIdentity(existing)===powerIdentity(data);
+  return existing.name===data.name;
+}
+
 async function d616DropActorItem(sheet, item) {
   if (!sheet.isEditable || !item) return null;
   const data = normalizeItemEffectDurations(item.toObject(false));
-  if (sheet.actor.items.some(existing => existing.name === data.name)) return null;
+  if (sheet.actor.items.some(existing => d616IsDuplicateActorItem(existing,data))) return null;
   if (data.type === 'power' && data.system?.powerSet === 'Elemental Control') {
     data.system ??= {};
     data.system.element ||= sheet.actor.system.defaultElement;
@@ -6052,8 +6150,9 @@ async function d616DropActorItem(sheet, item) {
       for (const child of data.system?.[type] ?? []) {
         if (!child?.name) continue;
         const childType = {tags:'tag',traits:'trait',powers:'power'}[type];
-        if (sheet.actor.items.some(it => it.type === childType && it.name === child.name && !child.system?.multiple)) continue;
-        const record = {...foundry.utils.deepClone(child),type:childType};
+        const record = normalizeItemEffectDurations({...foundry.utils.deepClone(child),type:childType});
+        if (sheet.actor.items.some(it => d616IsDuplicateActorItem(it,record)) ||
+            embedded.some(it => d616IsDuplicateActorItem(it,record))) continue;
         if (childType === 'power' && record.system?.powerSet === 'Elemental Control')
           record.system.element ||= sheet.actor.system.defaultElement;
         embedded.push(record);
@@ -6098,6 +6197,7 @@ class D616ActorSheetV2Common extends D616ActorSheetV2Base {
     await super._onRender(context,options);
     const root = this.element;
     if (!root) return;
+    watchPortrait(root.querySelector('img[data-d616-portrait]'));
     const scrollArea = root.querySelector('.window-content');
     if (scrollArea && Number.isFinite(this._d616ScrollTop))
       scrollArea.scrollTop = this._d616ScrollTop;
@@ -6112,6 +6212,7 @@ class D616ActorSheetV2Common extends D616ActorSheetV2Base {
     // V14 ActorSheetV2 does not invoke the legacy renderActorSheet hook used by
     // hover-tooltips.js. Populate the same attributes directly after rendering.
     d616ActivateSheetTooltips(this, root);
+    enableAbilityDrag(this, root);
     if (this.isEditable) {
       // ActorSheetV2 uses separate render parts; its V1-like form markup is not
       // implicitly submitted. Persist one scalar value per change (PC + NPC).
@@ -6848,88 +6949,72 @@ class LegacyMarvelMultiverseItemSheet extends foundry.appv1.sheets.ItemSheet {
       </div>
     `;
 
-    const dlg = new Dialog(
-      {
-        title: `Add ${kindLabel}(s)`,
-        content,
-        buttons: {
-          add: {
-            icon: '<i class="fas fa-plus"></i>',
-            label: "Add Selected",
-            callback: async (html) => {
-              const picked = Array.from(html[0].querySelectorAll("input.mm-occ-pick:checked"))
-                .map((i) => i.getAttribute("data-uuid"))
-                .filter(Boolean);
-
-              if (!picked.length) {
-                ui.notifications?.info?.("Nothing selected.");
-                return;
-              }
-
-              const current = foundry.utils.duplicate(this.item.system?.[kind] ?? []);
-              const added = [];
-              const skipped = [];
-
-              for (const uuid of picked) {
-                let doc = null;
-                try {
-                  doc = await fromUuid(uuid);
-                } catch (_err) {
-                  doc = null;
-                }
-                if (!doc || doc.documentName !== "Item") continue;
-                if (doc.type !== expectedType) continue;
-
-                const multiple = !!doc.system?.multiple;
-                const alreadyHas = current.some((e) => {
-                  if (uuid && e?.uuid) return e.uuid === uuid;
-                  return (e?.name ?? "").trim() === (doc.name ?? "").trim();
-                });
-
-                if (alreadyHas && !multiple) {
-                  skipped.push(doc.name);
-                  continue;
-                }
-
-                const stored = doc.toObject();
-                stored.uuid = uuid;
-                current.push(stored);
-                added.push(doc.name);
-              }
-
-              await this.item.update({ [`system.${kind}`]: current });
-              if (added.length) ui.notifications?.info?.(`Added: ${added.join(", ")}`);
-              if (skipped.length) ui.notifications?.info?.(`Skipped (already present): ${skipped.join(", ")}`);
-            },
-          },
-          cancel: {
-            icon: '<i class="fas fa-times"></i>',
-            label: "Cancel",
-          },
-        },
-        default: "add",
+    const picked = await waitD616Dialog({
+      window: {title: `Add ${kindLabel}(s)`},
+      position: {width: 520},
+      content,
+      buttons: [
+        {action: "add", icon: "fas fa-plus", label: "Add Selected", default: true,
+          callback: (_event, button) => Array.from(button.form.querySelectorAll("input.mm-occ-pick:checked"))
+            .map(input => input.getAttribute("data-uuid")).filter(Boolean)},
+        {action: "cancel", icon: "fas fa-times", label: "Cancel", callback: () => null},
+      ],
+      // Foundry v14 passes the DialogV2 instance only after rendering.
+      render: (_event, dialog) => {
+        const root = dialog.element;
+        const input = root?.querySelector("input.mm-occ-picker-search");
+        const rows = Array.from(root?.querySelectorAll("label.mm-occ-picker-row") ?? []);
+        if (!input || !rows.length || input.dataset.mmOccSearchReady === "1") return;
+        input.dataset.mmOccSearchReady = "1";
+        input.addEventListener("input", () => {
+          const q = (input.value ?? "").toLowerCase().trim();
+          for (const r of rows) {
+            const text = (r.textContent ?? "").toLowerCase();
+            r.style.display = !q || text.includes(q) ? "flex" : "none";
+          }
+        });
       },
-      { width: 520 }
-    );
+    });
+    if (!Array.isArray(picked) || !this.isEditable) return;
+    if (!picked.length) {
+      ui.notifications?.info?.("Nothing selected.");
+      return;
+    }
 
-    dlg.render(true);
+    const current = foundry.utils.duplicate(this.item.system?.[kind] ?? []);
+    const added = [];
+    const skipped = [];
 
-    // Wire up search filtering after render
-    setTimeout(() => {
-      const root = dlg.element?.[0];
-      if (!root) return;
-      const input = root.querySelector("input.mm-occ-picker-search");
-      const rows = Array.from(root.querySelectorAll("label.mm-occ-picker-row"));
-      if (!input || !rows.length) return;
+    for (const uuid of picked) {
+      let doc = null;
+      try {
+        doc = await fromUuid(uuid);
+      } catch (_err) {
+        doc = null;
+      }
+      if (!doc || doc.documentName !== "Item") continue;
+      if (doc.type !== expectedType) continue;
 
-      input.addEventListener("input", () => {
-        const q = (input.value ?? "").toLowerCase().trim();
-        for (const r of rows) {
-          const text = (r.textContent ?? "").toLowerCase();
-          r.style.display = !q || text.includes(q) ? "flex" : "none";
-        }
+      const multiple = !!doc.system?.multiple;
+      const alreadyHas = current.some((e) => {
+        if (uuid && e?.uuid) return e.uuid === uuid;
+        return (e?.name ?? "").trim() === (doc.name ?? "").trim();
       });
-    }, 0);
+
+      if (alreadyHas && !multiple) {
+        skipped.push(doc.name);
+        continue;
+      }
+
+      const stored = doc.toObject();
+      stored.uuid = uuid;
+      current.push(stored);
+      added.push(doc.name);
+    }
+
+    await this.item.update({ [`system.${kind}`]: current });
+    if (added.length) ui.notifications?.info?.(`Added: ${added.join(", ")}`);
+    if (skipped.length) ui.notifications?.info?.(`Skipped (already present): ${skipped.join(", ")}`);
   }
 
   async _onOccupationRemove(ev) {
@@ -6977,14 +7062,11 @@ class LegacyMarvelMultiverseItemSheet extends foundry.appv1.sheets.ItemSheet {
       </div>
     `;
 
-    new Dialog({
-      title,
+    return waitD616Dialog({
+      window: {title},
       content,
-      buttons: {
-        ok: { icon: '<i class="fas fa-check"></i>', label: "OK" },
-      },
-      default: "ok",
-    }).render(true);
+      buttons: [{action: "ok", icon: "fas fa-check", label: "OK", default: true, callback: () => true}],
+    });
   }
 }
 
@@ -7998,7 +8080,11 @@ class MarvelMultiverseCombatant extends (CONFIG.Combatant?.documentClass ?? foun
   getInitiativeRoll(formula) {
     const roll=prepareCombatantInitiativeRoll(this, super.getInitiativeRoll(formula),
       CONFIG.Dice.MarvelMultiverseRoll);
-    if(roll?.options)roll.options.nativeInitiativeRoll=true;
+    if(roll?.options){
+      roll.options.nativeInitiativeRoll=true;
+      if(this.parent?.id&&this.id)
+        roll.options.nativeInitiativeCombatant={combatId:this.parent.id,combatantId:this.id};
+    }
     return roll;
   }
 }

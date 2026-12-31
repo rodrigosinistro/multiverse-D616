@@ -201,7 +201,7 @@ export async function confirmCatchBullets(message){
  let refund=false;
  if(result.fantastic){
   const combatant=reactionCombatant(actor,globalThis.game?.combat);
-  if(combatant)refund=!!(await globalThis.game?.multiverseD616?.turnTracker?.refundReaction?.(combatant));
+  if(combatant)refund=!!(await globalThis.game?.multiverseD616?.turnTracker?.refundReaction?.(combatant,ctx.resourceReceipt??false));
  }
  await globalThis.ChatMessage?.create?.({speaker:message.speaker,
   content:`<p><b>Catch Bullets:</b> projétil interceptado. Ataque original anulado${result.fantastic?`; Sucesso Fantástico, ${refund?'Reação recuperada':'Mestre: confira estorno da Reação'}`:''}.</p>`});

@@ -97,7 +97,7 @@ test('seletor fica antes do gasto de Focus e CSS foi registrado no manifesto',()
  assert.match(code,/document\.removeEventListener\('pointerdown',onDown,true\)/);
  assert.doesNotMatch(code,/smartTargetHistory|options\.last|type==='last'/);
  const manifest=JSON.parse(readFileSync(new URL('../system.json',import.meta.url),'utf8'));
- assert.equal(manifest.version,'0.3.0');
+ assert.equal(manifest.version,'0.3.17');
  assert.ok(manifest.styles.includes('styles/smart-targets.css'));
  assert.ok(manifest.styles.includes('styles/dialog-v14.css'));
  const css=readFileSync(new URL('../styles/smart-targets.css',import.meta.url),'utf8');
@@ -179,4 +179,14 @@ test('Resurrect permite apenas um token por clique no mapa e limpa listeners',as
  assert.equal(documentHub.body.children[0].isRemoved,true);
  assert.equal(hooks.size,0);
  delete globalThis.document;delete globalThis.window;delete globalThis.Hooks;
+});
+
+test('v0.3.3: exact two means a single marked target cannot be confirmed or silently cleared',async()=>{
+ const e=setup({mode:'confirm',marked:['t1'],response:'marked'});
+ assert.equal(await chooseSmartTargets(item,{minTargets:2,maxTargets:2,requireTargets:true}),false);
+ assert.deepEqual(e.selected,['t1']);assert.equal(e.updates,0);
+ assert.match(e.dialogData.content,/exatamente dois alvos diferentes/);
+ const ok=setup({mode:'confirm',marked:['t1','t2'],response:'marked'});
+ assert.equal(await chooseSmartTargets(item,{minTargets:2,maxTargets:2,requireTargets:true}),true);
+ assert.deepEqual(ok.selected,['t1','t2']);assert.equal(ok.updates,1);
 });

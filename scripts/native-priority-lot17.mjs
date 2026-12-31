@@ -168,7 +168,7 @@ export async function resolveLot17(message,{confirm=null,post=data=>ChatMessage.
    const tracker=game.multiverseD616?.turnTracker,combat=game.combat,tracked=!!combat?.started&&game.multiverseD616?.automationEnabled?.('turnActions')!==false;
    let reserved=false,paid=false,createdConc=null,createdCopy=null;
    try{
-    if(tracked){reserved=!!await tracker?.trackItemUse?.(item,'action');if(!reserved)throw Error('Ação Padrão indisponível.');}
+    if(tracked){reserved=await tracker?.trackItemUse?.(item,'action',null,null,{receipt:true});if(!reserved)throw Error('Ação Padrão indisponível.');}
     await actor.update({'system.focus.value':focusAvailable(actor)-ctx.cost});paid=true;
     if(sel.kind==='resize'){if(ctx.tileData){const data=resizePointTile(source,scene,sel.point,sel.to,author?.color?.toString?.());const created=await scene.createEmbeddedDocuments('Tile',[data]);if(!created?.length)throw Error('Tile não criado.');}else await ctx.tile.update(ctx.patch);}
     else if(sel.kind==='simulate'){
@@ -180,7 +180,7 @@ export async function resolveLot17(message,{confirm=null,post=data=>ChatMessage.
      await createdConc.setFlag(S,CONTROL,{...mark,kind:'copy',targetTokenId:source.id,targetActorUuid:actor.uuid});
      [createdCopy]=await actor.createEmbeddedDocuments('Item',[copiedItemData(ctx.power,mark)]);if(!createdCopy)throw Error('Cópia temporária não criada.');
     }else {const created=await ctx.target.actor.createEmbeddedDocuments('ActiveEffect',[{name:'Disrupt Electronics — reiniciando',img:item.img,disabled:false,changes:[],flags:{[S]:{[DISRUPTED]:{...ctx.window,itemIds:ctx.ids}}}}]);if(!created?.length)throw Error('Reinicialização não criada.');}
-   }catch(e){if(createdCopy&&actor.items.get(createdCopy.id))await actor.deleteEmbeddedDocuments('Item',[createdCopy.id]);if(createdConc&&actor.effects.get(createdConc.id))await actor.deleteEmbeddedDocuments('ActiveEffect',[createdConc.id]);if(paid)await actor.update({'system.focus.value':focusAvailable(actor)+ctx.cost});if(reserved){const c=all(combat.combatants).find(c=>c.actor?.uuid===actor.uuid);if(c)await tracker.refundAction(c);}throw e;}
+   }catch(e){if(createdCopy&&actor.items.get(createdCopy.id))await actor.deleteEmbeddedDocuments('Item',[createdCopy.id]);if(createdConc&&actor.effects.get(createdConc.id))await actor.deleteEmbeddedDocuments('ActiveEffect',[createdConc.id]);if(paid)await actor.update({'system.focus.value':focusAvailable(actor)+ctx.cost});if(reserved){const c=all(combat.combatants).find(c=>c.actor?.uuid===actor.uuid);if(c)await tracker.refundAction(c,reserved);}throw e;}
   }
   await message.setFlag(S,DONE,true);
   await post({speaker:message.speaker,content:`<p><b>${esc(item.name)}:</b> ${sel.kind==='slider'?['Enfraquecido','Normal','Potencializado'][sel.state+1]:sel.kind==='simulate'?`${esc(ctx.power.name)} simulado por Concentração; ${ctx.cost} Focus pela simulação. Use o poder normalmente com seus custos originais, quando houver.${ctx.rankOverride?` Exceção de Rank ${ctx.requiredRank} autorizada pelo Mestre.`:''}`:sel.kind==='resize'?`objeto redimensionado (${esc(sel.from)} → ${esc(sel.to)}). 10 Focus.`:`${ctx.ids.length} poderes em reinicialização. 5 Focus. Efeitos especializados: Mestre resolve.`}</p>`});return true;

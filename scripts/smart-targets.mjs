@@ -100,9 +100,10 @@ export function pickTokensOnMap(scene,initialIds=[],{maxTargets=Infinity}={}){
     tearDownHook=Hooks.on('canvasTearDown',()=>finish(null));
   });
 }
-async function chooseTargetAction({item,marked,scene,requireTargets=false,maxTargets=Infinity}){
+async function chooseTargetAction({item,marked,scene,requireTargets=false,minTargets=0,maxTargets=Infinity}){
   const buttons=[];
-  if(marked.length&&marked.length<=maxTargets)buttons.push({action:'marked',label:'Usar alvos marcados',value:{type:'marked'}});
+  const markedValid=marked.length>0&&marked.length>=minTargets&&marked.length<=maxTargets;
+  if(markedValid)buttons.push({action:'marked',label:'Usar alvos marcados',value:{type:'marked'}});
   buttons.push({action:'new',label:'Selecionar no mapa',value:{type:'map'}});
   if(!requireTargets)buttons.push({action:'none',label:'Sem alvo',value:{type:'none'}});
   buttons.push({action:'cancel',label:'Cancelar',value:null});
@@ -111,11 +112,12 @@ async function chooseTargetAction({item,marked,scene,requireTargets=false,maxTar
     content:`<div class="m616-smart-target-prompt">
       <p class="m616-smart-target-prompt__eyebrow">SELEÇÃO DE ALVOS</p>
       <div class="m616-smart-target-prompt__current"><span>Alvos marcados no Foundry</span><strong>${summary}</strong></div>
-      <p class="m616-smart-target-prompt__hint">${maxTargets===1?'Escolha exatamente um alvo para utilizar este poder.':requireTargets?'Escolha um ou mais alvos para utilizar este poder.':'Use os alvos já marcados, selecione diretamente no mapa ou continue sem alvo.'}</p>
+      <p class="m616-smart-target-prompt__hint">${minTargets===2&&maxTargets===2?'Escolha exatamente dois alvos diferentes.':maxTargets===1&&requireTargets?(item.type==='ability'?'Escolha exatamente um alvo para o teste de atributo.':'Escolha exatamente um alvo para utilizar este poder.'):maxTargets===2?'Escolha um ou dois alvos diferentes.':requireTargets?'Escolha um ou mais alvos para utilizar este poder.':'Use os alvos já marcados, selecione diretamente no mapa ou continue sem alvo.'}</p>
     </div>`,
-    buttons,defaultAction:marked.length&&marked.length<=maxTargets?'marked':'new',width:410,className:'m616-smart-target-dialog'});
+    buttons,defaultAction:markedValid?'marked':'new',width:410,className:'m616-smart-target-dialog'});
 }
-export async function chooseSmartTargets(item,{force=false,requireTargets=false,maxTargets=Infinity}={}){
+export async function chooseSmartTargets(item,{force=false,requireTargets=false,minTargets=0,maxTargets=Infinity,returnSelection=false}={}){
+  minTargets=Math.max(minTargets,requireTargets?1:0);
   const scene=canvas?.scene;
   if(!scene||!game.user)return true; // Theatre of mind: preserve original flow.
   let mode='manual';try{mode=game.settings.get(SYSTEM,SETTING);}catch{}
@@ -123,7 +125,7 @@ export async function chooseSmartTargets(item,{force=false,requireTargets=false,
   if(!force&&mode!=='confirm')return true;
   if(!item?.actor)return true;
   const marked=currentIds(scene);
-  const result=await chooseTargetAction({item,marked,scene,requireTargets,maxTargets});
+  const result=await chooseTargetAction({item,marked,scene,requireTargets:minTargets>0,minTargets,maxTargets});
   if(!result)return false;
   let chosen;
   if(result.type==='marked')chosen=marked;
@@ -133,10 +135,13 @@ export async function chooseSmartTargets(item,{force=false,requireTargets=false,
   const valid=filterValidTargetIds(chosen,scene);
   // A target-required power must not silently clear valid Foundry targets or
   // continue with an empty selection. Cancellation leaves them unchanged.
-  if((requireTargets&&!valid.length)||valid.length>maxTargets)return false;
+  if(valid.length<minTargets||valid.length>maxTargets||(returnSelection&&chosen.length!==valid.length)){
+    globalThis.ui?.notifications?.warn?.('Quantidade de alvos inválida para este poder. A seleção anterior foi preservada.');
+    return false;
+  }
   // Foundry targets change only after confirming the entire dialog.
   await setSmartTargetIds(valid);
-  return true;
+  return returnSelection?{targetIds:valid.slice()}:true;
 }
 
 /** Foundry v14 no longer guarantees User.updateTokenTargets. Use the same

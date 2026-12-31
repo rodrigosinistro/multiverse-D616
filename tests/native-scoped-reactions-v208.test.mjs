@@ -72,20 +72,20 @@ test('v208 refund and turn reset free appropriate scoped Reaction slot',()=>{
 test('v208 GM tracker validates actual item ID and saves scope together with spend',()=>{
   const source=readFileSync(new URL('../scripts/combat/turn-tracker.mjs',import.meta.url),'utf8');
   assert.match(source,/nativeScopedReactionDecision\(\{actor,state:current,/);
-  assert.match(source,/itemId:payload\.itemId,genericMax:genericReactionMaximum\(actor\)/);
+  assert.match(source,/itemId:payload\.itemId,genericMax:genericReactionMaximum\(actor,current\.lightningKey===lightningRoundKey\(combat,combatant\)\?current\.lightningMode:null\)/);
   assert.match(source,/\[\.\.\.current\.reactionSpendOrder,scopeToSpend\?\?GENERIC_REACTION\]/);
   assert.match(source,/scopedReactionUsed:\[\]/);
   assert.match(source,/itemId:item\?\.id/);
-  assert.match(source,/waitForAck:preferredResource!=null\|\|resources\.includes\('reaction'\)/);
+  assert.match(source,/requestUpdate\(combatant,\{operation:\x27consume\x27,resources,itemId:item\?\.id[\s\S]*?\{receipt:true\}\)/);
   assert.match(source,/JSON\.stringify\(nativeReactionUsage\(left\?\.scopedReactionUsed\)\)/);
 });
 
 test('v208 generic Reaction reserves before Focus and skips duplicate turn spend',()=>{
   const source=readFileSync(new URL('../multiverse-d616.mjs',import.meta.url),'utf8');
-  const reserve=source.indexOf('if(scopedReaction||explicitTelespot||explicitBoost||weatherResource){');
+  const reserve=source.indexOf('if(!lot43Bonus&&trackingActive&&(scopedReaction||explicitTelespot||explicitBoost||weatherResource)){');
   const spend=source.indexOf('const focusCommitted = await mmCommitFocusForPowerUse');
   assert.ok(reserve>0&&spend>reserve);
-  assert.match(source,/if\(!scopedReserved&&!blinkResource\)\{[\s\S]*?trackItemUse\?\.\(this,isTelespot\(this\)\?lot13Context\.resource:null\)/);
+  assert.match(source,/else if\(trackedItem\)\{[\s\S]*?reserveItemUse\?\.\(this,blinkResource\?\?null/);
   assert.match(source,/if \(!focusCommitted\)\{await refundScoped\(\);return;\}/);
   assert.match(source,/Nenhum Focus gasto/);
 });

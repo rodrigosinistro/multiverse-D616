@@ -17,6 +17,8 @@ const MODULE_ID = "multiverse-d616";
 const SYS_ID = (game?.system?.id) || "multiverse-d616";
 const SYS_PATH = `systems/${SYS_ID}`;
 let CONDITION_DATA = null;
+let CONDITION_LOAD = null;
+let CONDITION_GENERATION = 0;
 let LAST_STATUS_SIGNATURE = "";
 let CONDITIONS_INSTALLED = false;
 
@@ -185,6 +187,9 @@ function __mmrpg_transientCondition(actor, statusId) {
 }
 
 async function __mmrpg_refreshConditions() {
+  // Results from a fetch started before a world override changed are stale.
+  CONDITION_GENERATION++;
+  CONDITION_LOAD = null;
   CONDITION_DATA = null;
   LAST_STATUS_SIGNATURE = "";
   CONDITIONS_INSTALLED = false;
@@ -259,20 +264,30 @@ function __mmrpg_applyExclusiveStatusEffects() {
 }
 
 async function installConditions({ force = false } = {}) {
-  if (!CONDITION_DATA) {
-    const url = __mmrpg_conditionsUrl();
-    const baseData = await fetch(url).then(r=>r.json());
-    const base = [...(baseData.conditions || [])];
-    const custom = __mmrpg_getCustomConditions();
-    // Merge (custom overrides by id)
-    const map = new Map();
-    for (const c of base) map.set(c.id, c);
-    for (const c of custom) map.set(c.id, c);
-    CONDITION_DATA = { conditions: Array.from(map.values()) };
+  while (!CONDITION_DATA) {
+    const generation = CONDITION_GENERATION;
+    if (!CONDITION_LOAD) {
+      const url = __mmrpg_conditionsUrl();
+      const job = (async () => {
+        const baseData = await fetch(url).then(r=>r.json());
+        if (generation !== CONDITION_GENERATION) return;
+        const base = [...(baseData.conditions || [])];
+        const custom = __mmrpg_getCustomConditions();
+        // Custom conditions continue to override by exact id.
+        const map = new Map();
+        for (const c of base) map.set(c.id, c);
+        for (const c of custom) map.set(c.id, c);
+        CONDITION_DATA = { conditions: Array.from(map.values()) };
+        // Publish once per catalogue generation, not per health/focus update.
+        publishConditionReferences(CONDITION_DATA.conditions);
+      })();
+      CONDITION_LOAD = job;
+    }
+    const job = CONDITION_LOAD;
+    try { await job; }
+    catch (error) { if (generation === CONDITION_GENERATION) throw error; }
+    finally { if (CONDITION_LOAD === job) CONDITION_LOAD = null; }
   }
-
-  // Both the condition tray and the turn chat read the same configured text.
-  publishConditionReferences(CONDITION_DATA.conditions);
 
   if (!force && CONDITIONS_INSTALLED) return CONDITION_DATA;
 
@@ -309,6 +324,11 @@ class ConditionTray {
       this.observeSidebarTabs();
       this.observeSidebarWidth();
       this.scheduleRender(true);
+    });
+    Hooks.on("renderSidebar", () => {
+      this.observeSidebarTabs();
+      this.observeSidebarWidth();
+      this.schedulePosition();
     });
     window.addEventListener("resize", () => this.schedulePosition());
   }
@@ -368,22 +388,30 @@ class ConditionTray {
   }
 
   observeSidebarTabs() {
-    if (this._obsTabs) return;
     const tabs = document.getElementById("sidebar-tabs");
+    if (tabs === this._obsTabsTarget && this._obsTabs) return;
+    this._obsTabs?.disconnect();
+    this._obsTabs = null;
+    this._obsTabsTarget = tabs;
     if (!tabs) return;
     this._obsTabs = new MutationObserver(() => this.schedulePosition());
     this._obsTabs.observe(tabs, { attributes: true, childList: true, subtree: false });
   }
 
   observeSidebarWidth() {
-    if (this._obsWidth) return;
     const sb = document.getElementById("sidebar");
+    if (sb === this._obsWidthTarget && this._obsWidth) return;
+    this._obsWidth?.disconnect();
+    this._obsWidth = null;
+    this._obsWidthTarget = sb;
     if (!sb) return;
     this._obsWidth = new ResizeObserver(() => this.schedulePosition());
     this._obsWidth.observe(sb);
   }
 
   positionTrayNearChat() {
+    this.observeSidebarTabs();
+    this.observeSidebarWidth();
     const el = document.getElementById("mmrpg-condition-tray");
     if (!el) return;
     const offX = Number(game.settings.get(MODULE_ID, "offsetX") ?? 12);
@@ -404,6 +432,8 @@ class ConditionTray {
 
   async render({ force = false } = {}) {
     await installConditions();
+    this.observeSidebarTabs();
+    this.observeSidebarWidth();
     let tray = document.getElementById("mmrpg-condition-tray");
     if (!tray) {
       tray = document.createElement("div");
@@ -536,22 +566,36 @@ class ConditionTray {
 }
 const tray = new ConditionTray();
 
-class MMRPGConditionsManager extends FormApplication {
-  static get defaultOptions() {
-    return foundry.utils.mergeObject(super.defaultOptions, {
-      id: "mmrpg-conditions-manager",
-      title: "Condições (D616) — Gerenciar",
-      template: `${SYS_PATH}/templates/apps/conditions-manager.hbs`,
-      width: 720,
-      height: "auto",
-      closeOnSubmit: true,
-      submitOnChange: false,
-      submitOnClose: false,
-      resizable: true,
-    });
-  }
+// The empty test base keeps isolated Node rules tests independent of Foundry.
+// The v14 client always supplies the native ApplicationV2 mixin.
+const ConditionsManagerApi = globalThis.foundry?.applications?.api;
+const ConditionsManagerBase = ConditionsManagerApi?.HandlebarsApplicationMixin
+  ? ConditionsManagerApi.HandlebarsApplicationMixin(ConditionsManagerApi.ApplicationV2)
+  : class {};
 
-  async getData(options) {
+class MMRPGConditionsManager extends ConditionsManagerBase {
+  static DEFAULT_OPTIONS = {
+    id: "mmrpg-conditions-manager",
+    tag: "form",
+    window: {title: "Condições (D616) — Gerenciar", resizable: true},
+    position: {width: 720, height: "auto"},
+    form: {closeOnSubmit: false, submitOnChange: false, handler: async function(_event, _form, formData) {
+      if (await this._saveConditions(formData.object)) await this.close();
+    }},
+    actions: {
+      reset: function() {
+        const ta = this.element.querySelector("textarea[name='customJson']");
+        if (ta) ta.value = "[]";
+      },
+      "insert-example": function() { this._insertExample(); },
+    },
+  };
+
+  static PARTS = {
+    body: {template: `${SYS_PATH}/templates/apps/conditions-manager.hbs`},
+  };
+
+  async _prepareContext(options) {
     const baseUrl = __mmrpg_conditionsUrl();
     let base = [];
     try {
@@ -576,23 +620,28 @@ class MMRPGConditionsManager extends FormApplication {
     };
   }
 
-  activateListeners(html) {
-    super.activateListeners(html);
-    html.find("button[data-action='reset']").on("click", (ev) => {
-      ev.preventDefault();
-      html.find("textarea[name='customJson']").val("[]");
-    });
-    html.find("button[data-action='insert-example']").on("click", (ev) => {
-      ev.preventDefault();
-      const ta = html.find("textarea[name='customJson']");
-      const cur = String(ta.val() ?? "").trim();
-      const ex = this._exampleJson ?? "[]";
-      if (!cur || cur === "[]") ta.val(ex);
-      else ta.val(cur + "\n\n" + ex);
-    });
+  _insertExample() {
+    const ta = this.element?.querySelector("textarea[name='customJson']");
+    if (!ta) return;
+    try {
+      const current = JSON.parse(String(ta.value ?? "").trim() || "[]");
+      const list = Array.isArray(current) ? current : current?.conditions;
+      if (!Array.isArray(list)) throw new Error("Invalid condition array");
+      const ids = new Set(list.map(condition => String(condition?.id ?? "").trim()));
+      for (const example of JSON.parse(this._exampleJson ?? "[]")) {
+        const id = String(example?.id ?? "").trim();
+        if (ids.has(id)) continue;
+        list.push(example);
+        ids.add(id);
+      }
+      ta.value = JSON.stringify(current, null, 2);
+    } catch (_error) {
+      ui.notifications.error("JSON inválido. Corrija o conteúdo antes de inserir o exemplo.");
+    }
   }
 
-  async _updateObject(_event, formData) {
+  async _saveConditions(formData) {
+    if (!game.user?.isGM) return false;
     const raw = formData.customJson ?? "[]";
     // Validate & normalize
     let parsed;
@@ -600,19 +649,21 @@ class MMRPGConditionsManager extends FormApplication {
       parsed = JSON.parse(String(raw));
     } catch (e) {
       ui.notifications.error("JSON inválido. Verifique vírgulas, aspas e chaves.");
-      throw e;
+      return false;
     }
     const arr = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.conditions) ? parsed.conditions : null;
     if (!arr) {
       ui.notifications.error("O JSON deve ser um Array de condições ([]) ou um objeto com {conditions: [...]}.");
-      return;
+      return false;
     }
     const cleaned = __mmrpg_parseCustomConditions(JSON.stringify(arr));
     const userConditions = cleaned.filter((condition) => !__mmrpg_isTransientCondition(condition));
     const normalized = JSON.stringify(userConditions, null, 2);
     await game.settings.set(MODULE_ID, CUSTOM_COND_SETTING, normalized);
     ui.notifications.info(`Condições custom salvas: ${userConditions.length}. Recarregando...`);
-    await __mmrpg_refreshConditions();
+    // updateSetting owns catalogue invalidation on every client; do not
+    // invalidate twice on the GM who saved it.
+    return true;
   }
 }
 
@@ -691,7 +742,7 @@ Hooks.once("init", ()=>{
   Hooks.on("updateSetting", (setting, value) => {
     try {
       if (setting?.key === `${MODULE_ID}.${CUSTOM_COND_SETTING}`) {
-        __mmrpg_refreshConditions();
+        void __mmrpg_refreshConditions().catch(error=>console.error(`[${MODULE_ID}] Falha ao recarregar condições`,error));
       }
     } catch (_e) {}
   });

@@ -10,6 +10,7 @@ import {dampenFactor,halveKnownRange} from './power-control-rules.mjs';
  */
 import {tokenCenter,fogSightBlocked} from './elemental-area-geometry.mjs';
 import {chooseSmartTargets} from './smart-targets.mjs';
+import {reviewedPowerTargetRule,powerTargetSelectionOptions,validatePowerTargets} from './power-target-rules.mjs';
 
 const SYSTEM='multiverse-d616';
 export const DISABLE_COMBAT_INTELLIGENCE_SETTING='cancelarCombateInteligente';
@@ -57,6 +58,19 @@ function resolveOriginalItemRange(item,actor) {
   if(Number.isFinite(numeric)&&numeric>0)return {type:'fixed',spaces:numeric,source:'attackRange'};
   const parsed=parseAttackRange(s.range,rank);
   if(parsed.type!=='unknown')return {...parsed,source:'range'};
+  // Keep explicit numeric/text ranges and custom unrecognized text. The
+  // audited Telekinetic Attack alone used the stock placeholder 'Varies'.
+  const audited=reviewedPowerTargetRule(item);
+  const raw=clean(s.range);
+  if(audited?.rangeType && (!raw || (item.name==='Telekinetic Attack'&&['varies','varia','variable','variavel'].includes(raw)))){
+    const {rangeType,value}=audited;
+    if(rangeType==='reach')return {type:'reach',spaces:null,source:'auditLegacy'};
+    if(rangeType==='fixed'||rangeType==='radius')return {type:rangeType==='radius'?'radius':'fixed',spaces:value,source:'auditLegacy'};
+    if(rangeType==='rank'&&rank>0)return {type:'rank',spaces:value*rank,source:'auditLegacy'};
+    const reach=Number(actor?.system?.reach??1);
+    if(rangeType==='reachRank'&&rank>0&&Number.isFinite(reach)&&reach>=0)
+      return {type:'reachRank',spaces:reach+rank,source:'auditLegacy'};
+  }
   if(!String(s.range??'').trim() && item?.type==='power' && LEGACY_RANGE[item.name]){
     const known=LEGACY_RANGE[item.name];
     return rank>0?{type:known.type,spaces:known.value*rank,source:'legacyDescription'}:{type:'unknown',spaces:null};
@@ -138,13 +152,22 @@ export function evaluateAttackTargets({item,actor,source,targets,scene,grid,poly
   const range=resolveItemRange(item,actor);
   const reach=Number(actor?.system?.reach??1)*dampenFactor(item);
   const isArea=IGNORED_AREA.has(item.name);
+  const reviewed=reviewedPowerTargetRule(item);
   const isAttack=item?.type==='weapon'||Boolean(item?.system?.attackTarget)||Boolean(item?.system?.attackKind);
   if(!isAttack || isArea)return [];
   return targets.filter(t=> (t?.document??t)?.parent?.id===scene.id).map(token=>{
     const doc=token.document??token;
-    const dist=range.type==='reach'
+    const physicalReach=range.type==='reach'||range.type==='reachRank';
+    let dist=physicalReach
       ?tokenGapInSpaces(source,doc,grid?.size??scene?.grid?.size)
       :centerDistanceInSpaces(source,doc,scene,grid);
+    // Scoped legacy ranges previously had no validation. Include elevation
+    // in the measured distance using scene units, without altering the
+    // established 2D/native semantics of every unrelated power.
+    const elevation=Number(doc.elevation??0)-Number((source.document??source).elevation??0);
+    const unit=Number(scene.grid?.distance??grid?.distance);
+    if(reviewed&&Number.isFinite(dist)&&Number.isFinite(elevation)&&unit>0)
+      dist=Math.hypot(dist,elevation/unit);
     const base=range.type==='reach'?(Number.isFinite(reach)&&reach>=0?reach:null):range.spaces;
     const factor=weatherRange(scene,source,doc);
     const limit=Number.isFinite(base)?base*factor:base;
@@ -152,7 +175,7 @@ export function evaluateAttackTargets({item,actor,source,targets,scene,grid,poly
     // Only test a sight wall for ranged attacks. Melee/touch through a wall is
     // a Narrator judgement, rather than claiming the wall is always opaque.
     const kind=clean(item.system?.attackKind??item.system?.kind);
-    const ranged=kind==='ranged'||(kind!=='close'&&range.type!=='reach'&&Boolean(item?.system?.attackTarget));
+    const ranged=reviewed?.sight===false?false:reviewed?.sight===true?true:kind==='ranged'||(kind!=='close'&&!physicalReach&&Boolean(item?.system?.attackTarget));
     const sight=ranged?sightCollision({source,target:doc,scene,polygonClass}):'not-checked';
     const warning=[];
     if(outOfRange)warning.push(`fora do alcance (${dec(dist)} de ${dec(limit)} espaços)${factor<1?' — Control Weather':''}`);
@@ -167,7 +190,29 @@ export function summarizePreflight(results){
   return results.filter(r=>r.warning?.length).map(r=>({name:r.name,warning:[...r.warning]}));
 }
 function selectedTokens(scene){
-  return Array.from(game.user?.targets??[]).map(t=>t.document??t).filter(t=>t.parent?.id===scene.id);
+  let selected=Array.from(game.user?.targets??[]);
+  if(!selected.length)selected=Array.from(globalThis.canvas?.tokens?.placeables??[]).filter(t=>
+    Array.from(t.targeted??[]).some(u=>u===game.user||u===game.user?.id||u?.id===game.user?.id));
+  return selected.map(t=>t.document??t).filter(t=>t.parent?.id===scene.id);
+}
+function refsFor(scene,targets){return targets.map(t=>t.uuid??('Scene.'+scene.id+'.Token.'+t.id));}
+function activeReview(item,scene){return !combatIntelligenceDisabled()||dampenFactor(item)!==1||weatherSources(scene).length>0;}
+function reviewedSnapshot(item,scene,targets,source,results,checked){
+  if(!reviewedPowerTargetRule(item))return null;
+  return JSON.stringify([scene.id,item.id,refsFor(scene,targets).sort(),
+    checked&&source?rangeSnapshot(scene,source,targets,item):null,
+    checked?results.map(r=>[r.id,r.distance,r.limit,r.rangeType,r.sight,r.warning]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))):null]);
+}
+/** Called just before committing resources, including after the Focus prompt.
+ * An authorization is for the selected tokens/positions actually reviewed.
+ */
+export function currentReviewedAttackSnapshot(item){
+  if(!reviewedPowerTargetRule(item)||!usableCanvas()||!item?.actor)return null;
+  const scene=canvas.scene,targets=selectedTokens(scene);
+  const checked=activeReview(item,scene),source=checked?casterTokenForItem(item.actor,scene,canvas.tokens.placeables):null;
+  const results=source?evaluateAttackTargets({item,actor:item.actor,source,targets,scene,grid:canvas.grid,
+    polygonClass:globalThis.foundry?.canvas?.geometry?.PointSourcePolygon??null}):[];
+  return reviewedSnapshot(item,scene,targets,source,results,checked);
 }
 function usableCanvas(){return globalThis.canvas?.ready&&canvas?.scene&&canvas?.tokens?.placeables;}
 /** Use the Foundry v14 ApplicationV2 dialog when available; retain the old
@@ -194,43 +239,54 @@ export async function askCombatPreflight(title,content){
 }
 
 /** Warn only on concrete violations. Continue is GM/player override, never an auto block. */
-export async function confirmAttackPreflight(item,rollInfo,{requestApproval=requestRangeApproval}={}){
-  if(combatIntelligenceDisabled()&&dampenFactor(item)===1&&!weatherSources(globalThis.canvas?.scene).length)return {ok:true,results:[],overridden:[]};
-  if(!usableCanvas()||!item?.actor)return {ok:true,results:[],overridden:[]};
-  if(item.type!=='weapon'&&!(rollInfo?.attackTarget||rollInfo?.attack))return {ok:true,results:[],overridden:[]};
-  const scene=canvas.scene;
+export async function confirmAttackPreflight(item,rollInfo,{requestApproval=requestRangeApproval,chooseTargets=chooseSmartTargets,bonus=false}={}){
+  const scene=globalThis.canvas?.scene;
+  const snapshot=()=>currentReviewedAttackSnapshot(item);
+  const success=(results=[],overridden=[],extra={})=>({ok:true,results,overridden,...(reviewedPowerTargetRule(item)?{scopeSnapshot:snapshot()}:{}),...extra});
+  const denied=(results=[])=>({ok:false,results,overridden:[]});
+  function validSelection(){
+    if(!scene||!powerTargetSelectionOptions(item,{bonus}).maxTargets)return true; // Item.roll also validates mandatory targets
+    const checked=validatePowerTargets(item,refsFor(scene,selectedTokens(scene)),{bonus});
+    if(!checked.ok)globalThis.ui?.notifications?.warn?.(checked.reason);
+    return checked.ok;
+  }
+  if(!validSelection())return denied();
+  if(!activeReview(item,scene))return success();
+  if(!usableCanvas()||!item?.actor)return success();
+  if(item.type!=='weapon'&&!(rollInfo?.attackTarget||rollInfo?.attack))return success();
   const from=casterTokenForItem(item.actor,scene,canvas.tokens.placeables);
   if(!from){
-    // Never make a supposedly 'verified' attack when the source cannot be
-    // located: be explicit and leave narrative permission with the Narrator.
-    if(selectedTokens(scene).length) globalThis.ui?.notifications?.warn?.(
+    if(selectedTokens(scene).length)globalThis.ui?.notifications?.warn?.(
       `Alcance de ${item.name} não verificado: token do atacante não localizado nesta cena.`);
-    return {ok:true,results:[],overridden:[]};
+    return success();
   }
   const polygonClass=globalThis.foundry?.canvas?.geometry?.PointSourcePolygon??null;
+  const scopeOptions=powerTargetSelectionOptions(item,{bonus});
   for(let attempt=0;attempt<4;attempt++){
+    if(canvas.scene?.id!==scene.id||!validSelection()||(reviewedPowerTargetRule(item)&&casterTokenForItem(item.actor,scene,canvas.tokens.placeables)?.id!==from.id))return denied();
     const results=evaluateAttackTargets({item,actor:item.actor,source:from,targets:selectedTokens(scene),scene,grid:canvas.grid,polygonClass});
+    const scopeBefore=snapshot();
     const flagged=summarizePreflight(results).map(r=>({...r,warning:combatIntelligenceDisabled()&&dampenFactor(item)===1?r.warning.filter(w=>w.includes('Control Weather')):r.warning})).filter(r=>r.warning.length);
-    if(!flagged.length)return {ok:true,results,overridden:[]};
-    // Real non-GM clients cannot override a concrete range violation themselves.
-    if(game.user?.isGM===false&&flagged.some(r=>r.warning.some(w=>w.startsWith('fora do alcance')))){
-      const targets=selectedTokens(scene),snapshot=rangeSnapshot(scene,from,targets,item);
+    if(!flagged.length)return success(results);
+    // Concrete distances and the explicitly-required sight of audited powers
+    // are approved by the GM. Don't display target/range details to players.
+    if(game.user?.isGM===false&&flagged.some(r=>r.warning.some(w=>w.startsWith('fora do alcance')||w.startsWith('Sniping exige')||(reviewedPowerTargetRule(item)?.sight===true&&/visão|Control Fog/.test(w))))){
+      const targets=selectedTokens(scene),state=rangeSnapshot(scene,from,targets,item);
       const approved=await requestApproval({item,scene,source:from,targets});
-      const unchanged=canvas.scene?.id===scene.id&&rangeSnapshot(scene,from,selectedTokens(scene),item)===snapshot;
-      return {ok:approved&&unchanged,results:[],overridden:[],gmApproved:approved&&unchanged};
+      const unchanged=canvas.scene?.id===scene.id&&rangeSnapshot(scene,from,selectedTokens(scene),item)===state&&snapshot()===scopeBefore;
+      return approved&&unchanged&&validSelection()?success([],[],{gmApproved:true}):denied();
     }
     const rows=flagged.map(r=>`<li><strong>${htmlEscape(r.name)}</strong>: ${r.warning.map(htmlEscape).join('; ')}</li>`).join('');
     const decision=await askCombatPreflight(`${item.name} — Verificação de combate`,
       `<div class="m616-combat-preflight"><p>O sistema identificou situações que precisam de atenção:</p><ul>${rows}</ul><p>A análise é um aviso: o Mestre pode autorizar o ataque mesmo assim. Nenhum Focus foi gasto.</p></div>`);
-    if(decision==='proceed')return {ok:true,results,overridden:flagged};
-    if(decision!=='select')return {ok:false,results,overridden:[]};
-    // Reuse v0.2.22's manual-map picker without adding remembered targets.
-    const ok=await chooseSmartTargets(item,{force:true});
-    if(!ok)return {ok:false,results,overridden:[]};
+    if(decision==='proceed')return canvas.scene?.id===scene.id&&snapshot()===scopeBefore&&validSelection()?success(results,flagged):denied();
+    if(decision!=='select')return denied(results);
+    // Keep the original power's maximum/minimum after re-selection.
+    const ok=await chooseTargets(item,{force:true,...scopeOptions});
+    if(!ok)return denied();
   }
-  // Excessive re-selection must not silently proceed past unresolved warnings.
   globalThis.ui?.notifications?.warn?.('Revise os alvos e tente novamente.');
-  return {ok:false,results:[],overridden:[]};
+  return denied();
 }
 
 export function registerCombatRangeApproval(hooks=globalThis.Hooks){registerRangeApprovalHooks(evaluateAttackTargets,hooks);}

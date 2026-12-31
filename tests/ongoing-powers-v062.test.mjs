@@ -26,7 +26,7 @@ function makeWorld(){
           }else this[key]=v;
         }
       }};this.effects.push(obj);
-    }},async update(changes){const hp=changes['system.health.value'];if(hp!==undefined)this.system.health.value=hp;},
+    }},async update(changes){for(const [path,v] of Object.entries(changes)){let obj=this;const parts=path.split('.');for(const k of parts.slice(0,-1))obj=obj[k]??={};obj[parts.at(-1)]=v;}},
     flags:{},getFlag(ns,k){return this.flags?.[ns]?.[k]},async setFlag(ns,k,v){(this.flags[ns]??={})[k]=v;},
     testUserPermission(){return true;},
   };
@@ -169,4 +169,82 @@ test('reapply after extinguishing reuses ActiveEffect instead of leaking duplica
  await confirmFaltineDamage(w.card,'damage',damage);
  assert.equal(w.target.effects.length,1);
  assert.equal(hasFaltineFlames(w.target),true);
+});
+
+// Lote 02 — each regression checks the fixed result, not the old defect.
+const l02Damage=[{targetUuid:'Scene.scene.Token.v',category:'health',delta:3}];
+function l02EndRound(w,completed=1){w.combat.previous={round:completed,turn:1};w.combat.round=completed+1;w.combat.turn=0;w.combat.combatant=w.combatants[0];}
+const l02Tick=w=>processRecurringPowerTurn(w.combat,{round:w.combat.round,turn:w.combat.turn});
+test('L02-03: Health máximo registra a resolução; replay não cura dano posterior',async()=>{
+ const w=makeWorld();w.target.items=[w.healing];w.target.system.health.value=50;
+ l02EndRound(w);await l02Tick(w);
+ assert.equal(w.target.getFlag('multiverse-d616','healingFactorTurns').length,1);
+ w.target.system.health.value=36;await l02Tick(w);
+ assert.equal(w.target.system.health.value,36);
+});
+test('L02-04: Faltine persiste no novo combate e não duplica dano',async()=>{
+ const w=makeWorld();await confirmFaltineDamage(w.card,'damage',l02Damage);
+ w.combat={...w.combat,id:'combat2'};game.combat=w.combat;
+ l02EndRound(w);await l02Tick(w);await l02Tick(w);
+ assert.equal(w.target.system.health.value,27);assert.equal(hasFaltineFlames(w.target),true);
+ assert.equal(w.target.effects[0].flags['multiverse-d616'].ongoingPower.combatId,'combat2');
+});
+test('L02-04b: não transferir chama para outro combate ainda em andamento ou sem o alvo',async()=>{
+ const w=makeWorld();await confirmFaltineDamage(w.card,'damage',l02Damage);
+ const old=w.combat;
+ w.combat={...w.combat,id:'combat2'};game.combat=w.combat;game.combats=new Map([['combat1',old]]);
+ l02EndRound(w);await l02Tick(w);assert.equal(w.target.system.health.value,32);
+ old.started=false;w.combat.combatants=[w.combatants[0]];await l02Tick(w);assert.equal(w.target.system.health.value,32);
+ w.combat.combatants=w.combatants;await gmRemoveFlames(w.target,w.target.effects[0]);await l02Tick(w);
+ assert.equal(w.target.system.health.value,32,'extinção permanece efetiva');
+});
+test('L02-05: update rejeitado não consome recibo de Healing Factor; retry uma vez',async()=>{
+ const w=makeWorld();w.target.items=[w.healing];l02EndRound(w);
+ const update=w.target.update;w.target.update=async()=>{throw Error('rejeitado')};
+ await assert.rejects(()=>l02Tick(w),/rejeitado/);
+ assert.equal(w.target.getFlag('multiverse-d616','healingFactorTurns'),undefined);
+ assert.equal(w.target.system.health.value,32);
+ w.target.update=update;await l02Tick(w);await l02Tick(w);assert.equal(w.target.system.health.value,36);
+});
+test('L02-06: update rejeitado não consome recibo de dano de Faltine; retry uma vez',async()=>{
+ const w=makeWorld();await confirmFaltineDamage(w.card,'damage',l02Damage);l02EndRound(w);
+ const update=w.target.update;w.target.update=async()=>{throw Error('rejeitado')};
+ await assert.rejects(()=>l02Tick(w),/rejeitado/);
+ assert.equal(w.target.getFlag('multiverse-d616','faltineRoundReceipts'),undefined);
+ assert.equal(w.target.effects[0].flags['multiverse-d616'].ongoingPower.lastProcessedRound,null);
+ w.target.update=update;await l02Tick(w);await l02Tick(w);assert.equal(w.target.system.health.value,27);
+});
+test('L02-06b: rejeição da marca visual depois do dano não duplica Health',async()=>{
+ const w=makeWorld();await confirmFaltineDamage(w.card,'damage',l02Damage);l02EndRound(w);
+ const fx=w.target.effects[0],update=fx.update;fx.update=async()=>{throw Error('marca rejeitada')};
+ await assert.rejects(()=>l02Tick(w),/marca rejeitada/);assert.equal(w.target.system.health.value,27);
+ assert.equal(w.target.getFlag('multiverse-d616','faltineRoundReceipts').length,1);
+ fx.update=update;await l02Tick(w);await l02Tick(w);
+ assert.equal(w.target.system.health.value,27);assert.equal(fx.flags['multiverse-d616'].ongoingPower.lastProcessedRound,1);
+});
+test('L02-07: Restoring Factor rejeitado não consome recibo; retry exato',async()=>{
+ const w=makeWorld();w.target.items=[{id:'restore',type:'power',name:'Restoring Factor',system:{powerSet:'Basic'},actor:w.target}];
+ w.target.system.focus={value:10,max:30};w.target.system.abilities.vig={value:4};l02EndRound(w);
+ const update=w.target.update;w.target.update=async()=>{throw Error('rejeitado')};
+ await assert.rejects(()=>l02Tick(w),/rejeitado/);assert.equal(w.target.getFlag('multiverse-d616','restoringFactorTurns'),undefined);
+ w.target.update=update;await l02Tick(w);await l02Tick(w);assert.equal(w.target.system.focus.value,14);
+});
+test('L02-08: Healing Factor suprimido não cura, mas volta após suspensão',async()=>{
+ const {powerDisrupted}=await import('../scripts/power-control-rules.mjs');
+ const w=makeWorld();w.healing.actor=w.target;w.target.items=[w.healing];
+ const suppression={id:'suppress',disabled:false,flags:{'multiverse-d616':{nativeSuppressedPowers:{itemIds:['heal']}}}};
+ w.target.effects.push(suppression);
+ assert.equal(powerDisrupted(w.healing),true);assert.equal(hasHealingFactor(w.target),false);
+ l02EndRound(w);await l02Tick(w);assert.equal(w.target.system.health.value,32);
+ suppression.disabled=true;l02EndRound(w,2);await l02Tick(w);assert.equal(w.target.system.health.value,36);
+});
+test('L02-09: falha de cura de um Actor não bloqueia dano de outro na rodada',async()=>{
+ const w=makeWorld();await confirmFaltineDamage(w.card,'damage',l02Damage);
+ w.caster.items.set('heal',{id:'heal',name:'Healing Factor',type:'power',actor:w.caster});
+ w.caster.system={health:{value:12,max:30},abilities:{res:{value:4}}};
+ w.caster.flags={};w.caster.getFlag=w.target.getFlag;w.caster.update=async()=>{throw Error('cura rejeitada')};
+ w.combat.turns=[w.combatants[1],w.combatants[0]];l02EndRound(w);
+ await assert.rejects(()=>l02Tick(w),/cura rejeitada/);assert.equal(w.target.system.health.value,27);
+ w.caster.update=w.target.update;await l02Tick(w);
+ assert.equal(w.caster.system.health.value,16);assert.equal(w.target.system.health.value,27);
 });

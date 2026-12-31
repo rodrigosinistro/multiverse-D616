@@ -132,7 +132,7 @@ test('o preflight é executado antes do gasto de Focus, Concentração e rolagem
 test('não muda automaticamente os alvos ou o dano: o preflight só avalia/solicita confirmação',()=>{
   const src=readFileSync(new URL('../scripts/combat-preflight.mjs',import.meta.url),'utf8');
   assert.doesNotMatch(src,/actor\.update\(|applyDamage\(|updateEmbeddedDocuments\(/);
-  assert.match(src,/chooseSmartTargets\(item,\{force:true\}\)/);
+  assert.match(src,/chooseTargets\(item,\{force:true,\.\.\.scopeOptions\}\)/);
   assert.match(src,/Continuar mesmo assim/);
 });
 

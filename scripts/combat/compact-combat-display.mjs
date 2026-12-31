@@ -1,4 +1,6 @@
+import {portraitSource,onPortraitError} from '../portrait-images.mjs';
 import {hudResourceOnlyChange} from '../hud-refresh-scope.mjs';
+import {combatantChangeAffectsActorSheets} from './sheet-refresh-core.mjs';
 import {combatantsInInitiativeOrder} from './compact-combat-core.mjs';
 import {clampInitiativeStripPosition, validInitiativeStripPosition} from './compact-combat-position.mjs';
 import {clearTokenUnderlays} from './compact-token-underlay.mjs';
@@ -7,7 +9,6 @@ const SYSTEM = 'multiverse-d616';
 const SETTING = 'compactCombatHUD';
 const POSITION_SETTING = 'compactInitiativePosition';
 const STRIP_ID = 'm616-compact-initiative';
-const FALLBACK = 'icons/svg/mystery-man.svg';
 let updatePending = false;
 let lastSignature = '';
 let stripDrag = null;
@@ -22,7 +23,7 @@ function initiative(combatant) {
   return combatant?.initiative == null || !Number.isFinite(val) ? '—' : String(val);
 }
 function combatantImage(combatant) {
-  return combatant?.token?.texture?.src ?? combatant?.actor?.img ?? FALLBACK;
+  return portraitSource(combatant?.token?.texture?.src || combatant?.actor?.img);
 }
 function currentCombatants() {
   return combatantsInInitiativeOrder(game.combat, !!game.user?.isGM);
@@ -38,9 +39,7 @@ function ensureElements() {
     strip.addEventListener('pointermove', onStripPointerMove);
     strip.addEventListener('pointerup', onStripPointerUp);
     strip.addEventListener('pointercancel', onStripPointerCancel);
-    strip.addEventListener('error', event => {
-      if (event.target?.tagName === 'IMG' && event.target.src && !event.target.src.endsWith(FALLBACK)) event.target.src = FALLBACK;
-    }, true);
+    strip.addEventListener('error', onPortraitError, true);
     document.body.appendChild(strip);
   }
   // Remove qualquer fallback HTML deixado por versões anteriores no cliente.
@@ -255,7 +254,10 @@ Hooks.on('deleteToken', refreshForToken);
 Hooks.on('createCombat', scheduleRender);
 Hooks.on('deleteCombat', scheduleRender);
 Hooks.on('createCombatant', scheduleRender);
-Hooks.on('updateCombatant', scheduleRender);
+Hooks.on('updateCombatant', (combatant,changes)=>{
+  if(combatant?.parent?.id&&game.combat?.id&&combatant.parent.id!==game.combat.id)return;
+  if(combatantChangeAffectsActorSheets(changes))scheduleRender();
+});
 Hooks.on('deleteCombatant', scheduleRender);
 Hooks.on('combatStart', scheduleRender);
 Hooks.on('updateCombat', scheduleRender);

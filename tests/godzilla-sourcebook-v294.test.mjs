@@ -21,7 +21,7 @@ function world(){
 }
 function actor(id='a'){
   let idx=0;return {id,uuid:'Actor.'+id,name:id,documentName:'Actor',items:[],effects:[],flags:{},system:{focus:{value:15,max:20},health:{value:10,max:50},abilities:{vig:{value:3},agl:{value:5}},attributes:{rank:{value:3}},defaultElement:'',movement:{run:{value:5,active:true,noncom:5,calc:'rank'},burrow:{value:5,active:false,noncom:5}}},_source:{system:{size:'average',movement:{run:{value:5,noncom:5}}}},
-    async update(changes){for(const [k,v] of Object.entries(changes)){if(k==='system.focus.value')this.system.focus.value=v;}},
+    async update(changes){for(const [path,v] of Object.entries(changes)){let obj=this;const parts=path.split('.');for(const k of parts.slice(0,-1))obj=obj[k]??={};obj[parts.at(-1)]=v;}},
     getFlag(ns,k){return this.flags[ns]?.[k]},async setFlag(ns,k,v){(this.flags[ns]??={})[k]=v;},
     async createEmbeddedDocuments(type,payload){const records=payload.map(p=>({...structuredClone(p),id:'item'+ ++idx}));this[type==='Item'?'items':'effects'].push(...records);return records;},
     async deleteEmbeddedDocuments(type,ids){const k=type==='Item'?'items':'effects';this[k]=this[k].filter(i=>!ids.includes(i.id));},

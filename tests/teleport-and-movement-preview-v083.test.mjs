@@ -44,11 +44,11 @@ test('v083 label is a second line and teleport effect not momentarily expired',(
   const renderer=readFileSync(new URL('../scripts/combat/native-distance-display.mjs',import.meta.url),'utf8');
   const tracker=readFileSync(new URL('../scripts/combat/turn-tracker.mjs',import.meta.url),'utf8');
   const css=readFileSync(new URL('../styles/native-distance-display.css',import.meta.url),'utf8');
-  assert.match(renderer,/movementPreviewNotice\(state, result.maximum, distance\)/);
+  assert.match(renderer,/movementPreviewNotice\(state, result.maximum, charged\)/);
   assert.match(renderer,/secondary\.textContent = secondaryText/);
   assert.match(css,/\.m616-distance-secondary \{display:block/);
-  assert.match(tracker,/const power = teleportPowerGrant\(item\)/);
+  assert.match(tracker,/const grant=teleportPowerGrant\(item\)/);
   assert.match(tracker,/duration:\{\},transfer:false/);
-  assert.match(tracker,/grantMovementPower\(combatant,payload\)/);
+  assert.match(tracker,/grantMovementPower\(combatant,\{\.\.\.grant,spendId:record.id\}\)/);
   assert.match(tracker,/clearMovementGrant\(combatant\)/);
 });

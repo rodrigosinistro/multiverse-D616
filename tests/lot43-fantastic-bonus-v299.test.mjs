@@ -220,9 +220,9 @@ test('privacy follows exact original audience; blind and whisper do not become p
 test('native item roller only bypasses Focus/action for an authorized bonus; old attack logic and damage sequencing kept',()=>{
  const core=readFileSync(new URL('../multiverse-d616.mjs',import.meta.url),'utf8');
  assert.match(core,/lot43Invocation\(this,options.lot43Bonus\)/);
- assert.match(core,/claimLot43Bonus\(lot43Bonus,mmD616CollectLocalTargets\(\)\)/);
+ assert.match(core,/claimLot43Bonus\(lot43Bonus,lockedPowerTargets\?\?mmD616CollectLocalTargets\(\)\)/);
  assert.match(core,/isAmplificationPower\(this\)\?\{spent:0,bonus:0,summary:""\}:lot43Bonus\?\{spent:0,bonus:0,summary:""\}/);
- assert.match(core,/if\(!scopedReserved&&!blinkResource\)\{\s*if\(!lot43Bonus\)try/);
+ assert.match(core,/const trackedItem=trackingActive&&!lot43Bonus&&classifyItemAction\(this\)\.resources\.length>0/);
  assert.match(core,/lot43Bonus\?\{force:true,requireTargets:true,maxTargets:1\}/);
  assert.match(core,/const checked=validateLot43BonusRoll\(lot43Bonus,systemFlags.targets\?\?\[\]\)/);
  assert.match(core,/systemFlags.focusAuto=true;systemFlags.focusSpent=0/);
