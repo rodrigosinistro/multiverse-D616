@@ -1,5 +1,5 @@
 {
-  "TYPES": {"Actor": {"vehicle": "Veículo"}},
+  "TYPES": {"Actor": {"vehicle": "Veículo", "rankx": "Rank X"}},
   "MMHT": {
     "Settings": {
       "Enable": "Ativar tooltips ao passar o mouse",

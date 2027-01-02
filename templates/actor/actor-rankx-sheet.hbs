@@ -1,0 +1,81 @@
+<div class="rankx-body">
+  {{#*inline "rankxSection"}}
+  <section class="rankx-panel rankx-list">
+    <div class="rankx-panel-head">
+      <h2>{{title}}</h2>
+      {{#if @root.rankXEditable}}
+      <button type="button" data-rankx-action="add" data-list="{{list}}" title="Adicionar {{title}}" aria-label="Adicionar {{title}}"><i class="fas fa-plus" aria-hidden="true"></i></button>
+      {{/if}}
+    </div>
+    <div class="rankx-entries">
+      {{#each rows}}
+        <div class="rankx-entry">
+          {{#if canEdit}}
+            <div class="rankx-entry-head">
+              <input type="text" value="{{name}}" data-rankx-entry="name" data-list="{{list}}" data-index="{{index}}" aria-label="Nome" placeholder="Nome">
+              <button type="button" data-rankx-action="remove" data-list="{{list}}" data-index="{{index}}" title="Remover" aria-label="Remover"><i class="fas fa-trash" aria-hidden="true"></i></button>
+            </div>
+            <textarea data-rankx-entry="description" data-list="{{list}}" data-index="{{index}}" aria-label="Descrição" placeholder="Descrição">{{description}}</textarea>
+          {{else}}
+            {{#if name}}<h3>{{name}}</h3>{{/if}}
+            {{#if description}}<div class="rankx-prose">{{description}}</div>{{/if}}
+          {{/if}}
+        </div>
+      {{else}}
+        <p class="rankx-empty">—</p>
+      {{/each}}
+    </div>
+  </section>
+  {{/inline}}
+  <header class="rankx-banner">
+    <div class="rankx-title">
+      <span class="rankx-brand">MULTIVERSE-D616</span>
+      {{#if rankXEditable}}
+      <input class="rankx-name" type="text" data-rankx-field="name" value="{{actorName}}" aria-label="Nome do ator">
+      {{else}}<h1 class="rankx-name">{{actorName}}</h1>{{/if}}
+    </div>
+    <div class="rankx-badge" aria-label="Rank X"><span>RANK</span><strong>X</strong></div>
+  </header>
+  <div class="rankx-content">
+    <aside class="rankx-profile">
+      <div class="rankx-portrait">
+        <img src="{{portrait}}" alt="{{actorName}}">
+        {{#if rankXEditable}}
+        <button type="button" data-rankx-action="portrait"><i class="fas fa-image" aria-hidden="true"></i> Alterar imagem</button>
+        {{/if}}
+      </div>
+      {{#if rankXReadable}}
+      <section class="rankx-panel rankx-bio">
+        <div class="rankx-panel-head"><h2>Biography</h2></div>
+        <div class="rankx-bio-fields">
+          {{#each biography}}
+          {{#if canEdit}}
+            <label><span>{{label}}</span><input type="text" data-rankx-field="{{path}}" value="{{value}}"></label>
+          {{else}}
+            {{#if value}}<div class="rankx-bio-row"><span>{{label}}</span><div>{{value}}</div></div>{{/if}}
+          {{/if}}
+          {{/each}}
+        </div>
+      </section>
+      {{#each identitySections}}{{> rankxSection}}{{/each}}
+      {{/if}}
+    </aside>
+    {{#if rankXReadable}}
+    <div class="rankx-narrative">
+      <div class="rankx-notice"><i class="fas fa-book-open" aria-hidden="true"></i><span>Ator narrativo · sem Health, Focus ou iniciativa convencional.</span></div>
+      <div class="rankx-narrative-title"><h2>Narrative Attributes</h2></div>
+      {{#each narrativeSections}}{{> rankxSection}}{{/each}}
+      <section class="rankx-panel rankx-story">
+        <div class="rankx-panel-head"><h2>History</h2></div>
+        {{#if rankXEditable}}<textarea data-rankx-field="system.history" aria-label="History" placeholder="História">{{history}}</textarea>
+        {{else}}<div class="rankx-prose">{{history}}</div>{{/if}}
+      </section>
+      <section class="rankx-panel rankx-story">
+        <div class="rankx-panel-head"><h2>Standard Behavior</h2></div>
+        {{#if rankXEditable}}<textarea data-rankx-field="system.standardBehavior" aria-label="Standard Behavior" placeholder="Comportamento habitual">{{standardBehavior}}</textarea>
+        {{else}}<div class="rankx-prose">{{standardBehavior}}</div>{{/if}}
+      </section>
+    </div>
+    {{/if}}
+  </div>
+</div>

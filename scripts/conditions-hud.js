@@ -334,7 +334,7 @@ class ConditionTray {
   }
 
   get selectedToken() { return canvas?.tokens?.controlled?.[0] ?? null; }
-  get selectedActor() { return this.selectedToken?.actor ?? null; }
+  get selectedActor() { const actor=this.selectedToken?.actor; return actor?.type==='rankx'?null:actor??null; }
 
   _isSelectedActor(actor) {
     const selected = this.selectedActor;
@@ -1019,6 +1019,7 @@ async function __mmrpg_ensureStatus2(actor, statusId, active) {
 }
 
 async function __mmrpg_applyFromStats2(actor) {
+  if(actor?.type==='rankx')return;
   // Ready hooks are not awaited by Foundry. Ensure the exclusive palette has
   // finished loading before automatic KO/Demoralized statuses are evaluated.
   await installConditions();

@@ -1,0 +1,128 @@
+/* Distinct cosmic palette; no page imagery or third-party artwork. */
+.d616-rankx-sheet {
+  --rx-bg: #111728;
+  --rx-panel: #1c253a;
+  --rx-line: #3d4b66;
+  --rx-ink: #f3f5fa;
+  --rx-muted: #b9c7dd;
+  --rx-accent: #c5d6ff;
+  --rx-red: #bb2738;
+}
+.d616-rankx-sheet .window-content {
+  padding: 0;
+  background: var(--rx-bg);
+  color: var(--rx-ink);
+  overflow: hidden;
+}
+.d616-rankx-sheet .rankx-body {
+  overflow-y: auto;
+  min-height: 0;
+  height: 100%;
+  padding: 20px;
+  background:
+    radial-gradient(ellipse at 94% 3%, #4a315d 0, transparent 40%),
+    radial-gradient(ellipse at 5% 22%, #233d59 0, transparent 36%),
+    var(--rx-bg);
+  color: var(--rx-ink);
+  container-type: inline-size;
+  font: 14px/1.45 system-ui, sans-serif;
+}
+.d616-rankx-sheet .rankx-body * { box-sizing: border-box; }
+.d616-rankx-sheet .rankx-banner {
+  border-bottom: 2px solid #7c8ba7; padding: 0 0 17px; margin-bottom: 18px;
+  display: flex; align-items: center; gap: 17px; justify-content: space-between;
+}
+.d616-rankx-sheet .rankx-title { min-width: 0; flex: 1; }
+.d616-rankx-sheet .rankx-brand {
+  color: var(--rx-accent); font-weight: 750; letter-spacing: .19em; font-size: 11px;
+  display: block; margin: 0 0 9px;
+}
+.d616-rankx-sheet .rankx-name {
+  font: 750 clamp(23px, 4cqi, 39px)/1.15 system-ui,sans-serif;
+  color: var(--rx-ink); min-width: 0; width: 100%; height: auto;
+  padding: 3px 0; margin: 0; border: 0; border-bottom: 1px solid transparent;
+  background: transparent; text-transform: none; text-shadow: none;
+  white-space: normal; overflow-wrap: anywhere;
+}
+.d616-rankx-sheet input.rankx-name:focus { border-color: var(--rx-accent); }
+.d616-rankx-sheet .rankx-badge {
+  background: var(--rx-red); border: 1px solid #ff9aa2;
+  color: white; flex: 0 0 106px; height: 83px; display: flex; align-items: center;
+  justify-content: center; gap: 7px; border-radius: 8px;
+  box-shadow: 0 5px 22px #0005;
+}
+.d616-rankx-sheet .rankx-badge span { font-size: 11px; font-weight: 800; letter-spacing: .09em; }
+.d616-rankx-sheet .rankx-badge strong { font-size: 57px; line-height: 1; font-weight: 850; }
+.d616-rankx-sheet .rankx-content {
+  display: grid; grid-template-columns: minmax(230px, 34%) minmax(0, 1fr);
+  gap: 15px; align-items: start;
+}
+.d616-rankx-sheet .rankx-profile, .d616-rankx-sheet .rankx-narrative {
+  display: flex; flex-direction: column; gap: 13px; min-width: 0;
+}
+.d616-rankx-sheet .rankx-portrait {
+  position: relative; display: grid; min-height: 190px; place-items: center;
+  overflow: hidden; background: #0b1020; border: 1px solid var(--rx-line); border-radius: 7px;
+}
+.d616-rankx-sheet .rankx-portrait img {
+  display: block; width: 100%; aspect-ratio: 4/5; object-fit: contain; border: 0;
+}
+.d616-rankx-sheet .rankx-portrait button {
+  position: absolute; right: 8px; bottom: 8px; width: auto;
+}
+.d616-rankx-sheet .rankx-panel {
+  background: var(--rx-panel); border: 1px solid var(--rx-line);
+  border-radius: 7px; overflow: hidden; min-width: 0; padding: 0;
+}
+.d616-rankx-sheet .rankx-panel-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 9px 12px; border-bottom: 1px solid var(--rx-line); background: #26344c;
+}
+.d616-rankx-sheet .rankx-body h2, .d616-rankx-sheet .rankx-body h3 {
+  font: 700 14px/1.35 system-ui,sans-serif; color: var(--rx-ink);
+  border: 0; margin: 0; text-shadow: none; text-transform: none;
+}
+.d616-rankx-sheet .rankx-narrative-title h2 {
+  font-size: 20px; font-weight: 750; color: var(--rx-accent); padding: 0 2px;
+}
+.d616-rankx-sheet .rankx-body button {
+  display: inline-flex; justify-content: center; align-items: center; gap: 6px;
+  padding: 4px 8px; height: auto; min-height: 28px; width: auto; margin: 0;
+  font: 600 12px/1.2 system-ui,sans-serif; background: #344665;
+  border: 1px solid #596d91; color: var(--rx-ink); border-radius: 4px;
+  cursor: pointer;
+}
+.d616-rankx-sheet .rankx-body button:hover, .d616-rankx-sheet .rankx-body button:focus-visible {
+  background: #465d83; border-color: var(--rx-accent); box-shadow: none;
+}
+.d616-rankx-sheet .rankx-entries, .d616-rankx-sheet .rankx-bio-fields { padding: 10px 12px; }
+.d616-rankx-sheet .rankx-entry + .rankx-entry { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rx-line); }
+.d616-rankx-sheet .rankx-entry-head { display: flex; gap: 6px; align-items: center; margin-bottom: 5px; }
+.d616-rankx-sheet .rankx-entry-head input { flex: 1; min-width: 0; font-weight: 700; }
+.d616-rankx-sheet .rankx-body input:not(.rankx-name), .d616-rankx-sheet .rankx-body textarea {
+  color: var(--rx-ink); background: #121b2d; border: 1px solid #4b5b78; border-radius: 4px;
+  width: 100%; font: inherit; padding: 7px 9px; min-height: 30px; box-shadow: none;
+}
+.d616-rankx-sheet .rankx-body textarea { display: block; min-height: 65px; resize: vertical; line-height: 1.5; }
+.d616-rankx-sheet .rankx-body input:focus, .d616-rankx-sheet .rankx-body textarea:focus {
+  outline: 1px solid var(--rx-accent); border-color: var(--rx-accent);
+}
+.d616-rankx-sheet .rankx-body ::placeholder { color: var(--rx-muted); opacity: .85; }
+.d616-rankx-sheet .rankx-bio-fields label, .d616-rankx-sheet .rankx-bio-row {
+  display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px;
+}
+.d616-rankx-sheet .rankx-bio-fields span { color: var(--rx-muted); font-size: 11px; font-weight: 650; }
+.d616-rankx-sheet .rankx-bio-row div, .d616-rankx-sheet .rankx-prose { overflow-wrap: anywhere; white-space: pre-wrap; color: var(--rx-ink); }
+.d616-rankx-sheet .rankx-story textarea { width: calc(100% - 24px); min-height: 140px; margin: 12px; }
+.d616-rankx-sheet .rankx-story .rankx-prose { padding: 12px; min-height: 30px; }
+.d616-rankx-sheet .rankx-empty { color: var(--rx-muted); margin: 0; }
+.d616-rankx-sheet .rankx-notice {
+  display: flex; align-items: center; gap: 9px; font-size: 12px;
+  color: var(--rx-muted); padding: 9px 11px; border: 1px solid var(--rx-line); border-radius: 6px; background: #121b2d;
+}
+@container (max-width: 630px) {
+  .d616-rankx-sheet .rankx-content { grid-template-columns: minmax(0,1fr); }
+  .d616-rankx-sheet .rankx-portrait { max-width: 320px; align-self: center; width: 100%; }
+  .d616-rankx-sheet .rankx-badge { flex-basis: 82px; height: 65px; }
+  .d616-rankx-sheet .rankx-badge strong { font-size: 43px; }
+}

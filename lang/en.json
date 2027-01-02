@@ -4,7 +4,8 @@
     "Actor": {
       "character": "Character",
       "npc": "NPC",
-      "vehicle": "Vehicle"
+      "vehicle": "Vehicle",
+      "rankx": "Rank X"
     },
     "Item": {
       "item": "Item",

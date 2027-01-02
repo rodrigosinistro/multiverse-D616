@@ -38,12 +38,12 @@ export async function migrateSmartTargetSettings(){
 export function filterValidTargetIds(saved=[],scene){
   const result=[];
   for(const id of saved){const doc=scene?.tokens?.get?.(id);
-    if(!doc||doc.hidden&&!game.user?.isGM)continue;
+    if(!doc||doc.actor?.type==='rankx'||doc.hidden&&!game.user?.isGM)continue;
     if(!result.includes(id))result.push(id);
   }
   return result;
 }
-function currentIds(scene){return Array.from(game.user?.targets??[]).map(t=>t.document??t).filter(t=>t.parent?.id===scene?.id).map(t=>t.id);}
+function currentIds(scene){return Array.from(game.user?.targets??[]).map(t=>t.document??t).filter(t=>t.parent?.id===scene?.id&&t.actor?.type!=='rankx').map(t=>t.id);}
 function targetNames(ids,scene){return ids.map(id=>scene.tokens.get(id)?.name??'Alvo').join(', ');}
 function selectionSummary(ids,scene){return ids.length?esc(targetNames(ids,scene)):'Nenhum';}
 function canUseCanvas(){return !!(canvas?.ready&&canvas?.scene?.id&&canvas?.app?.view&&canvas?.stage&&canvas?.tokens);}
@@ -59,7 +59,7 @@ function findTokenAtPoint(point,scene){
   const tokens=Array.from(canvas.tokens?.placeables??[]);
   for(const token of tokens.reverse()){
     const doc=token.document;
-    if(!doc||doc.parent?.id!==scene.id||doc.hidden&&!game.user.isGM||token.visible===false)continue;
+    if(!doc||doc.actor?.type==='rankx'||doc.parent?.id!==scene.id||doc.hidden&&!game.user.isGM||token.visible===false)continue;
     const x=Number(doc.x),y=Number(doc.y),w=Number(doc.width)*size,h=Number(doc.height)*size;
     if(point.x>=x&&point.x<=x+w&&point.y>=y&&point.y<=y+h)return doc;
   }
@@ -148,7 +148,8 @@ export async function chooseSmartTargets(item,{force=false,requireTargets=false,
  * target API for counterattacks and the regular smart targeting dialog. */
 export async function setSmartTargetIds(ids,{user=globalThis.game?.user,placeables=globalThis.canvas?.tokens?.placeables??[]}={}){
   if(!user)throw Error('Usuário indisponível para seleção de alvos.');
-  const wanted=new Set(ids);
+  const excluded=new Set(Array.from(placeables).filter(t=>(t.actor??t.document?.actor)?.type==='rankx').map(t=>(t.document??t).id));
+  const wanted=new Set(Array.from(ids).filter(id=>!excluded.has(id)));
   if(typeof user.updateTokenTargets==='function')await user.updateTokenTargets([...wanted]);
   else for(const token of placeables){
     if(typeof token.setTarget==='function')await token.setTarget(wanted.has((token.document??token).id),{user,releaseOthers:false});

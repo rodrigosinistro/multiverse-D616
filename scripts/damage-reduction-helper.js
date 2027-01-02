@@ -272,6 +272,7 @@ async function resolveActor(targetUuid, actorUuid = "") {
       const actor =
         document?.actor ??
         (document?.documentName === "Actor" ? document : null);
+      if (actor?.type === 'rankx') return null;
       if (actor) return actor;
     } catch (error) {
       console.warn("[MMDR] Could not resolve UUID", uuid, error);
@@ -886,6 +887,7 @@ async function repairDamagePublication(source,card){
  * ongoing damage, like the existing condition damage. No attack replay.
  */
 export async function applyCustomRecurringDamage({actor,combatant,amount,resource}={}){
+  if(actor?.type==='rankx')return {applied:false,reason:'Rank X narrativo'};
   if(!game.user?.isGM || (game.users?.activeGM&&game.users.activeGM.id!==game.user.id))
     return {applied:false,reason:'Sem autoridade de Mestre'};
   const category=resource==='focus'?'focus':'health';

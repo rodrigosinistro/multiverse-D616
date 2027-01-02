@@ -2,6 +2,7 @@ import {enableAbilityDrag} from "./scripts/hotbar-extensions.js";
 import {isAuthorityRequest} from './scripts/multiplayer-authority.mjs';
 import {hasLightningActions,isLightningActions} from './scripts/combat/lightning-actions.mjs';
 import {portraitSource,watchPortrait} from './scripts/portrait-images.mjs';
+import {createRankXClasses,registerRankXHooks,rankXWarning} from './scripts/rank-x.mjs';
 import {isSlowMotionShootDodge, shootDodgeContext, applyShootDodge, registerShootDodgeHooks} from './scripts/slow-motion-shoot-dodge.mjs';
 import {lot43Rule, lot43OriginalContext, lot43Invocation, claimLot43Bonus, validateLot43BonusRoll, markLot43BonusPublished, lot43Visibility, installLot43Hooks} from './scripts/fantastic-bonus-attacks.mjs';
 import {stampFantasticAttackPosition} from './scripts/fantastic-turn-misses.mjs';
@@ -590,6 +591,7 @@ class MarvelMultiverseActor extends Actor {
   /** Foundry V14 processes these alongside ordinary transferred Item effects.
    * Only equipment-borne Permanent powers participate in this override. */
   *allApplicableEffects() {
+    if(this.type==='rankx')return;
     const effects=resolveEquipmentPermanentEffects(this,super.allApplicableEffects(),
       data=>new CONFIG.ActiveEffect.documentClass(data,{parent:this}));
     for(const effect of effects){
@@ -609,6 +611,7 @@ class MarvelMultiverseActor extends Actor {
    * but have slightly different data preparation needs.
    */
   getRollData() {
+    if(this.type==='rankx')return {};
     const data = {};
 
     // Copy the ability scores to the top rank, so that rolls can use
@@ -628,6 +631,7 @@ class MarvelMultiverseActor extends Actor {
 
   /** @inheritdoc */
   async rollInitiative(options = {}, rollOptions = {}) {
+    if(this.type==='rankx'){rankXWarning();return false;}
     if(mirrorImageToken(this.token))return false;
     if(this.type==='vehicle') return rollVehicleCrewInitiative(this);
     const combat = await super.rollInitiative(options);
@@ -644,6 +648,7 @@ class MarvelMultiverseActor extends Actor {
    * @returns {MarvelMultiverseRoll}                               The constructed but unevaluated MarvelMultiverseRoll
    */
   getInitiativeRoll(options = {}) {
+    if(this.type==='rankx')throw new Error('Rank X não possui iniciativa convencional.');
     // Central passives apply automatically while the source power is owned.
     // A forced M must affect the evaluated roll BEFORE Foundry sets Combatant
     // initiative, not merely change the image shown later in ChatMessage.
@@ -752,6 +757,7 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
    * @private
    */
   async roll() {
+    if(this.actor?.type==='rankx'||Array.from(globalThis.game?.user?.targets??[]).some(t=>t.actor?.type==='rankx')){rankXWarning();return false;}
     const options=arguments[0]??{};
     const lot43Bonus=options?.lot43Bonus?lot43Invocation(this,options.lot43Bonus):null;
     if(options?.lot43Bonus&&!lot43Bonus){ui.notifications?.warn?.('Ataque adicional não autorizado ou expirado.');return false;}
@@ -7973,6 +7979,8 @@ class MarvelMultiversePower extends MarvelMultiverseItemBase {
 
 // Export Actors
 
+const {RankXDataModel,MarvelMultiverseRankXSheet}=createRankXClasses(foundry);
+
 var models = /*#__PURE__*/Object.freeze({
   __proto__: null,
   MarvelMultiverseActorBase: MarvelMultiverseActorBase,
@@ -7980,6 +7988,7 @@ var models = /*#__PURE__*/Object.freeze({
   MarvelMultiverseItem: MarvelMultiverseItem,
   MarvelMultiverseItemBase: MarvelMultiverseItemBase,
   MarvelMultiverseNPC: MarvelMultiverseNPC,
+  RankXDataModel: RankXDataModel,
   MarvelMultiverseOccupation: MarvelMultiverseOccupation,
   MarvelMultiverseOrigin: MarvelMultiverseOrigin,
   MarvelMultiversePower: MarvelMultiversePower,
@@ -8069,6 +8078,7 @@ globalThis.MarvelMultiverse = {
   MarvelMultiverseCharacterSheet,
   MarvelMultiverseNPCSheet,
   MarvelMultiverseVehicleSheet,
+  MarvelMultiverseRankXSheet,
   MarvelMultiverseItemSheet,
   ChatMessageMarvel,
 };
@@ -8078,6 +8088,7 @@ globalThis.MarvelMultiverse = {
 /* -------------------------------------------- */
 class MarvelMultiverseCombatant extends (CONFIG.Combatant?.documentClass ?? foundry.documents.Combatant) {
   getInitiativeRoll(formula) {
+    if(this.actor?.type==='rankx')throw new Error('Rank X não possui iniciativa convencional.');
     const roll=prepareCombatantInitiativeRoll(this, super.getInitiativeRoll(formula),
       CONFIG.Dice.MarvelMultiverseRoll);
     if(roll?.options){
@@ -8094,6 +8105,7 @@ class MarvelMultiverseCombatant extends (CONFIG.Combatant?.documentClass ?? foun
 /* -------------------------------------------- */
 
 Hooks.once("init", () => {
+  registerRankXHooks(Hooks);
   registerSmartTargetSettings();
   registerCombatIntelligenceSettings();
   registerAutomationSettings();
@@ -8142,6 +8154,7 @@ Hooks.once("init", () => {
     character: MarvelMultiverseCharacter,
     npc: MarvelMultiverseNPC,
     vehicle: MarvelMultiverseVehicle,
+    rankx: RankXDataModel,
   };
   CONFIG.ChatMessage.documentClass = ChatMessageMarvel;
   CONFIG.Item.documentClass = MarvelMultiverseItem$1;
@@ -8190,6 +8203,9 @@ Hooks.once("init", () => {
   });
   sheetConfig.registerSheet(foundry.documents.Actor,"multiverse-d616",MarvelMultiverseVehicleSheet,{
     types:["vehicle"],makeDefault:true,label:"Veículo (Multiverse-D616)"
+  });
+  sheetConfig.registerSheet(foundry.documents.Actor,"multiverse-d616",MarvelMultiverseRankXSheet,{
+    types:["rankx"],makeDefault:true,label:"Rank X (Multiverse-D616)"
   });
   // Emergency compatibility option: selectable per sheet, never the default.
   // This allows a GM to keep a game running if a third-party module does not

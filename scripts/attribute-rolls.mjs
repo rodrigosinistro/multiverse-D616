@@ -1,5 +1,6 @@
 /** Shared target policy for raw ability checks from sheets, HUD and macros.
  * Powers and weapons retain their independently reviewed target rules. */
+import {isRankXActor,rankXWarning} from './rank-x.mjs';
 import {chooseSmartTargets} from './smart-targets.mjs';
 import {resolveConditionEdges} from './condition-edge.mjs';
 import {mirrorImageToken} from './lot24-state.mjs';
@@ -25,7 +26,7 @@ function confirmedTargets(scene,user,ids){
   const refs=new Map();
   for(const id of ids){
     const doc=scene?.tokens?.get?.(id),actor=doc?.actor;
-    if(!doc?.uuid||doc.parent?.id!==scene?.id||!actor||(!user.isGM&&doc.hidden))continue;
+    if(!doc?.uuid||doc.parent?.id!==scene?.id||!actor||isRankXActor(actor)||(!user.isGM&&doc.hidden))continue;
     refs.set(doc.uuid,{actor,token:doc.object??doc,ref:{uuid:doc.uuid,actorUuid:actor.uuid??'',
       name:doc.name??actor.name??'Target',img:doc.texture?.src??actor.img??'',
       ...(mirrorImageToken(doc)?{nativeLot24Image:true}:{})}});
@@ -35,6 +36,7 @@ function confirmedTargets(scene,user,ids){
 /** null means cancelled. Freeze even an empty list; a stale Foundry target
  * must never make an unopposed check an attack later in the chat pipeline. */
 export async function prepareAttributeRoll(actor,ability,mode='value',{label=ABILITIES[ability],baseMode=0,choose=chooseSmartTargets}={}){
+  if(isRankXActor(actor)){rankXWarning();return null;}
   const scene=globalThis.canvas?.scene,user=globalThis.game?.user;
   const attack=opposedAttributeRoll(ability,mode);
   const position=attack?attributeActionPosition(globalThis.game?.combat):null;

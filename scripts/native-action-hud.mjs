@@ -320,7 +320,7 @@ function compareNames(left, right) {
 }
 
 function userCanUseActor(actor) {
-  if (!actor) return false;
+  if (!actor || actor.type==='rankx') return false;
   if (game.user?.isGM) return true;
   const owner = CONST?.DOCUMENT_OWNERSHIP_LEVELS?.OWNER ?? 3;
   return Boolean(actor.testUserPermission?.(game.user, owner));
@@ -514,6 +514,7 @@ class NativeActionHud {
   }
 
   get hudActionToken() {
+    if(this.selectedToken?.actor?.type==='rankx')return null;
     const context=this.vehicleHudContext;
     if(context && this._vehicleView!=='vehicle') {
       return context.memberToken.object ?? {
@@ -538,6 +539,7 @@ class NativeActionHud {
   }
 
   get selectedActor() {
+    if(this.selectedToken?.actor?.type==='rankx')return null;
     const vehicle=this.vehicleHudContext;
     if (vehicle) return this._vehicleView === 'vehicle' ? vehicle.shipActor : vehicle.characterActor;
     if (persistentMode()) {

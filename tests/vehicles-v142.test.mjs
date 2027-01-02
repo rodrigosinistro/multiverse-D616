@@ -26,8 +26,8 @@ function rig() {
 
 test('Vehicle 1.0 keeps separate native Actor type and sheet without replacing NPCs',()=>{
  const manifest=JSON.parse(read('../system.json')),template=JSON.parse(read('../template.json'));
- assert.equal(manifest.version,'0.3.17');
- assert.deepEqual(template.Actor.types,['character','npc','vehicle']);
+ assert.equal(manifest.version,'0.3.18');
+ assert.deepEqual(template.Actor.types,['character','npc','vehicle','rankx']);
  const main=read('../multiverse-d616.mjs');
  assert.match(main,/class MarvelMultiverseVehicle extends MarvelMultiverseActorBase/);
  assert.match(main,/class MarvelMultiverseVehicleSheet extends MarvelMultiverseNPCSheet/);

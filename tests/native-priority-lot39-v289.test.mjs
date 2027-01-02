@@ -235,7 +235,7 @@ test('integration: item dispatch, request rules, hooks and manifest',()=>{
   assert.match(src,/if\(isLot39\(this\)\).*requestLot39/);
   assert.match(src,/registerLot39Hooks\(\)/);
   assert.match(read('scripts/native-request-chat-rules.mjs'),/35,36,37,39,40\]/);
-  assert.equal(JSON.parse(read('system.json')).version,'0.3.17');
+  assert.equal(JSON.parse(read('system.json')).version,'0.3.18');
 });
 test('real detection adapter uses the native private dice message, normal TN and familiar Edge',async()=>{
   const f=fixture('Fool'),m=await cast(f);

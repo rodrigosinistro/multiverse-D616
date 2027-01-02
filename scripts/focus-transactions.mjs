@@ -27,6 +27,7 @@ function receiptList(actor){
   return Array.isArray(stored)?stored:[];
 }
 export async function applyFocusTransaction(actor,request,user){
+  if(actor?.type==='rankx')return false;
   if(!actor||!user?.id||(!user.isGM&&!actor.testUserPermission?.(user,3)&&!(user.id===globalThis.game?.user?.id&&actor.isOwner)))return false;
   if(!validId(request?.id))return false;
   const writer=globalThis.game?.user?.id;

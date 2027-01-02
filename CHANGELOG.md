@@ -1,3 +1,10 @@
+## v0.3.18 — Atores narrativos Rank X (2027-01-01)
+
+- Novo tipo nativo `rankx` com DataModel próprio, ficha ApplicationV2 e registro oficial no seletor de Atores. Retrato, biografia, traits, tags, poderes, limitações, itens narrativos, história e comportamento habitual, com edição exclusiva do Mestre e acesso de leitura conforme as permissões.
+- Visual cósmico original, responsivo, com destaque RANK X. Campos textuais e listas editáveis; sem valores numéricos inventados ou itens convencionais embutidos.
+- Proteções de integração: iniciativa, HUD, alvos de ataques, efeitos, dano, Focus, avaliação automática de incapacitação e tripulação. Tokens normais no mapa, sem barras de recursos.
+- Preservados os modelos de Character, NPC e Vehicle, Charactermancer e compêndios atuais. Base para um futuro módulo Secret Wars; o modo finito de Rank X não foi implementado nesta etapa. Validação automatizada: **2.380 testes aprovados, zero falhas e zero ignorados** (11 novos). Contrato de dados e roteiro de aceite em `audit/release-v0318.md`. Validação real no Foundry pendente. Sem publicação automática.
+
 ## v0.3.17 — Consolidação integrada: transações de Health e Focus (2026-12-30)
 
 - Focus genérico: recibo persistido no Actor na mesma atualização que o débito/estorno, com identificação do solicitante, rejeição de repetição e bloqueio de estorno duplicado. O Mestre substituto utiliza os recibos já gravados; personagens existentes não exigem migração.

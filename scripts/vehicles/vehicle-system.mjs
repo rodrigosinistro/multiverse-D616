@@ -197,6 +197,7 @@ async function boardLocal(vehicleActor,ship,token){
   const scene=ship.parent;
   if (!token || token.parent?.id !== scene.id || token.id === ship.id||!scene.tokens?.get?.(token.id)||!scene.tokens?.get?.(ship.id))
     throw Error('O tripulante precisa ter um token nesta cena. Se houver vários, selecione o token correto antes de embarcar.');
+  if (token.actor?.type === 'rankx') throw Error('Rank X não utiliza tripulação de veículos.');
   if (!token.actor || token.actor.type === 'vehicle') throw Error('Veículos não podem embarcar como tripulantes.');
   const boarded = token.getFlag(VEHICLE_SCOPE,VEHICLE_BOARD_KEY);
   if (boarded) throw Error('Este personagem já está embarcado em um veículo.');
