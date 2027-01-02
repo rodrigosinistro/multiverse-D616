@@ -29,7 +29,7 @@ function fixture({used=0,limit=1,accepted=true,failMessage=false,failUpdate=fals
   if(failUpdate)a.update=async()=>{throw new Error('Failed to update Focus');};
   else a.update=async patch=>{metrics.focusUpdates++;a.system.focus.value=patch['system.focus.value'];a.updates.push(patch);};
   const tracker={getState:()=>({reactionUsed:used,reactionMax:limit}),
-    trackItemUse:async()=>{metrics.take++;return accepted;},
+    trackItemUse:async()=>{metrics.take++;return accepted&&used<limit;},
     refundReaction:async()=>{metrics.refund++;return true;}};
   const options={combat:c,tracker,createMessage:async data=>{if(failMessage)throw new Error('Chat failure');metrics.card.push(data);return data;},
     applyMode:data=>data,speaker:()=>({alias:'Hero'})};
@@ -119,9 +119,9 @@ test('v206 cancel variable Focus selection spends neither Focus nor Reaction',as
 test('v206 invalid Focus, exceeds rank cap, and missing Reaction block without side effects',async()=>{
   const e=fixture({used:1}),p=item('Shield Bearer','Hurled Shield Deflection',e.a);
   const check=checkNativeGuardReaction(e.a,p,{combat:e.c,tracker:e.tracker});
-  assert.equal(check.ok,false);assert.match(check.reason,/Reação disponível/);
-  await assert.rejects(declareNativeGuardReaction(p,e.options),/Reação disponível/);
-  assert.deepEqual([e.metrics.take,e.metrics.card.length],[0,0]);
+  assert.equal(check.ok,true);
+  await assert.rejects(declareNativeGuardReaction(p,e.options),/não foi autorizada/);
+  assert.deepEqual([e.metrics.take,e.metrics.card.length],[1,0]);
   const f=fixture(),q=item('Shield Bearer','Brace for Impact',f.a);
   await assert.rejects(declareNativeGuardReaction(q,{...f.options,chooseFocus:async()=>25}),/Limite de 20 Focus/);
   assert.equal(f.metrics.take,0);

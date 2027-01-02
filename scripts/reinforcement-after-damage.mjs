@@ -127,14 +127,14 @@ export async function applyRetroactiveReinforcement({messageId,sourcePowerId,tar
   const tracker=game.multiverseD616?.turnTracker,token=targetUuid?await fromUuid(targetUuid).catch(()=>null):null;
   const combatant=findCombatant(owner,owner.uuid===target.uuid?token:null);
   const state=combatant&&tracker?.getState?.(combatant);
-  if(!game.combat?.started||!combatant||!tracker?.consumeReaction||!state||
-    !(Number(state.reactionUsed)<Number(state.reactionMax)))
+  if(!game.combat?.started||!combatant||!tracker?.consumeReaction||!state)
    throw Error('Reinforcement exige outra Reação disponível. Se a proteção já consumiu sua única Reação, não é possível usar os dois poderes no mesmo turno.');
   let spent=false,focusUpdated=false,healthUpdated=false,marked=false,flagSet=false;
   const priorFlag=message.getFlag(S,'mmdrReinforcementApplied')??[];
   try{
    spent=(await tracker.consumeReaction(combatant,{receipt:true}));
    if(!spent)throw Error('Não foi possível consumir a Reação.');
+   if(Number(owner.system?.focus?.value)!==focus||Number(target.system?.health?.value)!==currentHealth)throw Error('Focus ou Health mudou durante a autorização. Tente novamente.');
    await owner.update({'system.focus.value':focus-cost});focusUpdated=true;
    const refund=Math.min(candidate.healthRefund,Math.max(0,finiteNumber(target.system?.health?.max,Infinity)-currentHealth));
    await target.update({'system.health.value':currentHealth+refund});healthUpdated=true;

@@ -76,6 +76,7 @@ function sceneFixture({fantastic=true,secondDefense=16,one=false}={}) {
   globalThis.document={createElement:element};
   globalThis.canvas={scene,tokens:{controlled:[]}};
   globalThis.CONST={DOCUMENT_OWNERSHIP_LEVELS:{OWNER:3}};
+  globalThis.foundry={...globalThis.foundry,applications:{api:{DialogV2:{wait:async cfg=>cfg.buttons.find(b=>b.action==='action').callback({}, {})}}}};
   globalThis.ui={notifications:{error:assert.fail,warn:assert.fail}};
   globalThis.ChatMessage={getSpeaker:({actor})=>({actor:actor.id})};
   globalThis.CONFIG={statusEffects:[],Dice:{MarvelMultiverseRoll:class {

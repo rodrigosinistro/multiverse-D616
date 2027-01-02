@@ -209,21 +209,21 @@ test('v0317: Energy Absorption revalidates available Focus and refuses after com
  const item=[...w.a.items.values()].find(i=>i.name==='Energy Absorption');
  w.a.system.focus.value=20;w.a.system.attributes={rank:{value:4}};combatFor(w,{turn:0});
  let reactions=0;
- const tracker={getState:()=>({reactionUsed:0,reactionMax:1}),consumeReaction:async()=>{reactions++;return true}};
+ const tracker={getState:()=>({reactionUsed:0,reactionMax:1}),consumeReaction:async()=>{reactions++;return true},refundReaction:async()=>{reactions--;return true}};
  const gate=await holdWrite(w.a,p=>p['system.focus.value']===10);
  const debit=applyFocusTransaction(w.a,{id:'competition',operation:'debit',amount:10},w.gm);
  await gate.blocked;const activation=activateEnergyAbsorption(item,{tracker});
  await tick();gate.release();assert.equal(await debit,true);assert.equal(await activation,false);
  assert.equal(w.a.system.focus.value,10);assert.equal(reactions,0);assert.equal(pendingAbsorption(w.a),undefined);
 });
-test('v0317: rejected Energy Absorption Reaction refunds only its own 15 Focus despite other debit',async()=>{
+test('v0317: rejected Energy Absorption Reaction never debits Focus despite other debit',async()=>{
  const w=world();grant(w.a,'Energy Absorption');
  const item=[...w.a.items.values()].find(i=>i.name==='Energy Absorption');
  w.a.system.focus.value=40;w.a.system.attributes={rank:{value:4}};combatFor(w,{turn:0});
  const reaction=defer(),asked=defer();
  const tracker={getState:()=>({reactionUsed:0,reactionMax:1}),consumeReaction:async()=>{asked.resolve();return reaction.promise;}};
  const activation=activateEnergyAbsorption(item,{tracker});
- await asked.promise;assert.equal(w.a.system.focus.value,25);
+ await asked.promise;assert.equal(w.a.system.focus.value,40);
  // Spending while awaiting authorization must not deadlock.
  assert.equal(await applyFocusTransaction(w.a,{id:'compensate',operation:'debit',amount:5},w.gm),true);
  reaction.resolve(false);assert.equal(await activation,false);assert.equal(w.a.system.focus.value,35);

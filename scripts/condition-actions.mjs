@@ -48,7 +48,7 @@ export async function attemptConditionRecovery(actor,id){
     }
     const tracker=game.multiverseD616?.turnTracker;
     const state=tracker?.getState?.(combatant);
-    if(!state||Number(state.actionUsed)>=Number(state.actionMax)||!tracker?.consumeAction){
+    if(!state||!tracker?.consumeAction){
       ui.notifications?.warn?.('Não há Ação Padrão disponível.');return false;
     }
   }

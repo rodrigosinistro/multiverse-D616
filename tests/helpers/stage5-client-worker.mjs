@@ -25,7 +25,8 @@ globalThis.window={innerWidth:1200,innerHeight:800,addEventListener(){},setTimeo
 globalThis.requestAnimationFrame=cb=>cb();
 globalThis.document={getElementById(id){return id==='m616-turn-tracker-window'?popup:null;}};
 const popup={hidden:false,classList:{contains(){return false}},style:{},querySelector(){return null;}};
-globalThis.ui={notifications:{warn(){},info(){},error(){}}};
+const movementNotices=[];
+globalThis.ui={notifications:{warn(m){movementNotices.push(String(m));},info(){},error(){}}};
 
 const scene={id:'scene',grid:{distance:5,size:100},tokens:new Map(),regions:new Map()};
 const makeCombatant=(id,owner,hidden=false)=>{
@@ -47,7 +48,7 @@ const makeCombatant=(id,owner,hidden=false)=>{
     system:{action:'Reaction',duration:'Instant',powerSet:'Basic'}};
   actor.items.set(power.id,power);
   actor.items.set('ordinary-'+id,{id:'ordinary-'+id,name:'Test Standard',type:'power',actor,system:{action:'Standard',duration:'Instant',powerSet:'Basic'}});
-  const token={id:'token-'+id,parent:scene,actor,movementAction:'walk',hidden,
+  const token={id:'token-'+id,parent:scene,actor,movementAction:'walk',hidden,x:0,y:0,elevation:0,async update(data){Object.assign(this,data);return this;},
     texture:{src:'icons/svg/mystery-man.svg'},get isOwner(){return actor.isOwner}};
   scene.tokens.set(token.id,token);
   const cb={id,actor,token,tokenId:token.id,sceneId:scene.id,name:actor.name,hidden,initiative:20,
@@ -77,6 +78,13 @@ let socketHandler;
 globalThis.game={system:{id:SYS},ready:true,user:me,users,combat,combats:new Map([[combat.id,combat]]),
   settings:{get(_ns,key){if(key==='compactCombatHUD')return true;return undefined;}},
   socket:{on(_channel,fn){socketHandler=fn;},emit(channel,payload){parentPort.postMessage({kind:'packet',channel,payload});}}};
+const approvalMessages=new Map();
+const {decideTurnResourceApproval}=await import('../../scripts/combat/turn-resource-approval.mjs');
+if(workerData.approvalCards)globalThis.ChatMessage={create:async data=>{
+  const m={...structuredClone(data),id:randomUUID(),getFlag(ns,key){return this.flags[ns]?.[key]},
+    async update(change){this.content=change.content;this.flags[SYS].turnResourceApproval=change['flags.'+SYS+'.turnResourceApproval'];return this;}};
+  approvalMessages.set(m.id,m);return m;
+}};
 await import('../../scripts/combat/turn-tracker.mjs');
 call('ready');
 const tracker=game.multiverseD616.turnTracker;
@@ -134,12 +142,28 @@ parentPort.on('message',async m=>{
       case 'focusRefund':result=await refundFocus(cb.actor,m.receipt);break;
       case 'focusInspect':result=cb.actor.system.focus.value;break;
       case 'refundReceipt':result=await tracker.refundAction(cb,m.receipt);break;
-      case 'manualOverride':{nextChoice=m.confirm;const receipt=await tracker.reserveItemUse(cb.actor.items.get('ordinary-'+cb.id),null,cb,null,{allowOverride:true});result=receipt?.override===true;break;}
+      case 'manualOverride':{const receipt=await tracker.reserveItemUse(cb.actor.items.get('ordinary-'+cb.id),null,cb);result=receipt?{id:receipt.id,combatId:receipt.combatId,combatantId:receipt.combatantId,position:receipt.position,resources:receipt.resources}:false;break;}
+      case 'tokenPosition':result={x:cb.token.x,y:cb.token.y};break;
+      case 'dragToken':{
+        const token=cb.token,origin={x:token.x,y:token.y,elevation:0},user=m.actorUser??'owner';
+        const changed={x:token.x+m.spaces*100},options={movement:{method:'dragging'}};
+        if(m.coordinateFallback)call('preUpdateToken',token,changed,options,user);
+        token.x=changed.x;
+        if(m.coordinateFallback)call('updateToken',token,changed,options,user);
+        const destination={x:token.x+(m.reportedOffset??0),y:token.y,elevation:0};
+        call('moveToken',token,{id:randomUUID(),method:'dragging',origin,destination,spaces:m.spaces},{},users.get(user));
+        result=true;break;
+      }
+      case 'movementNotices':result=movementNotices;break;
+      case 'approvalCards':result=[...approvalMessages.values()].map(m=>({id:m.id,whisper:m.whisper,status:m.getFlag(SYS,'turnResourceApproval').status,content:m.content}));break;
+      case 'decideApproval':result=await decideTurnResourceApproval(approvalMessages.get(m.messageId),m.approve);break;
       case 'inspect':result=inspect(cb.id);break;
       case 'lightningDialog':result={count:dialogCount,content:dialogContent};break;
       case 'chooseLightning':nextChoice=m.mode;result=await tracker.openLightningActions(cb.actor.items.get('lightning'));break;
       case 'moveTurn':combat.turn=m.turn;combat.combatant=combat.turns[m.turn];call('updateCombat',combat,{turn:m.turn},{},'gm');result=true;break;
       case 'role':result=me.isGM;break;
+      case 'addScoped':cb.actor.items.set('always-ready',{id:'always-ready',name:'Always Ready',type:'power',actor:cb.actor,system:{powerSet:'Martial Arts',action:'Permanent'}});cb.actor.items.set('test-scoped',{id:'test-scoped',name:'Test Martial Reaction',type:'power',actor:cb.actor,system:{powerSet:'Martial Arts',action:'Reaction'}});result=true;break;
+      case 'scoped':result=await tracker.trackItemUse(cb.actor.items.get('test-scoped'),'reaction',cb);break;
       case 'reaction':result=await tracker.trackItemUse(cb.actor.items.get('reaction-'+cb.id),'reaction',cb);break;
       case 'refund':result=await tracker.refundReaction(cb);break;
       case 'move':result=await tracker.consumeMovement(cb);break;

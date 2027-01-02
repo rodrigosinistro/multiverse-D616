@@ -36,7 +36,7 @@ function world(actor,{inCombat=true,actionUsed=0}={}){
   const gameUser={id:'gm',isGM:true};const combatant={id:'c1',actor,tokenId:'t1'};
   let consumeCount=0;const messages=[];const notices=[];
   globalThis.game={user:gameUser,combat:inCombat?{started:true,combatant,combatants:[combatant]}:{started:false},
-    multiverseD616:{turnTracker:{getState(){return {actionUsed,actionMax:1}},async consumeAction(){consumeCount++;return true;}}},
+    multiverseD616:{turnTracker:{getState(){return {actionUsed,actionMax:1}},async consumeAction(){consumeCount++;return actionUsed<1;}}},
     i18n:{localize:k=>k},settings:{get(){return true}}};
   globalThis.canvas={tokens:{controlled:[{actor,document:{id:'t1'}}]}};
   globalThis.ChatMessage={getSpeaker:({actor})=>({actor:actor.id}),async create(value){messages.push(value);return value}};
@@ -60,9 +60,8 @@ test('Apagar does not extinguish or spend an action if the actor already used th
   const button=renderButtons(hud,actor).find(b=>b.dataset.action==='extinguish-faltine');
   await click(hud,button);
   assert.equal(actor.effects[0].disabled,false);
-  assert.equal(w.consumes(),0);
+  assert.equal(w.consumes(),1);
   assert.equal(w.messages.length,0);
-  assert.match(w.notices[0],/Não há Ação Padrão/);
 });
 test('POWERS dispatches Healing Factor: recuperar outside combat and caps Health',async()=>{
   const actor=makeActor({burning:false,heal:true});const w=world(actor,{inCombat:false});

@@ -45,9 +45,6 @@ export function checkNativeReactiveDodgeUse(actor,item,combat=globalThis.game?.c
   if(!combatant)return {ok:false,reason:`${item.name} exige personagem participante do combate.`};
   const tracker=globalThis.game?.multiverseD616?.turnTracker;
   if(!tracker?.trackItemUse)return {ok:false,reason:'Controle de Reações indisponível. Não foi possível anunciar o poder.'};
-  const state=tracker.getState?.(combatant);
-  if(state&&Number(state.reactionUsed)>=Number(state.reactionMax))
-    return {ok:false,reason:`${item.name} requer uma Reação disponível.`};
   return {ok:true,combatant};
 }
 

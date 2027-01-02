@@ -55,7 +55,7 @@ test('v215 coverage: 162 unique macros, prior two actual changed powers retained
   assert.equal(entry?.handlerId,handler);assert.equal(entry.status,'native-partial');
  }
  const manifest=JSON.parse(readFileSync(new URL('../system.json',import.meta.url)));
- assert.equal(manifest.version,'0.3.18');
+ assert.equal(manifest.version,'0.3.20');
 });
 
 test('Stopping Power: only own official scoped power, one target, ongoing combat',()=>{

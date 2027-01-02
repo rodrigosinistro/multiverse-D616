@@ -21,7 +21,7 @@ export function canRecordSpend(state,id){
 export function validRefundRecord(state,id,resource,user){
   const record=findSpendRecord(state,id);
   if(!record||record.revoked||(!user.isGM&&record.userId!==user.id)||record.refunded.includes(resource)||
-    !(record.debits[resource]>0)||state[resource+'Used']<record.debits[resource])return null;
+    !Object.hasOwn(record.debits,resource)||!(record.debits[resource]>=0)||state[resource+'Used']<record.debits[resource])return null;
   return record;
 }
 export function markRefund(state,record,resource){

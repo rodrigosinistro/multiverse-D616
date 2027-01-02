@@ -1,3 +1,20 @@
+## v0.3.20 — Correção do Controle de Movimento (2027-01-02)
+
+- Corrigida uma regressão da v0.3.19: o destino informado pelo evento nativo de deslocamento não precisa coincidir com a posição persistida do token para contabilizar um movimento disponível. O Mestre e os jogadores voltam a mover normalmente quando possuem saldo.
+- Quando o Movimento (incluindo conversão de Ação quando aplicável) estiver esgotado, mantém a autorização excepcional no chat. Uma recusa efetiva só restaura o token se a posição e o contexto ainda forem os mesmos; falhas técnicas, solicitações expiradas ou alterações posteriores não são tratadas como recusas do Mestre.
+- A medição alternativa e o evento nativo são deduplicados; novas tentativas após uma recusa são reconhecidas como operações distintas. Preservadas as demais autorizações, movimentações gratuitas/forçadas e regras de combate.
+- Foundry VTT 14, README e compêndios preservados. **Validação:** 2.389 testes aprovados; zero falhas, ignorados ou cancelados. Validação presencial pendente; ver `audit/release-v0320.md`. Sem publicação automática.
+
+## v0.3.19 — Autorização de recursos esgotados no combate (2027-01-02)
+
+- **Controle de Turno:** ao tentar usar Ação Padrão, Reação ou Movimento sem saldo elegível, o Mestre ativo recebe um cartão privado no chat com **Autorizar** e **Recusar**, visível também ao solicitante quando identificável. A tentativa aguarda a decisão e continua sem nova ativação se aprovada.
+- A autorização vale somente para a tentativa e não concede saldo permanente. Recursos disponíveis continuam sendo debitados; recursos esgotados não são debitados duas vezes. Focus, efeitos e rolagem seguem o fluxo original; a recusa não consome recursos pela solicitação.
+- Preserva reações específicas, Lightning Actions, créditos gratuitos de movimento, concessões de teleporte, permissões e validação de turno. Solicitações expiram em 120 segundos, ou se o contexto do combate mudar. Recibos de exceção não devolvem recursos que não foram debitados.
+- Deslocamentos já aplicados no mapa são revisados pelo Mestre; na recusa, o token é retornado à origem quando sua posição não mudou. Se não for seguro restaurar, o Mestre recebe aviso para conferir manualmente.
+- Automações especiais que consumiam recursos pelo Controle de Turno passam a encaminhar a tentativa esgotada ao mesmo fluxo de autorização. Energy Absorption aguarda a Reação antes do débito de Focus.
+- Compatibilidade Foundry VTT 14 preservada. README mantido; publicação no GitHub permanece manual.
+- **Validação:** 2.385 testes aprovados, zero falhas, ignorados ou cancelados; validação presencial no Foundry VTT pendente. Ver `audit/release-v0319.md`.
+
 ## v0.3.18 — Atores narrativos Rank X (2027-01-01)
 
 - Novo tipo nativo `rankx` com DataModel próprio, ficha ApplicationV2 e registro oficial no seletor de Atores. Retrato, biografia, traits, tags, poderes, limitações, itens narrativos, história e comportamento habitual, com edição exclusiva do Mestre e acesso de leitura conforme as permissões.

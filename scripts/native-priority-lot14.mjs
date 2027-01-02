@@ -113,7 +113,7 @@ export async function requestRetroactiveBrace(item){
  const id=await chooseD616Dialog({title:'Brace for Impact — dano recebido',content:'<p>Escolha o dano físico já confirmado pelo Mestre.</p>',buttons:[...choices.slice(0,5).map((m,i)=>({action:`d${i}`,label:`${flag(m,'nativeBraceReceipt').targets.find(t=>t.targetUuid===uuid(scene,caster)).damage} Health — dano ${i+1}`,value:m.id})),{action:'cancel',label:'Cancelar',value:null}]});
  if(!id)return false;
  const tracker=game.multiverseD616?.turnTracker,combatant=reactionCombatant(caster.actor,game.combat),state=combatant&&tracker?.getState?.(combatant);
- if(!state||!(Number(state.reactionUsed)<Number(state.reactionMax)))throw Error('Brace for Impact exige uma Reação disponível.');
+ if(!state)throw Error('Brace for Impact exige uma Reação disponível.');
  const cap=Math.min(focusAvailable(caster.actor),focusSpendLimit(caster.actor));
  if(cap<5)throw Error('Focus insuficiente para Brace for Impact.');
  const amount=await promptD616FocusExtra({title:'Brace for Impact — ignorar dano',min:5,maxTotal:cap,available:focusAvailable(caster.actor),maxSpend:focusSpendLimit(caster.actor),scalingHelp:'1 Focus ignora 1 Health de dano físico do card escolhido.'});
@@ -143,7 +143,7 @@ export async function confirmRetroactiveBrace(message){
   if(!validation.ok||amount<5)throw Error(validation.reason??'Gasto mínimo de 5 Focus.');
   if(health!==candidate.healthAfter||list(game.messages).some(m=>m.id!==damageCard.id&&Number(flag(m,'mmdrResolved')?.at)>Number(receipt.at)&&flag(m,'mmdrResolved')?.braceCandidates?.some(c=>c.actorUuid===actor.uuid)))throw Error('Health mudou desde o ataque; Mestre deve revisar manualmente.');
   const tracker=game.multiverseD616?.turnTracker,combatant=list(game.combat?.combatants).find(c=>c.tokenId===caster.id&&(!c.sceneId||c.sceneId===scene.id))??reactionCombatant(actor,game.combat),state=combatant&&tracker?.getState?.(combatant);
-  if(!state||!tracker?.consumeReaction||!(Number(state.reactionUsed)<Number(state.reactionMax)))throw Error('Não há Reação disponível.');
+  if(!state||!tracker?.consumeReaction)throw Error('Não há Reação disponível.');
   const refund=Math.min(braceHealthRefund(candidate,amount),Math.max(0,Number(actor.system.health.max)-health));
   let spent=false,updated=false,marked=false;
   try{

@@ -336,8 +336,7 @@ export async function executeNativeSupportTransaction({caster,item,scene,sourceT
   const tracked=Boolean(combatant&&automationEnabled('turnActions'));
   if(rule.action==='reaction'&&combat?.started&&automationEnabled('turnActions')){
     const resource=combatant?state?.getState?.(combatant):null;
-    if(!resource||!Number.isFinite(Number(resource.reactionUsed))||!Number.isFinite(Number(resource.reactionMax))||
-      Number(resource.reactionUsed)>=Number(resource.reactionMax))throw new Error('O personagem não possui Reação disponível.');
+    if(!resource||!Number.isFinite(Number(resource.reactionUsed))||!Number.isFinite(Number(resource.reactionMax)))throw new Error('O personagem não possui Reação disponível.');
   }
   if(!canChange(caster))throw new Error('Focus do personagem está indisponível.');
   let committed=0,turnReceipt=null,paid=false,touchLocked=false;

@@ -381,5 +381,5 @@ export function validateAttributeActionRequest(payload,combat,state){
   if(!combat?.started||!payload.attributePosition||payload.attributePosition!==attributeActionPosition(combat)
     ||String(payload.attributeResetKey??'')!==String(state?.resetKey??''))return false;
   if(payload.operation==='consume')return Array.isArray(payload.resources)&&payload.resources.length===1&&payload.resources[0]==='action';
-  return payload.operation==='adjust'&&payload.resource==='action'&&Number(payload.delta)===-1&&Number(state?.actionUsed)>0;
+  return payload.operation==='adjust'&&payload.resource==='action'&&Number(payload.delta)===-1&&(Number(state?.actionUsed)>0||typeof payload.spendId==='string');
 }

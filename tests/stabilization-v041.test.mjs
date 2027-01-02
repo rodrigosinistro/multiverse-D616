@@ -47,7 +47,7 @@ test('GM tracker checks socket resources atomically after serializing each comba
   assert.match(code,/validateTurnConsumption\(current, resources, movementMax\)/);
   assert.match(code,/findCombatById\(game\.combats, game\.combat, combatId\)/);
   assert.match(code,/pendingSpendWrites\.set\(key, job\)/);
-  assert.match(code,/return queueCombatantWrite\(payload\.combatId, payload\.combatantId,/);
+  assert.match(code,/queueCombatantWrite\(payload\.combatId,payload\.combatantId,/);
 });
 
 test('Concentration effects only contain typed changes on Foundry v14',async()=>{

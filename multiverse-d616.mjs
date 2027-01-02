@@ -1288,12 +1288,13 @@ let MarvelMultiverseItem$1 = class MarvelMultiverseItem extends Item {
     }else if(trackedItem){
       // The same primary-GM reservation used for Lightning Actions is now
       // applied to ordinary combat powers and weapons BEFORE Focus/effects.
-      try{turnReceipt=await tracker?.reserveItemUse?.(this,blinkResource??null,null,null,{allowOverride:true});}
+      try{turnReceipt=await tracker?.reserveItemUse?.(this,blinkResource??null,null,null);}
       catch(error){console.warn('[D616] Reserva de recurso de turno:',error);}
       if(!turnReceipt){ui.notifications?.warn?.('Recurso de turno indisponível ou escolha cancelada. Nenhum Focus gasto.');return false;}
       scopedReserved=true;
     }
     const concentrationBefore=new Set(getConcentrationPowerEffects(this.actor).map(e=>e.id));
+    if(turnReceipt&&!checkReviewedSelection(this)){await refundScoped();return false;}
     const focusCommitted = await mmCommitFocusForPowerUse(this.actor, preFocus);
     if (!focusCommitted){await refundScoped();return;}
     let activationRefunded=false;

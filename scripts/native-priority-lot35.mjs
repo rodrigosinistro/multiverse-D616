@@ -427,7 +427,7 @@ export function listLinkResistanceShortcuts(actor,user=globalThis.game?.user){
         if(cb&&game.multiverseD616?.automationEnabled?.('turnActions')!==false){
           const tracker=game.multiverseD616?.turnTracker,state=tracker?.getState?.(cb);
           if(!tracker?.consumeAction)reason='Controle de Turno indisponível.';
-          else if(state&&Number(state.actionUsed)>=Number(state.actionMax))reason='Ação Padrão indisponível neste turno.';
+
         }
       }catch(e){reason=e.message;}
       if(!reason&&(index.requests.get(id)??[]).some(q=>pendingResistance(messages?.get?.(q),m,card,actor,turn(game.combat))))

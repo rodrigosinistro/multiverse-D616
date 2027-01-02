@@ -74,7 +74,7 @@ test('Disembark is GM-authorized but requested by any owning passenger; no movem
 test('User README is byte-for-byte unchanged and only CHANGELOG receives this release',()=>{
   const readme=source('../README.md');
   assert.doesNotMatch(readme,/v0\.2\.194/);
-  assert.match(source('../CHANGELOG.md'),/^## v0\.3\.18/);
+  assert.match(source('../CHANGELOG.md'),/^## v0\.3\.20/);
 });
 
 

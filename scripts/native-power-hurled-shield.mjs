@@ -93,7 +93,7 @@ export async function commitHurledShieldBlock({caster,item,sourceToken,targetTok
   const sourceCombatant=combatants.find(c=>c.tokenId===sourceToken.id)??(combatants.length===1?combatants[0]:null);
   if(!sourceCombatant)throw new Error('O lançador precisa estar na iniciativa.');
   const state=tracker.getState(sourceCombatant);
-  if(!state||Number(state.reactionUsed)>=Number(state.reactionMax))throw new Error('Não há Reação disponível.');
+  if(!state)throw new Error('Não há Reação disponível.');
   const focus=Number(caster.system?.focus?.value);
   if(!Number.isFinite(focus)||focus<5)throw new Error('Focus insuficiente: requer 5.');
   if(!targetToken.actor.createEmbeddedDocuments)throw new Error('Não é possível aplicar proteção ao aliado.');
@@ -105,7 +105,9 @@ export async function commitHurledShieldBlock({caster,item,sourceToken,targetTok
   try{
     used=await tracker.trackItemUse(item,null,null,null,{receipt:true});
     if(!used)throw new Error('A Reação não foi autorizada.');
-    await caster.update({'system.focus.value':focus-5});spent=true;
+    const liveFocus=Number(caster.system?.focus?.value);
+    if(liveFocus!==focus)throw Error('Focus mudou enquanto aguardava autorização. Tente novamente.');
+    await caster.update({'system.focus.value':liveFocus-5});spent=true;
     const created=await targetToken.actor.createEmbeddedDocuments('ActiveEffect',[{
       name:`Hurled Shield Block — RD ${valid.shield} (1 ataque)`,img:item.img,
       disabled:false,transfer:false,changes:[],duration:{},

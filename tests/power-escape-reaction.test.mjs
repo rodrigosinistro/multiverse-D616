@@ -10,7 +10,7 @@ function mock({used=0,ack=true,withinTurn=false}={}){
  globalThis.CONST={DOCUMENT_OWNERSHIP_LEVELS:{OWNER:3}};
  globalThis.canvas={tokens:{controlled:[{actor:target,document:{id:'tok',parent:{id:'scene'}}}]}};
  globalThis.game={user:owner,users:{get:id=>id==='gm'?gm:owner},actors:new Map([['caster',caster]]),scenes:new Map(),messages:new Map([['m1',original]]),combat:{started:true,combatant:withinTurn?c:{id:'other'},combatants:[c]},
-  settings:{get:()=>0},multiverseD616:{turnTracker:{getState:()=>({actionUsed:0,actionMax:1,reactionUsed:used,reactionMax:1}),consumeReaction:async()=>{spent++;return ack;},consumeAction:async()=>{throw Error('should not consume action');}}}};
+  settings:{get:()=>0},multiverseD616:{turnTracker:{getState:()=>({actionUsed:0,actionMax:1,reactionUsed:used,reactionMax:1}),consumeReaction:async()=>{spent++;return ack&&used<1;},consumeAction:async()=>{throw Error('should not consume action');}}}};
  globalThis.ui={notifications:{warn(){}}};
  globalThis.ChatMessage={getSpeaker:()=>({actor:'target'})};
  globalThis.CONFIG={Dice:{MarvelMultiverseRoll:class{async evaluate(){return this;}async toMessage(data){posted=data;return {};}}}};
@@ -24,7 +24,7 @@ test('Reação imediata fora do turno gasta reação e gera rolagem de escape',a
 });
 test('Reação já utilizada ou negada pelo Mestre impede a rolagem',async()=>{
  const a=mock({used:1});assert.equal(canReactToEscape(a.target,{id:'m1|Actor.target'}),false);
- assert.equal(await attemptPowerEscape(a.target,'m1|Actor.target',{mode:'reaction'}),false);assert.equal(a.spent,0);
+ assert.equal(await attemptPowerEscape(a.target,'m1|Actor.target',{mode:'reaction'}),false);assert.equal(a.spent,1);
  const b=mock({ack:false});assert.equal(await attemptPowerEscape(b.target,'m1|Actor.target',{mode:'reaction'}),false);
  assert.equal(b.spent,1);assert.equal(b.posted,null);
 });

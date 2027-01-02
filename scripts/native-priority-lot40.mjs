@@ -218,8 +218,8 @@ export async function resolveLot40(m,{confirm=approve,roll=rollLogic,move=moveTo
   if(game.combat?.started&&game.multiverseD616?.automationEnabled?.('turnActions')!==false){
    if(r.resource==='movement'){
     const state=tracker?.getState?.(cb);
-    if(!state||state.movementUsed>=state.movementMax)throw Error('Movimento indisponível.');
-    moveBefore=state.movementUsed;delta=state.movementMax-moveBefore;
+    if(!state)throw Error('Movimento indisponível.');
+    moveBefore=state.movementUsed;delta=Math.max(0,state.movementMax-moveBefore);
     reserved=await tracker.consumeMovement(cb,item.id,{receipt:true});
    }else if(k==='blind')reserved=await tracker?.consumeAction?.(cb,{receipt:true});
    else reserved=await tracker?.trackItemUse?.(item,r.resource,cb,null,{receipt:true});

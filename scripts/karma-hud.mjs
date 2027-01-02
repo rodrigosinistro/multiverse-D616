@@ -49,7 +49,7 @@ function combatAction(payer,sourceToken){
  if(!c||c.actor?.uuid!==payer.uuid||(sourceToken&&c.tokenId&&c.tokenId!==sourceToken.id))throw Error('Recuperação exige uma Ação Padrão no próprio turno.');
  if(!automationEnabled('turnActions'))return null;
  const tracker=game.multiverseD616?.turnTracker,state=tracker?.getState?.(c);
- if(!state||Number(state.actionUsed)>=Number(state.actionMax)||!tracker?.consumeAction)throw Error('Não há Ação Padrão disponível.');
+ if(!state||!tracker?.consumeAction)throw Error('Não há Ação Padrão disponível.');
  return c;
 }
 function turnKey(){const c=game.combat;return c?.started?`${c.id}:${c.round}:${c.turn}:${c.combatant?.id}`:null;}

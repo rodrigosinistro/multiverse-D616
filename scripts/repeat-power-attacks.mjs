@@ -268,7 +268,7 @@ export function heldFollowUpEligibility({actor,token,target,powerName,combat,tra
  if(Number(used[useKey])===Number(combat.round))return {ok:false,reason:'Já executou este teste para o alvo nesta rodada.'};
  if(powerName==='Coiling Crush'){
    const c=combatantForActor(actor,token),state=c&&tracker?.getState?.(c);
-   if(!state||Number(state.movementUsed)>=Number(state.movementMax)||!tracker?.consumeMovement)
+   if(!state||!tracker?.consumeMovement)
      return {ok:false,reason:'Coiling Crush exige Movimento ainda disponível.'};
  }
  return {ok:true,hold,conc,useKey,used};

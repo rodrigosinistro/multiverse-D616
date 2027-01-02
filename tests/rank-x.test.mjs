@@ -33,7 +33,7 @@ test('Rank X explicitly registered and localized, compatible with Foundry v14',(
   assert.deepEqual(types,['character','npc','vehicle','rankx']);
   for(const lang of ['en','pt-BR']) assert.equal(JSON.parse(read('lang/'+lang+'.json')).TYPES.Actor.rankx,'Rank X');
   const manifest=JSON.parse(read('system.json'));
-  assert.equal(manifest.version,'0.3.18');
+  assert.equal(manifest.version,'0.3.20');
   assert.equal(manifest.compatibility.minimum,'14');
   assert.ok(manifest.styles.includes('styles/rank-x-sheet.css'));
   const main=read('multiverse-d616.mjs');

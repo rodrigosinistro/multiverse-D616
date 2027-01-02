@@ -122,7 +122,7 @@ const effectData=(kind,{itemId='',amount=0,normalMax=0,focusAfter=0,combatId=''}
       remaining:kind==='active'?amount:0,total:kind==='active'?amount:0,normalMax,focusAfter}}},
 });
 /** Called by Item.roll() BEFORE its generic Focus/chat/turn workflow. */
-export async function activateEnergyAbsorption(item,{tokenDoc=null,tracker=globalThis.game?.multiverseD616?.turnTracker}={}) {
+export async function activateEnergyAbsorption(item,{tokenDoc=null,tracker=globalThis.game?.multiverseD616?.turnTracker,requesterId=null}={}) {
   if(!isEnergyAbsorptionPower(item)||!item.actor)return false;
   const actor=item.actor,lock=actor.uuid??actor.id;
   if(concurrent.has(lock))return false;
@@ -141,7 +141,7 @@ export async function activateEnergyAbsorption(item,{tokenDoc=null,tracker=globa
     if(rank>0 && 5*rank<15){ui?.notifications?.warn?.('O limite de gasto de Focus deste personagem é inferior a 15.');return false;}
     const combatant=participant(actor,tokenDoc);
     const state=combatant && tracker?.getState?.(combatant);
-    if(!combatant||!state||!tracker?.consumeReaction||positive(state.reactionUsed)>=positive(state.reactionMax)) {
+    if(!combatant||!state||!tracker?.consumeReaction) {
       ui?.notifications?.warn?.('Energy Absorption exige uma Reação disponível em um combate ativo.');return false;
     }
     // A normal player cannot rely on the system socket's unauthenticated
@@ -156,28 +156,23 @@ export async function activateEnergyAbsorption(item,{tokenDoc=null,tracker=globa
     if(game.user?.isGM && game.socket && game.users?.activeGM?.id && !activeGM()){
       return await requestPlayerEnergyAbsorption(item,combatant);
     }
-    // Deduct Focus first, then request authoritative Reaction consumption.
-    // If the GM rejects a stale or exhausted reaction, refund the Focus.
-    const paid=await withFocusLock(actor,async()=>{
-      // Focus can have changed while the power waited for this queue.
+    // Reserve first, including any GM chat exception. Focus is never
+    // deducted while the decision is pending.
+    let spent=false;
+    try{spent=await tracker.consumeReaction(combatant,{receipt:true,approvalUserId:requesterId});}catch(error){console.warn('[D616] Energy Absorption: reação indisponível.',error);}
+    if(!spent){ui?.notifications?.warn?.('A Reação não foi autorizada pelo Mestre. Nenhum Focus gasto.');return false;}
+    let paid=false;
+    try{paid=await withFocusLock(actor,async()=>{
       const current=Number(actor.system?.focus?.value);
       const liveRank=Number(actor.system?.attributes?.rank?.value??0);
       if(!Number.isFinite(current)||current<15||(liveRank>0&&5*liveRank<15)||
          pendingAbsorption(actor)||activeAbsorption(actor))return false;
       await actor.update({'system.focus.value':current-15},{d616EnergyAbsorptionInternal:true});
       return true;
-    });
-    if(!paid){ui?.notifications?.warn?.('Energy Absorption: Focus ou condições do poder mudaram.');return false;}
-    // Do not hold the Focus lock while waiting for the Reaction transaction.
+    });}catch(error){console.warn('[D616] Energy Absorption: Focus indisponível.',error);}
+    if(!paid){await tracker.refundReaction?.(combatant,spent);ui?.notifications?.warn?.('Energy Absorption: Focus ou condições do poder mudaram.');return false;}
     const refund=()=>withFocusLock(actor,()=>actor.update(
       {'system.focus.value':positive(actor.system?.focus?.value)+15},{d616EnergyAbsorptionInternal:true}));
-    let spent=false;
-    try{spent=await tracker.consumeReaction(combatant,{receipt:true});}catch(error){console.warn('[D616] Energy Absorption: reação indisponível.',error);}
-    if(!spent){
-      await refund();
-      ui?.notifications?.warn?.('A Reação não foi autorizada pelo Mestre. Os 15 Focus foram estornados.');
-      return false;
-    }
     try {
       await actor.createEmbeddedDocuments('ActiveEffect',[effectData('prepared',{itemId:item.id,combatId:game.combat?.id??''})]);
     } catch(error) {
@@ -228,7 +223,7 @@ export async function requestPlayerEnergyAbsorption(item,combatant){
     const timeout=setTimeout(()=>{
       playerRequests.delete(id);
       resolve({ok:false,timeout:true});
-    },15000);
+    },135000);
     playerRequests.set(id,response=>{
       clearTimeout(timeout);
       playerRequests.delete(id);
@@ -280,12 +275,12 @@ export async function processPlayerEnergyAbsorptionRequest(actor,request,userId)
       reason='Solicitação inválida ou personagem fora do combate atual.';
     }else{
       const state=game.multiverseD616?.turnTracker?.getState?.(c);
-      if(!state || positive(state.reactionUsed)>=positive(state.reactionMax)){
+      if(!state){
         reason='O personagem não possui uma Reação disponível.';
       }else if(pendingAbsorption(actor)||activeAbsorption(actor)){
         reason='Energy Absorption já está preparado ou ativo.';
       }else{
-        ok=!!await activateEnergyAbsorption(item,{tokenDoc:c.token,tracker:game.multiverseD616?.turnTracker});
+        ok=!!await activateEnergyAbsorption(item,{tokenDoc:c.token,tracker:game.multiverseD616?.turnTracker,requesterId:user.id});
         if(!ok)reason='Energy Absorption não foi ativado. Confira as condições e os recursos.';
       }
     }

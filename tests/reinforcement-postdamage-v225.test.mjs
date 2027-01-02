@@ -73,7 +73,7 @@ test('v225: player conversion refunds Health, charges Focus and another Reaction
 test('v225: one spent protection Reaction does not magically grant a second one',async()=>{
  const f=fixtures({reactionUsed:1,reactionMax:1});await withGame(f.globalGame,async()=>{
   await holdReinforcementGuard({effect:f.effect},f.candidate);
-  await assert.rejects(()=>applyRetroactiveReinforcement({messageId:'damage',sourcePowerId:'reinforce',targetUuid:'Actor.target',requestUserId:'player'}),/outra Reação disponível/);
+  await assert.rejects(()=>applyRetroactiveReinforcement({messageId:'damage',sourcePowerId:'reinforce',targetUuid:'Actor.target',requestUserId:'player'}),/Não foi possível consumir a Reação/);
   assert.equal(f.target.system.health.value,70);assert.equal(f.owner.system.focus.value,65);
  });
 });

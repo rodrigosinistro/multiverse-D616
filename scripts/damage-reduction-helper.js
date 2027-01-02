@@ -979,7 +979,7 @@ async function confirmDamageMessage(message,action='full',messageElement=null,bu
   try{
     const gm=authorityGM();
     if(gm&&gm.id!==game.user.id){
-      const result=await requestAuthority('damageConfirm',{messageId:message.id,action,modes},gm);
+      const result=await requestAuthority('damageConfirm',{messageId:message.id,action,modes},gm,{timeout:150000});
       if(result?.resolved)void scrollCombatChatToResult();
       else ui.notifications?.warn?.('Dano não confirmado ou já processado. Confira o card original.');
       return result;
@@ -1149,7 +1149,7 @@ async function applyAttackQuickAction(source,action='full'){
   const gm=authorityGM();
   if(gm&&gm.id!==game.user.id){
     try{
-      const result=await requestAuthority('damageQuick',{sourceId:source.id,action},gm);
+      const result=await requestAuthority('damageQuick',{sourceId:source.id,action},gm,{timeout:150000});
       if(result?.requiresGuardDecision)ui.notifications?.info?.('Confirme o modo de proteção no card de dano do Mestre.');
       if(result?.resolved||result?.requiresGuardDecision)void scrollCombatChatToResult();
       return result;

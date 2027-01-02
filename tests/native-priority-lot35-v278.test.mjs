@@ -494,7 +494,7 @@ test('v283: Fantastic M entry is visible but blocked until next world day; turn 
   assert.match(listLinkResistanceShortcuts(f.b)[0].reason,/turno/);
   targetTurn(f);
   game.multiverseD616.turnTracker.getState=()=>({actionUsed:1,actionMax:1});
-  assert.match(listLinkResistanceShortcuts(f.b)[0].reason,/Ação Padrão indisponível/);
+  assert.equal(listLinkResistanceShortcuts(f.b)[0].reason,null);
   assert.equal(f.bank.targetAction,0);
 });
 test('v283: player shortcut makes same GM approval request, disables while pending, retry after failure',async()=>{
@@ -511,7 +511,7 @@ test('v283: player shortcut makes same GM approval request, disables while pendi
   assert.equal(f.bank.targetAction,1);
   assert.equal(f.a.effects.length,1);
   game.multiverseD616.turnTracker.getState=()=>({actionUsed:f.bank.targetAction,actionMax:1});
-  assert.match(listLinkResistanceShortcuts(f.b)[0].reason,/Ação Padrão indisponível/);
+  assert.equal(listLinkResistanceShortcuts(f.b)[0].reason,null);
   f.combat.round++;targetTurn(f);
   assert.equal(listLinkResistanceShortcuts(f.b)[0].reason,null);
 });

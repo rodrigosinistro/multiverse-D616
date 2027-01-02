@@ -92,7 +92,7 @@ function mockAttempt({actions=0,onTurn=true}={}){
  globalThis.canvas={tokens:{controlled:[token]}};
  game.user={id:'owner',isGM:false};
  game.combat={started:true,combatant:onTurn?combatant:{id:'other'},combatants:[combatant]};
- game.multiverseD616={turnTracker:{getState:()=>({actionUsed:actions,actionMax:1}),consumeAction:async()=>{applied++;return true;}}};
+ game.multiverseD616={turnTracker:{getState:()=>({actionUsed:actions,actionMax:1}),consumeAction:async()=>{applied++;return actions<1;}}};
  game.settings={get:()=>0};
  globalThis.ChatMessage={getSpeaker:()=>({actor:'t'})};
  globalThis.CONFIG={Dice:{MarvelMultiverseRoll:class {
@@ -113,5 +113,5 @@ test('escape não gasta ação nem rola fora do turno ou sem ação padrão disp
  const a=mockAttempt({onTurn:false});assert.equal(await attemptPowerEscape(a.e.target,'m1|Actor.t'),false);
  assert.equal(a.applied,0);
  const b=mockAttempt({actions:1});assert.equal(await attemptPowerEscape(b.e.target,'m1|Actor.t'),false);
- assert.equal(b.applied,0);
+ assert.equal(b.applied,1);
 });

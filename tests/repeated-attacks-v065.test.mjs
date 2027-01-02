@@ -108,7 +108,7 @@ test('Coiling Crush só consome Movimento em turno posterior com alvo imobilizad
  actor.effects=[{id:'conc',disabled:false,flags:{[SYS]:{concentrationPower:{itemId:'Coiling Crush'}}}}];
  const args={actor,token:e.tok,target:e.t1,powerName:'Coiling Crush',combat:e.combat,tracker:e.tracker};
  assert.equal(heldFollowUpEligibility(args).ok,true);
- e.state.movementUsed=5;assert.match(heldFollowUpEligibility(args).reason,/Movimento/);
+ e.state.movementUsed=5;assert.equal(heldFollowUpEligibility(args).ok,true);
 });
 function holdFixture(name){
  const e=env(),source=originalMsg(e,name,[e.t1]);source.flags.repeatInitial={combatId:'c',round:1};

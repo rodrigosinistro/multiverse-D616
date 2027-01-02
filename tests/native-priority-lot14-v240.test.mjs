@@ -48,7 +48,7 @@ function retroSetup(set='Martial Arts'){
  const announce=msg('announce','attacker',{nativeBraceReceipt:{damageMessageId:damage.id,position:pos,targets:[{targetUuid,damage:28}]}});announce.author={isGM:true};
  const req=msg('request','caster',{nativeRetroBraceRequest:{version:1,announcementId:announce.id,sceneId:'s',casterId:'caster',itemId:i.id,targetUuid,position:pos,amount:10}});req.author={id:'player',isGM:false};
  f.messages.set(damage.id,damage);f.messages.set(announce.id,announce);f.messages.set(req.id,req);
- const state={reactionUsed:0,reactionMax:1};game.combat.combatants=[{tokenId:'caster',sceneId:'s',actor:a}];game.multiverseD616={turnTracker:{getState:()=>state,consumeReaction:async()=>{state.reactionUsed++;return true;},refundReaction:async()=>{state.reactionUsed--;}}};
+ const state={reactionUsed:0,reactionMax:1};game.combat.combatants=[{tokenId:'caster',sceneId:'s',actor:a}];game.multiverseD616={turnTracker:{getState:()=>state,consumeReaction:async()=>{if(state.reactionUsed>=state.reactionMax)return false;state.reactionUsed++;return true;},refundReaction:async()=>{state.reactionUsed--;}}};
  return {...f,i,a,damage,announce,req,state,candidate};
 }
 test('Both Brace versions can restore 10 Health after confirmed 28 damage and spend 10 Focus + 1 Reaction exactly once',async()=>{

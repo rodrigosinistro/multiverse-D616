@@ -104,9 +104,7 @@ export function checkKillZone(item,{combat=globalThis.game?.combat,targets=[],tr
   if(tracker?.getState){
     const combatant=reactionCombatant(caster,combat);
     if(!combatant)return {ok:false,reason:'Kill Zone: atacante não está na iniciativa.'};
-    const state=tracker.getState(combatant);
-    if(state && Number(state.reactionUsed)>=Number(state.reactionMax))
-      return {ok:false,reason:'Kill Zone: nenhuma Reação disponível.'};
+
   }
   return {ok:true,applicable:true,targetUuid:targetUuid(target),round:Number(combat.round),combatId:combat.id};
 }

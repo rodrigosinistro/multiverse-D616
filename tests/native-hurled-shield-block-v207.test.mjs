@@ -130,7 +130,7 @@ test('v207 use refuses an enemy, self, not-in-combat and no Shield power',()=>{
 test('v207 no reaction, chat failure and target-write failure refund exactly what was used',async()=>{
   for(const failure of ['reaction','chat','effect']){
     const e=setup();try{
-      if(failure==='reaction')e.tracker.getState=()=>({reactionUsed:1,reactionMax:1});
+      if(failure==='reaction'){e.tracker.getState=()=>({reactionUsed:1,reactionMax:1});e.tracker.trackItemUse=async()=>false;}
       if(failure==='chat')globalThis.ChatMessage.create=async()=>{throw new Error('chat unavailable');};
       if(failure==='effect')e.target.createEmbeddedDocuments=async()=>{throw new Error('write forbidden');};
       await assert.rejects(executeNativeSupportTransaction(e.params));

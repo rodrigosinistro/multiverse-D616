@@ -144,11 +144,11 @@ function hookFixture(f,{choice=true,grant=null,advance=null,validAdvance=true}={
  const calls=[],seen=new Set(),timers=[],warnings=[],pendingCoordinateOrigins=new Map(),processedMovements=new Set();
  let review=0,grantUsed=0;
  const destinationKey=(token,destination=token)=>token.id+':'+[destination.x,destination.y,destination.elevation??0].join(':');
- const api=vm.runInNewContext(code.slice(code.indexOf('function tokenMovementIntent('),code.indexOf('\nfunction hasOwnPath('))+'\n({trackTokenMovement,captureCoordinateOrigin,scheduleCoordinateMovementFallback})',{
+ const api=vm.runInNewContext(code.slice(code.indexOf('function committedTokenPosition('),code.indexOf('\nfunction hasOwnPath('))+'\n({trackTokenMovement,captureCoordinateOrigin,scheduleCoordinateMovementFallback})',{
   game,SYSTEM_ID:S,CONST:{DOCUMENT_OWNERSHIP_LEVELS:{OWNER:3}},automationEnabled:()=>true,isPrimaryGM:()=>true,
   movementActionIntent,movementConcentrationEnabled,movementConcentrationEffects,groupMoveIsForced:()=>false,combatantForToken:()=>f.cb,combatantActor:c=>c.actor,
   movementDestinationKey:destinationKey,destinationWasProcessed:key=>seen.has(key),rememberProcessedDestination:key=>seen.add(key),
-  processedMovements,pendingCoordinateOrigins,spiderPosition,spiderMovementMode:()=> 'run',movementSpacesFromHook,movementSpacesFromPositions:(_t,a,b)=>Math.hypot(b.x-a.x,b.y-a.y)/100,sceneDistancePerSpace:()=>5,
+  processedMovements,pendingCoordinateOrigins,movementRevisions:new WeakMap(),fallbackMovementKeys:new Map(),DESTINATION_DEDUPE_MS:750,attributeActionPosition:spiderPosition,spiderPosition,spiderMovementMode:()=> 'run',movementSpacesFromHook,movementSpacesFromPositions:(_t,a,b)=>Math.hypot(b.x-a.x,b.y-a.y)/100,sceneDistancePerSpace:()=>5,
   movementGrant:()=>grant,clearMovementGrant:async()=>{grantUsed++;grant=null;},movementIsTeleport,
   turnResetKey:()=>f.combat.round+':'+f.combat.turn,confirmMovementActionIntent:async()=>{review++;return typeof choice==='function'?choice():choice;},
   ADVANCE_CREDIT:'advance',validateAdvanceCredit:()=>({valid:validAdvance}),movementSpeedFor:()=>10,movementAlert:(_c,m)=>warnings.push(m),

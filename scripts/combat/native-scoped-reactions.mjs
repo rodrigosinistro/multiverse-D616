@@ -56,7 +56,7 @@ export function nativeScopedReactionDecision({actor,state,itemId,genericMax}={})
   // They may use a generic slot, but NEVER a set-restricted bonus.
   if(!itemId){
     return genericUsed<max?{ok:true,scope:null}:
-      {ok:false,reason:'A Reação comum está esgotada; este uso não identifica um poder elegível às Reações extras.'};
+      {ok:false,exhausted:true,reason:'A Reação comum está esgotada; este uso não identifica um poder elegível às Reações extras.'};
   }
   const item=typeof actor?.items?.get==='function'?actor.items.get(itemId):
     list(actor?.items).find(i=>i.id===itemId);
@@ -71,8 +71,8 @@ export function nativeScopedReactionDecision({actor,state,itemId,genericMax}={})
   if(genericUsed<max)return {ok:true,scope:null};
   const label=Object.hasOwn(RULES,powerSet)?RULES[powerSet]:null;
   if(label&&history.includes(powerSet))
-    return {ok:false,reason:`A Reação extra de ${label} já foi usada; a Reação comum também está esgotada.`};
-  return {ok:false,reason:`Reação comum esgotada. As Reações extras restantes só podem ativar poderes de Artes Marciais (Always Ready) ou Armas à Distância (Fast Hands).`};
+    return {ok:false,exhausted:true,reason:`A Reação extra de ${label} já foi usada; a Reação comum também está esgotada.`};
+  return {ok:false,exhausted:true,reason:`Reação comum esgotada. As Reações extras restantes só podem ativar poderes de Artes Marciais (Always Ready) ou Armas à Distância (Fast Hands).`};
 }
 
 export function nativeRefundReactionHistory({state}={}){

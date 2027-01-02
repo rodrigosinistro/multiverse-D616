@@ -4,7 +4,7 @@ import {Worker} from 'node:worker_threads';
 import {randomUUID} from 'node:crypto';
 
 const IDS=['gm','assistant','owner','other'];
-function broker({lightning=false}={}){
+function broker({lightning=false,approvalCards=false}={}){
   const workers=new Map(),pending=new Map(),writes=[],packets=[],failures=[];
   let serial=0;
   function promiseFor(id,timeout=7000){
@@ -21,7 +21,7 @@ function broker({lightning=false}={}){
     }));
   }
   const ready=IDS.map(id=>{
-    const w=new Worker(new URL('./helpers/stage5-client-worker.mjs',import.meta.url),{workerData:{id,lightning}});
+    const w=new Worker(new URL('./helpers/stage5-client-worker.mjs',import.meta.url),{workerData:{id,lightning,approvalCards}});
     workers.set(id,w);
     const p=promiseFor('ready|'+id);
     w.on('error',e=>{failures.push(e.message);for(const v of [...pending.values()])v.reject(e);});
@@ -278,13 +278,79 @@ test('v0311 L01-08: concurrent Focus from two clients debited once, exact one-sh
   assert.equal(await env.command('gm','focusRefund',{receipt}),false);
   assert.equal(await env.command('gm','focusInspect'),10);
 });
-test('v0311 L01-11: exhausted item blocks player, GM override requires explicit choice and never adds a spend',async t=>{
-  const env=await l01(t);assert.equal(await env.command('owner','consumeAction'),true);
-  assert.equal(await env.command('owner','manualOverride',{confirm:true}),false);
-  assert.equal(await env.command('gm','manualOverride',{confirm:false}),false);
-  assert.equal(await env.command('gm','manualOverride',{confirm:true}),true);
+async function waitApproval(env){
+  const deadline=Date.now()+4000;
+  while(Date.now()<deadline){
+    const cards=await env.command('gm','approvalCards');
+    const card=cards.find(c=>c.status==='pending');
+    if(card)return card;
+    await new Promise(resolve=>setTimeout(resolve,10));
+  }
+  throw Error('No pending approval card');
+}
+test('v0319: player and GM exhausted resources are paused, privately approved/denied, and resume exactly once',async t=>{
+  const env=broker({approvalCards:true});t.after(()=>env.close());await env.ready;
+  assert.equal(await env.command('owner','consumeAction'),true);
+  let attempt=env.command('owner','manualOverride');let card=await waitApproval(env);
+  assert.deepEqual(card.whisper.sort(),['gm','owner']);assert.match(card.content,/Ação Padrão/);
   assert.equal((await bank(env)).actionUsed,1);
-  assert.equal(env.writes.length,1);
+  assert.equal(await env.command('gm','decideApproval',{messageId:card.id,approve:false}),false);
+  assert.equal(await attempt,false);
+  attempt=env.command('owner','manualOverride');card=await waitApproval(env);
+  assert.equal(await env.command('gm','decideApproval',{messageId:card.id,approve:true}),true);
+  const receipt=await attempt;assert.ok(receipt.id);
+  assert.equal((await bank(env)).actionUsed,1);
+  assert.equal(await env.command('gm','decideApproval',{messageId:card.id,approve:true}),false);
+  assert.equal(await env.command('owner','refundReceipt',{receipt}),true);
+  assert.equal((await bank(env)).actionUsed,1);
+  assert.equal(await env.command('owner','refundReceipt',{receipt}),false);
+  assert.equal(await env.command('owner','reaction'),true);
+  attempt=env.command('owner','reaction');card=await waitApproval(env);assert.match(card.content,/Reação/);
+  assert.equal(await env.command('gm','decideApproval',{messageId:card.id,approve:true}),true);
+  assert.equal(await attempt,true);assert.equal((await bank(env)).reactionUsed,1);
+  assert.equal(await env.command('owner','move'),true);
+  attempt=env.command('gm','move');card=await waitApproval(env);assert.match(card.content,/Movimento/);assert.deepEqual(card.whisper,['gm']);
+  assert.equal(await env.command('gm','decideApproval',{messageId:card.id,approve:true}),true);
+  assert.equal(await attempt,true);assert.equal((await bank(env)).movementUsed,6);
+  assert.equal(await env.command('other','manualOverride'),false);
+});
+
+test('v0319: generic Reaction exception does not spend a remaining scoped Reaction',async t=>{
+  const env=broker({approvalCards:true});t.after(()=>env.close());await env.ready;
+  await Promise.all(IDS.map(id=>env.command(id,'addScoped')));
+  assert.equal(await env.command('owner','reaction'),true);
+  const attempt=env.command('owner','reaction');const card=await waitApproval(env);
+  assert.equal((await bank(env)).reactionUsed,1);assert.deepEqual((await bank(env)).scopedReactionUsed,[]);
+  assert.equal(await env.command('gm','decideApproval',{messageId:card.id,approve:true}),true);
+  assert.equal(await attempt,true);assert.equal((await bank(env)).reactionUsed,1);
+  assert.equal(await env.command('owner','scoped'),true);
+  assert.equal((await bank(env)).reactionUsed,2);assert.deepEqual((await bank(env)).scopedReactionUsed,['Martial Arts']);
+});
+test('v0319: measured excess movement waits; denial restores token, approval records distance',async t=>{
+  const env=broker({approvalCards:true});t.after(()=>env.close());await env.ready;
+  await env.command('owner','consumeAction');await env.command('owner','move');
+  await env.command('gm','dragToken',{spaces:2,reportedOffset:50,coordinateFallback:true});
+  let card=await waitApproval(env);assert.match(card.content,/Deslocamento no mapa/);
+  assert.deepEqual(card.whisper.sort(),['gm','owner']);assert.equal((await bank(env)).movementUsed,6);
+  assert.equal(await env.command('gm','decideApproval',{messageId:card.id,approve:false}),false);
+  let deadline=Date.now()+2000;
+  while((await env.command('gm','tokenPosition')).x!==0&&Date.now()<deadline)await new Promise(r=>setTimeout(r,10));
+  assert.equal((await env.command('gm','tokenPosition')).x,0);assert.equal((await bank(env)).movementUsed,6);
+  // Retrying the exact same destination after refusal is a new native operation.
+  await env.command('gm','dragToken',{spaces:2,reportedOffset:50,coordinateFallback:true});card=await waitApproval(env);
+  assert.equal(await env.command('gm','decideApproval',{messageId:card.id,approve:true}),true);
+  deadline=Date.now()+2000;while((await bank(env)).movementUsed!==8&&Date.now()<deadline)await new Promise(r=>setTimeout(r,10));
+  assert.equal((await bank(env)).movementUsed,8);assert.equal((await env.command('gm','tokenPosition')).x,200);
+});
+test('v0319: pending approval never blocks other combatants and stale turn expires',async t=>{
+  const env=broker({approvalCards:true});t.after(()=>env.close());await env.ready;
+  await env.command('owner','consumeAction');
+  const attempt=env.command('owner','manualOverride');const card=await waitApproval(env);
+  assert.equal(await env.command('other','consumeAction',{id:'b'}),true);
+  await env.command('gm','moveTurn',{turn:1});
+  assert.equal(await attempt,false);
+  assert.equal(await env.command('gm','decideApproval',{messageId:card.id,approve:true}),false);
+  assert.equal((await bank(env)).actionUsed,1);
 });
 
 test('v0311: canceled reserved Movement preserves existing Concentration; actual finalization ends only the affected effect',async t=>{
@@ -299,4 +365,48 @@ test('v0311: canceled reserved Movement preserves existing Concentration; actual
  assert.equal(await env.command('owner','finishMovementItem',{receipt:next}),true);
  assert.equal(await env.command('gm','concentrationCount'),0);
  assert.equal((await bank(env)).movementUsed,6);
+});
+
+test('v0320: planned destination may differ from committed coordinates without blocking ordinary GM or player movement',async t=>{
+  const env=broker({approvalCards:true});t.after(()=>env.close());await env.ready;
+  await env.command('gm','dragToken',{spaces:2,reportedOffset:50,coordinateFallback:true});
+  await env.waitForWrites(1);
+  assert.equal((await bank(env)).movementUsed,2);
+  assert.equal((await env.command('gm','tokenPosition')).x,200);
+  await env.command('gm','dragToken',{spaces:2,reportedOffset:50,actorUser:'gm',coordinateFallback:true});
+  await env.waitForWrites(2);
+  assert.equal((await bank(env)).movementUsed,4);
+  await new Promise(r=>setTimeout(r,300));
+  assert.equal((await bank(env)).movementUsed,4);
+  assert.deepEqual(await env.command('gm','approvalCards'),[]);
+  assert.deepEqual(await env.command('gm','movementNotices'),[]);
+  assert.equal((await env.command('gm','tokenPosition')).x,400);
+  // Crossing the first allowance still automatically converts the available Standard Action.
+  await env.command('gm','dragToken',{spaces:3,reportedOffset:50,coordinateFallback:true});
+  await env.waitForWrites(3);
+  assert.equal((await bank(env)).movementUsed,7);
+  assert.equal((await bank(env)).actionUsed,1);
+  assert.deepEqual(await env.command('gm','approvalCards'),[]);
+});
+test('v0320: unavailable approval transport is not a refusal and never rolls back the token',async t=>{
+  const env=broker();t.after(()=>env.close());await env.ready;
+  await env.command('owner','consumeAction');await env.command('owner','move');
+  await env.command('gm','dragToken',{spaces:2,reportedOffset:50});
+  const deadline=Date.now()+2000;let notices=[];
+  while(!notices.length&&Date.now()<deadline){notices=await env.command('gm','movementNotices');await new Promise(r=>setTimeout(r,10));}
+  assert.ok(notices.some(m=>m.includes('Deslocamento não confirmado')));
+  assert.ok(notices.every(m=>!m.includes('Movimento recusado')));
+  assert.equal((await env.command('gm','tokenPosition')).x,200);
+  assert.equal((await bank(env)).movementUsed,6);
+});
+test('v0320: refusal must not overwrite a newer movement',async t=>{
+  const env=broker({approvalCards:true});t.after(()=>env.close());await env.ready;
+  await env.command('owner','consumeAction');await env.command('owner','move');
+  await env.command('gm','dragToken',{spaces:2,reportedOffset:50});
+  const card=await waitApproval(env);
+  await env.command('gm','dragToken',{spaces:1,reportedOffset:50});
+  await env.command('gm','decideApproval',{messageId:card.id,approve:false});
+  await new Promise(r=>setTimeout(r,100));
+  assert.equal((await env.command('gm','tokenPosition')).x,300);
+  assert.equal((await bank(env)).movementUsed,6);
 });

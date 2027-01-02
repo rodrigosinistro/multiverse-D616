@@ -84,7 +84,7 @@ function combatantForActor(actor){
     entries.find(c=>c.actor?.uuid===actor?.uuid)??null;
 }
 
-/** Offer the resources available NOW, not an unconditional Standard Action. */
+/** Offer all rules-eligible resources; the GM handles an exhausted choice. */
 export function availableEscapeModes(actor){
   if(!game.combat?.started)return ['action'];
   const combatant=combatantForActor(actor);
@@ -93,8 +93,8 @@ export function availableEscapeModes(actor){
   if(!state)return [];
   const modes=[];
   if(game.combat.combatant?.id===combatant.id &&
-     Number(state.actionUsed)<Number(state.actionMax) && tracker?.consumeAction) modes.push('action');
-  if(Number(state.reactionUsed)<Number(state.reactionMax) && tracker?.consumeReaction) modes.push('reaction');
+     tracker?.consumeAction) modes.push('action');
+  if(tracker?.consumeReaction) modes.push('reaction');
   return modes;
 }
 
@@ -134,11 +134,6 @@ export async function attemptPowerEscape(actor,groupId,{mode="action"}={}){
       ui.notifications?.warn?.('A tentativa por Ação Padrão só pode ocorrer no seu turno.');return false;
     }
     const tracker=game.multiverseD616?.turnTracker;
-    const state=tracker?.getState?.(combatant);
-    const resource=reaction?'reaction':'action';
-    if(state && Number(state[`${resource}Used`])>=Number(state[`${resource}Max`])){
-      ui.notifications?.warn?.(reaction?'Sua Reação já foi utilizada.':'Não há Ação Padrão disponível neste turno.');return false;
-    }
     if(!tracker?.[reaction?'consumeReaction':'consumeAction']){
       ui.notifications?.warn?.('Controle de Turno indisponível para registrar a tentativa.');return false;
     }

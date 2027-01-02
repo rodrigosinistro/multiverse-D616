@@ -299,5 +299,5 @@ test('Trigger checks and native dispatch stay local to the three remaining power
  assert.match(main,/if\(isLot40\(this\)\).*requestLot40\(this\)/);
  assert.match(main,/registerLot40Hooks\(\)/);
  assert.match(read('scripts/native-request-chat-rules.mjs'),/39,40\]/);
- assert.match(read('scripts/combat/turn-tracker.mjs'),/if \(!validateTurnConsumption\(current, resources, movementMax\)\) return false/);
+ assert.match(read('scripts/combat/turn-tracker.mjs'),/const available=validateTurnConsumption\(current, resources, movementMax\)/);
 });

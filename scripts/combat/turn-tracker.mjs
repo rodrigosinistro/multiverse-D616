@@ -39,6 +39,7 @@ import { findCombatById } from "./combat-lookup.mjs";
 import {createTurnTrackerResult,turnTrackerResultForRecipient} from './turn-tracker-result-protocol.mjs';
 import {addDailyGMTools} from './daily-gm-tools.mjs';
 import {applyFocusTransaction} from '../focus-transactions.mjs';
+import {requestTurnResourceApproval,registerTurnResourceApprovalHooks,RESOURCE_APPROVAL_TIMEOUT} from './turn-resource-approval.mjs';
 import {spendRecords,findSpendRecord,canRecordSpend,recordSpend,validRefundRecord,markRefund,markGrant,markMovementFinalized,invalidateResourceReceipts} from './turn-resource-receipts.mjs';
 
 const SYSTEM_ID = "multiverse-d616";
@@ -162,18 +163,39 @@ function queueCombatantWrite(combatId, combatantId, callback) {
   );
   return job;
 }
-function serializeSpend(payload, user) {
-  return queueCombatantWrite(payload.combatId, payload.combatantId,
-    () => {
-      const combat=combatForId(payload.combatId);
-      if(!isPrimaryGM()||!combat?.started||typeof payload.requestId!=='string'||!payload.requestId||payload.requestId.length>128||
-        payload.resourcePosition!==attributeActionPosition(combat)||(payload.operation==='movementDistance'&&!user.isGM))return false;
-      return applyRequest(payload,user);
+const pendingResourceRequests=new Set();
+function serializeSpend(payload,user,options){return serializeSpendWithApproval(payload,user,options);}
+async function serializeSpendWithApproval(payload, user,{movementReview=null}={}) {
+  const key=`${payload.combatId}|${payload.combatantId}|${payload.requestId}`;
+  if(pendingResourceRequests.has(key))return false;
+  pendingResourceRequests.add(key);
+  try{
+    const valid=()=>{const combat=combatForId(payload.combatId),cb=resolveCombatant(payload.combatId,payload.combatantId);
+      return !!(isPrimaryGM()&&combat?.started&&cb&&user.active!==false&&canControl(cb,user)&&payload.resourcePosition===attributeActionPosition(combat));};
+    let approvalValid=null;
+    const run=approved=>queueCombatantWrite(payload.combatId,payload.combatantId,()=>{
+      if(!valid()||(approved&&!approvalValid?.())||typeof payload.requestId!=='string'||!payload.requestId||payload.requestId.length>128||
+        (payload.operation==='movementDistance'&&!user.isGM))return false;
+      return applyRequest(payload,user,approved);
     });
+    const result=await run(null);
+    if(!result?.approval)return result===true;
+    const cb=resolveCombatant(payload.combatId,payload.combatantId);
+    const snapshot=stateFor(cb).resetKey;approvalValid=()=>valid()&&stateFor(cb).resetKey===snapshot&&(!result.valid||result.valid())&&(!movementReview||movementReview.valid());
+    const ok=await requestTurnResourceApproval({combatant:cb,user:result.requester??user,payload,
+      resources:result.approval,use:result.use,detail:result.detail,valid:approvalValid,
+      onDecision:status=>{if(movementReview)movementReview.decision=status;},
+      onPending:()=>{if(user.id!==game.user.id)game.socket.emit(SOCKET_NAME,{type:'turnTrackerApprovalPending',
+        requestId:payload.requestId,userId:game.user.id,recipientUserId:user.id});}});
+    if(!ok||!approvalValid())return false;
+    return await run(result.approval)===true;
+  }finally{pendingResourceRequests.delete(key);}
 }
 
 const processedDestinations = new Map();
 const pendingCoordinateOrigins = new Map();
+const movementRevisions=new WeakMap();
+const fallbackMovementKeys=new Map();
 const COORDINATE_FALLBACK_DELAY_MS = 250;
 const DESTINATION_DEDUPE_MS = 750;
 const SCENE_TOOL_NAME = "m616TurnTracker";
@@ -431,7 +453,7 @@ function resolveCombatant(combatId, combatantId) {
   return combatForId(combatId)?.combatants?.get?.(combatantId) ?? null;
 }
 
-async function applyRequest(payload, requestingUser) {
+async function applyRequest(payload, requestingUser, approved=null) {
   const combatant = resolveCombatant(payload.combatId, payload.combatantId);
   if (!combatant || !canControl(combatant, requestingUser)) return false;
 
@@ -470,12 +492,13 @@ async function applyRequest(payload, requestingUser) {
         if(!linked)return false;
         refundRecord=validRefundRecord(current,linked.id,'reaction',requestingUser);
         if(!refundRecord)return false;
+        delta=-refundRecord.debits.reaction;
       }else if(!requestingUser.isGM||payload.manual!==true)return false;
     }
     if(hasLightningActions(actor)&&payload.resource==='action'&&Number(payload.delta)>0&&
       current.actionUsed+Number(payload.delta)>current.actionMax)return false;
     if(payload.spiderDodgeCancelId){
-      if(payload.resource!=='reaction'||Number(payload.delta)!==-1||current.reactionUsed<=0)return false;
+      if(payload.resource!=='reaction'||Number(payload.delta)!==-1||(!refundRecord&&current.reactionUsed<=0))return false;
       spiderWrite=cancelSpiderDodgeDeclaration(combatant,combat,payload.spiderDodgeCancelId);
       if(!spiderWrite)return false;
     }
@@ -510,8 +533,12 @@ async function applyRequest(payload, requestingUser) {
   } else if (payload.operation === "consume") {
     if(payload.requestId&&!canRecordSpend(current,payload.requestId))return false;
     const resources = payload.resources;
-    // Every GM-authorized spend uses the same serial queue and the live Actor.
-    if (!validateTurnConsumption(current, resources, movementMax)) return false;
+    // Validate the request shape independently from its available balance.
+    if(!Array.isArray(resources)||!resources.length||new Set(resources).size!==resources.length||
+      resources.some(r=>!['action','reaction','movement'].includes(r)))return false;
+    const available=validateTurnConsumption(current, resources, movementMax);
+    const exhausted=available?[]:resources.filter(r=>!validateTurnConsumption(current,[r],movementMax));
+    if(requestingUser.isGM&&payload.requireFullMovement===true&&resources.includes('movement')&&current.movementUsed>0&&!exhausted.includes('movement'))exhausted.push('movement');
     const movementItem=actor?.items?.get?.(payload.itemId)??(payload.itemId?resolveActualPower(actor,payload.itemId):null);
     if(payload.spiderDodgeSourceId){
       if(resources.length!==1||resources[0]!=='reaction')return false;
@@ -523,20 +550,31 @@ async function applyRequest(payload, requestingUser) {
       if(movementItem?.name==='Elemental Blast'&&movementItem.system?.powerSet==='Elemental Control'&&!weatherReaction(movementItem,actor,combatant.token))return false;
       const decision=nativeScopedReactionDecision({actor,state:current,
         itemId:payload.itemId,genericMax:genericReactionMaximum(actor,current.lightningKey===lightningRoundKey(combat,combatant)?current.lightningMode:null)});
-      if(!decision.ok)return false;
+      if(!decision.ok&&!decision.exhausted)return false;
+      if(!decision.ok&&!exhausted.includes('reaction'))exhausted.push('reaction');
       scopeToSpend=decision.scope;
     }
-    if(holdAttackRule(movementItem)&&(!resources.includes('reaction')||resources.length!==1||!consumeHoldApproval(payload.holdApproval,{combatant,item:movementItem,user:requestingUser})))return false;
-    next = consumeTurnResources(current, resources, movementMax);
+    if(holdAttackRule(movementItem)&&(!resources.includes('reaction')||resources.length!==1))return false;
+    if(exhausted.length){
+      if(!payload.requestId)return false;
+      if(!approved)return {approval:exhausted,use:movementItem?.name??(payload.attributePosition?'Ataque de atributo':'Uso de recurso de turno'),
+        detail:resources.map(r=>`${RESOURCE_LABELS[r]}: ${formatValue(current[r+'Used'])}/${formatValue(r==='movement'&&current.movementExtraActionUsed?2*current.movementMax:current[r+'Max'])} utilizados`).join(' · ')+'. Autorização válida apenas para esta tentativa.',requester:requestingUser.isGM&&payload.approvalUserId?game.users?.get?.(payload.approvalUserId):null};
+      if(exhausted.some(r=>!approved.includes(r)))return false;
+    }
+    // The hold certification is intentionally consumed only after approval.
+    if(holdAttackRule(movementItem)&&!consumeHoldApproval(payload.holdApproval,{combatant,item:movementItem,user:requestingUser}))return false;
+    const chargeable=resources.filter(r=>!exhausted.includes(r)||
+      (r==='movement'&&requestingUser.isGM&&payload.requireFullMovement===true&&validateTurnConsumption(current,[r],movementMax)));
+    next = consumeTurnResources(current, chargeable, movementMax);
     movementActionUsed=resources.includes('movement')&&!payload.deferMovementConcentration;
     // In the reserved Item flow, movement cleanup is delayed until activation
     // succeeds. The Shield Wall activation itself remains exempt.
     if(movementActionUsed&&isShieldWall(movementItem))excludeMovementItemId=movementItem.id;
-    next.reactionSpendOrder=resources?.includes('reaction')
+    next.reactionSpendOrder=chargeable.includes('reaction')
       ?[...current.reactionSpendOrder,scopeToSpend??GENERIC_REACTION]
       :current.reactionSpendOrder;
     next.scopedReactionUsed=nativeReactionUsage(next.reactionSpendOrder);
-    if(payload.requestId)next=recordSpend(next,current,payload,requestingUser,scopeToSpend);
+    if(payload.requestId)next=recordSpend(next,current,payload,requestingUser,chargeable.includes('reaction')?scopeToSpend:null);
   } else if (payload.operation === 'movementDistance') {
     // Only the GM's actual measured token-movement hook may spend Spider
     // credits, never a player-supplied movementDistance socket request.
@@ -546,6 +584,11 @@ async function applyRequest(payload, requestingUser) {
     // A fully free Spider move must NOT consume/remove the Hit n Run credit.
     const credit=remainder>0?spendHitNRunCredit(grant,remainder,combatant.combat??game.combat,combatant):{charged:0,free:0,valid:true,remaining:grant?.remaining};
     const move = recordMovementDistance(current,credit.charged,movementMax);
+    if(move.exceeded&&payload.requestId){
+      if(!approved)return {approval:['movement'],use:'Deslocamento no mapa',detail:`${formatValue(Number(payload.distance))} espaços. O token já foi deslocado; aguarde a decisão antes de continuar.`,
+        requester:payload.movementUserId?game.users?.get?.(payload.movementUserId):null};
+      if(!approved.includes('movement'))return false;
+    }
     next = {...move.state,scopedReactionUsed:current.scopedReactionUsed,reactionSpendOrder:current.reactionSpendOrder};
     // Commit debit and Spider credit together, without an intermediate state
     // that could authorize a second move if a network write fails.
@@ -562,7 +605,7 @@ async function applyRequest(payload, requestingUser) {
     if(spider?.free>0)movementAlert(combatant,`${combatant.name}: ${formatValue(spider.free)} espaços gratuitos de poder Spider; ${formatValue(credit.charged)} espaços descontados do movimento normal.`);
     if (move.actionSpent) movementAlert(combatant,
       `${combatant.name}: movimento excedeu ${movementMax} espaços. Ação Padrão utilizada para uma segunda Ação de Movimento.`);
-    else if (move.exceeded && (move.needsExtra || current.movementUsed <= 2*movementMax)) movementAlert(combatant,
+    else if (move.exceeded && !approved && (move.needsExtra || current.movementUsed <= 2*movementMax)) movementAlert(combatant,
       `${combatant.name}: deslocamento excede os recursos disponíveis. O Mestre deve revisar o movimento.`,true);
     return true;
   } else if (payload.operation === 'grantPowerMovement'||payload.operation==='finalizeMovement') {
@@ -595,7 +638,7 @@ async function applyRequest(payload, requestingUser) {
   return true;
 }
 
-async function requestUpdate(combatant, request, {waitForAck=true,receipt=false}={}) {
+async function requestUpdate(combatant, request, {waitForAck=true,receipt=false,movementReview=null}={}) {
   if (!combatant || !canControl(combatant)) return false;
   const combat=combatant.combat??game.combat;
   const resourcePosition=attributeActionPosition(combat);
@@ -611,7 +654,7 @@ async function requestUpdate(combatant, request, {waitForAck=true,receipt=false}
   const accepted=result=>result&&receipt?{id:requestId,combatId:payload.combatId,combatantId:payload.combatantId,
     position:resourcePosition,resources:request.resources,itemId:request.itemId??null}:result;
 
-  if (isPrimaryGM()) return accepted(await serializeSpend(payload, game.user));
+  if (isPrimaryGM()) return accepted(await serializeSpend(payload, game.user,{movementReview}));
 
   if (!primaryGM()) {
     ui.notifications?.warn?.(
@@ -622,9 +665,12 @@ async function requestUpdate(combatant, request, {waitForAck=true,receipt=false}
 
   // Every resource operation waits for the same authoritative primary GM.
   return new Promise(resolve=>{
-    const timeout=setTimeout(()=>{spendAcks.delete(requestId);resolve(false);},5000);
-    spendAcks.set(requestId,result=>{clearTimeout(timeout);spendAcks.delete(requestId);resolve(accepted(result));});
-    try{game.socket.emit(SOCKET_NAME,payload);}catch(error){clearTimeout(timeout);spendAcks.delete(requestId);resolve(false);}
+    let timeout;
+    const finish=result=>{clearTimeout(timeout);spendAcks.delete(requestId);resolve(accepted(result));};
+    const arm=ms=>{clearTimeout(timeout);timeout=setTimeout(()=>finish(false),ms);};
+    finish.pending=()=>{arm(RESOURCE_APPROVAL_TIMEOUT+10000);ui.notifications?.info?.('Recurso indisponível. Aguardando autorização do Mestre no chat.');};
+    arm(5000);spendAcks.set(requestId,finish);
+    try{game.socket.emit(SOCKET_NAME,payload);}catch(error){finish(false);}
   });
 }
 
@@ -643,7 +689,7 @@ export function authorizedTurnSocketSender(payload, senderId, users) {
 // features' packets before looking up the authenticated user. Every packet
 // addressed to the Turn Tracker still follows the existing authorization.
 const TURN_TRACKER_SOCKET_TYPES = new Set([
-  "turnTrackerResult", "initiativePrompt", "movementAlert",
+  "turnTrackerResult", "turnTrackerApprovalPending", "initiativePrompt", "movementAlert",
   "turnTrackerRequest", "focusTransactionRequest",
   "ultimateFantasticConsumeRequest",
 ]);
@@ -651,6 +697,10 @@ async function handleSocket(payload, senderId) {
   if (!TURN_TRACKER_SOCKET_TYPES.has(payload?.type)) return;
   const sender=authorizedTurnSocketSender(payload,senderId,game.users);
   if(!sender)return;
+  if(payload.type==='turnTrackerApprovalPending'){
+    if(sender.isGM&&sender.id===primaryGM()?.id&&payload.recipientUserId===game.user?.id)spendAcks.get(payload.requestId)?.pending?.();
+    return;
+  }
   if(payload.type==='turnTrackerResult'){
     // The authenticated sender is the GM, not the player who requested the
     // spend. v208/209 incorrectly encoded payload.userId as the recipient:
@@ -1561,7 +1611,7 @@ async function chooseResource(item, resources) {
 
 /** Reserve before spending Focus or creating effects. Existing callers can
  * keep the boolean API; automatic refunds use the exact returned receipt. */
-async function reserveItemUse(item, preferredResource=null, explicitCombatant=null,holdApproval=null,{allowOverride=false}={}) {
+async function reserveItemUse(item, preferredResource=null, explicitCombatant=null,holdApproval=null) {
   if (!automationEnabled('turnActions')) return null;
   const combatant = explicitCombatant??combatantForActor(item?.actor);
   if (!combatant || (explicitCombatant && !actorsMatch(combatantActor(combatant),item?.actor))) return null;
@@ -1580,18 +1630,10 @@ async function reserveItemUse(item, preferredResource=null, explicitCombatant=nu
   const receipt=await requestUpdate(combatant,{operation:'consume',resources,itemId:item?.id,deferMovementConcentration:resources.includes('movement'),...(holdApproval?{holdApproval}:{}),
     ...(key?{lightningSpendKey:key,lightningSpendPosition:position}:{})},{receipt:true});
   if(receipt)return {...receipt,item,key};
-  if(allowOverride&&game.user?.isGM&&position===attributeActionPosition(combat)&&
-    !validateTurnConsumption(stateFor(combatant),resources,movementSpeedFor(combatant))){
-    const confirmed=await chooseD616Dialog({title:'Controle de Turno — uso manual pelo Mestre',
-      content:`<p><b>${escapeHtml(item.name)}</b>: recurso indisponível.</p><p>Deseja autorizar o uso excepcional sem descontar o recurso de turno? Movimentação especial fica sob controle manual.</p>`,
-      buttons:[{action:'override',label:'Autorizar excepcionalmente',value:true},{action:'cancel',label:'Cancelar',value:false}]});
-    if(confirmed&&position===attributeActionPosition(combat))return {override:true,item,resources,position};
-  }
   return null;
 }
 async function finishItemUse(receipt){
   if(!receipt)return false;
-  if(receipt.override)return true;
   const grant=teleportPowerGrant(receipt.item);
   if(!grant&&!receipt.resources.includes('movement'))return true;
   const cb=resolveCombatant(receipt.combatId,receipt.combatantId);
@@ -1601,7 +1643,6 @@ async function finishItemUse(receipt){
 }
 async function refundItemUse(receipt){
   if(!receipt||receipt.refunded)return false;
-  if(receipt.override)return true;
   const cb=resolveCombatant(receipt.combatId,receipt.combatantId);
   if(!cb)return false;
   receipt.refunded=true;
@@ -1626,7 +1667,7 @@ async function reserveLightningItemUse(item){
 const refundLightningItemUse=refundItemUse;
 const finishLightningItemUse=finishItemUse;
 function consumeTracked(combatant,resource,itemId,options={}){
-  return requestUpdate(combatant,{operation:'consume',resources:[resource],...(itemId?{itemId}:{})},{receipt:!!options.receipt});
+  return requestUpdate(combatant,{operation:'consume',resources:[resource],...(itemId?{itemId}:{}),...(game.user?.isGM&&options.approvalUserId?{approvalUserId:options.approvalUserId}:{}),...(game.user?.isGM&&options.requireFullMovement?{requireFullMovement:true}:{})},{receipt:!!options.receipt});
 }
 function refundTracked(combatant,resource,receipt,amount=1){
   if(receipt&&typeof receipt==='object'&&receipt.id){
@@ -2285,11 +2326,11 @@ function movementSpacesFromPositions(tokenDocument, origin, destination) {
   return Math.hypot(horizontal,Number.isFinite(vertical)?vertical:0);
 }
 
-async function recordMovementForCombatant(combatant, spaces, source = "movement", spiderMode=null,spiderAt=spiderPosition(game.combat)) {
+async function recordMovementForCombatant(combatant, spaces, source = "movement", spiderMode=null,spiderAt=spiderPosition(game.combat),movementContext={},movementReview=null) {
   const amount = Number(spaces);
   if (!combatant || !Number.isFinite(amount) || amount <= 0) return false;
 
-  const result = await requestUpdate(combatant, {operation:"movementDistance",distance:amount,spiderMode,spiderAt});
+  const result = await requestUpdate(combatant, {operation:"movementDistance",distance:amount,spiderMode,spiderAt,...movementContext},{movementReview});
   if (result) {
     console.debug(`[${SYSTEM_ID}] Turn Tracker recorded movement`, {
       combatant: combatant.name,
@@ -2300,6 +2341,26 @@ async function recordMovementForCombatant(combatant, spaces, source = "movement"
   return result;
 }
 
+/** V14 movement.destination describes the movement operation, not necessarily
+ * the currently committed position. Use the source coordinates for dedupe and
+ * any exceptional rollback, never as a precondition for normal accounting. */
+function committedTokenPosition(tokenDocument){
+  const source=tokenDocument?._source??tokenDocument;
+  const pos={x:Number(source?.x??tokenDocument?.x),y:Number(source?.y??tokenDocument?.y),
+    elevation:Number(source?.elevation??tokenDocument?.elevation??0)};
+  const level=source?.level??tokenDocument?.level;
+  if(typeof level==='string')pos.level=level;
+  return Object.values(pos).filter(v=>typeof v==='number').every(Number.isFinite)?pos:null;
+}
+function sameCommittedPosition(a,b){
+  return !!a&&!!b&&a.x===b.x&&a.y===b.y&&a.elevation===b.elevation&&(a.level??null)===(b.level??null);
+}
+function validMovementOrigin(origin,destination){
+  if(!origin||!destination||origin.x==null||origin.y==null||!Number.isFinite(Number(origin.x))||!Number.isFinite(Number(origin.y)))return null;
+  const result={x:Number(origin.x),y:Number(origin.y),elevation:Number(origin.elevation??destination.elevation??0)};
+  if(typeof origin.level==='string')result.level=origin.level;
+  return Number.isFinite(result.elevation)?result:null;
+}
 function tokenMovementIntent(tokenDocument,movement,operation,user){
   const initiatingUser=typeof user==='string'?game.users?.get?.(user):user;
   const owned=!!initiatingUser&&tokenDocument?.actor?.testUserPermission?.(initiatingUser,CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER)===true;
@@ -2309,28 +2370,45 @@ function tokenMovementIntent(tokenDocument,movement,operation,user){
 
 async function trackTokenMovement(tokenDocument,movement,operation,user,snapshot=null) {
   if(!automationEnabled('turnActions')||!isPrimaryGM())return;
-  const destinationKey=movementDestinationKey(tokenDocument,movement?.destination);
-  if(destinationWasProcessed(destinationKey))return;
-  const intent=tokenMovementIntent(tokenDocument,movement,operation,user);
-  if(intent==='forced'||intent==='administrative'){
-    rememberProcessedDestination(destinationKey);
-    return;
-  }
-  const combatant=combatantForToken(tokenDocument);
-  if(!combatant)return;
-  const spiderAt=snapshot?.spiderAt??spiderPosition(game.combat);
-  const spiderMode=snapshot?snapshot.spiderMode:spiderMovementMode(tokenDocument,movement);
+  const committed=snapshot?.coordinateFallback?movement?.destination:committedTokenPosition(tokenDocument);
+  const destinationKey=movementDestinationKey(tokenDocument,committed);
   const method=String(movement?.method??operation?.method??'unknown').toLowerCase();
   const rawId=String(movement?.id??operation?.id??'');
   const movementId=rawId?`${coordinateOriginKey(tokenDocument)}:${rawId}`:'';
+  // Native operation IDs, when available, distinguish successive moves even
+  // when a character returns to the same square within the fallback window.
   if(movementId&&processedMovements.has(movementId))return;
+  const fallbackKey=movementDestinationKey(tokenDocument,movement?.origin)+'>'+destinationKey;
+  const fallbackTime=fallbackMovementKeys.get(fallbackKey);
+  if(!snapshot?.coordinateFallback&&Number.isFinite(fallbackTime)&&Date.now()-fallbackTime<=DESTINATION_DEDUPE_MS){
+    fallbackMovementKeys.delete(fallbackKey);
+    return;
+  }
+  if((snapshot?.coordinateFallback||!movementId)&&destinationWasProcessed(destinationKey))return;
+  if(snapshot?.coordinateFallback){
+    const now=Date.now();
+    fallbackMovementKeys.set(fallbackKey,now);
+    for(const [key,time] of fallbackMovementKeys)if(now-time>DESTINATION_DEDUPE_MS)fallbackMovementKeys.delete(key);
+  }
   if(movementId){
     processedMovements.add(movementId);
     if(processedMovements.size>200)processedMovements.delete(processedMovements.values().next().value);
   }
-  let spaces=movementSpacesFromHook(movement,sceneDistancePerSpace(tokenDocument));
-  if(spaces<=0)spaces=movementSpacesFromPositions(tokenDocument,movement?.origin,movement?.destination);
+  const revision={};movementRevisions.set(tokenDocument,revision);
   rememberProcessedDestination(destinationKey);
+  const intent=tokenMovementIntent(tokenDocument,movement,operation,user);
+  if(intent==='forced'||intent==='administrative')return;
+  const combatant=combatantForToken(tokenDocument);
+  if(!combatant)return;
+  const spiderAt=snapshot?.spiderAt??spiderPosition(game.combat);
+  const spiderMode=snapshot?snapshot.spiderMode:spiderMovementMode(tokenDocument,movement);
+  const position=attributeActionPosition(game.combat);
+  const liveToken=()=>tokenDocument.parent?.tokens?.get?.(tokenDocument.id)??tokenDocument;
+  const review={decision:null,valid:()=>isPrimaryGM()&&attributeActionPosition(game.combat)===position&&
+    combatantForToken(liveToken())?.id===combatant.id};
+  const origin=validMovementOrigin(movement?.origin,committed);
+  let spaces=movementSpacesFromHook(movement,sceneDistancePerSpace(tokenDocument));
+  if(spaces<=0)spaces=movementSpacesFromPositions(tokenDocument,movement?.origin,committed??movement?.destination);
   if(!Number.isFinite(spaces)||spaces<=0)return;
   // Explicit teleport without a pending power reserve is already classified
   // by the tracker: its Action cost (if any) was paid at activation.
@@ -2363,15 +2441,37 @@ async function trackTokenMovement(tokenDocument,movement,operation,user,snapshot
     if(result.valid&&spaces<=Number(advance.maximum)+1e-6)return;
     movementAlert(combatant,`${combatant.name}: ${result.reason??'Advance excedeu o limite; movimento contado normalmente.'}`,true);
   }
+  const initiatingUser=typeof user==='string'?game.users?.get?.(user):user;
+  const movementUserId=initiatingUser?.id??game.user.id;
+  const rollback=async()=>{
+    // Only an explicit GM refusal can undo a committed displacement. Never
+    // revert a normal move after a failed validation, timeout or DB write.
+    const token=liveToken();
+    if(review.decision==='denied'&&review.valid()&&token===tokenDocument&&movementRevisions.get(token)===revision&&
+      sameCommittedPosition(committed,committedTokenPosition(token))&&origin&&token.update){
+      try{await token.update(origin,{animate:false,d616GroupForced:true});return;}
+      catch(error){console.warn('[D616] Retorno de movimento recusado:',error);}
+    }
+    movementAlert(combatant,review.decision==='denied'?
+      'Movimento recusado pelo Mestre. A posição mudou ou não pôde ser restaurada com segurança; confira o token.':
+      'Deslocamento não confirmado pelo Controle de Turno. Confira a distância e o saldo de Movimento manualmente.',true);
+  };
   const grant=movementGrant(combatant);
   if(grant){
-    if(spaces>Number(grant.maximum)+1e-6)movementAlert(combatant,
-      `${combatant.name}: ${grant.powerName} permite até ${grant.maximum} espaços; destino medido em ${spaces.toFixed(2)} espaços. Consulte o Mestre.`,true);
+    if(spaces>Number(grant.maximum)+1e-6){
+      const ok=await requestTurnResourceApproval({combatant,user:initiatingUser??game.user,
+        payload:{requestId:foundry.utils.randomID(),combatId:game.combat.id,combatantId:combatant.id},
+        resources:['movement'],use:grant.powerName,detail:`${formatValue(spaces)} espaços; o poder permite ${formatValue(grant.maximum)}. Aguarde a decisão antes de continuar.`,
+        valid:()=>review.valid()&&movementGrant(combatant)?.spendId===grant.spendId,
+        onDecision:status=>{review.decision=status;}});
+      if(!ok){await rollback();return;}
+    }
     await clearMovementGrant(combatant);
     return;
   }
   if(movementIsTeleport(movement))return;
-  await recordMovementForCombatant(combatant,spaces,`moveToken:${method}`,spiderMode,spiderAt);
+  const accepted=await recordMovementForCombatant(combatant,spaces,`moveToken:${method}`,spiderMode,spiderAt,{movementUserId},review);
+  if(!accepted)await rollback();
 }
 
 function coordinateOriginKey(tokenDocument) {
@@ -2387,10 +2487,8 @@ function captureCoordinateOrigin(tokenDocument,changed,options,userId) {
     pendingCoordinateOrigins.delete(key);
     return;
   }
-  pendingCoordinateOrigins.set(key,{
-    x:Number(tokenDocument.x),y:Number(tokenDocument.y),
-    elevation:Number(tokenDocument.elevation??0),capturedAt:Date.now(),
-  });
+  const origin=committedTokenPosition(tokenDocument);
+  if(origin)pendingCoordinateOrigins.set(key,{...origin,capturedAt:Date.now()});
 }
 
 function scheduleCoordinateMovementFallback(tokenDocument,changed,options,userId) {
@@ -2398,16 +2496,18 @@ function scheduleCoordinateMovementFallback(tokenDocument,changed,options,userId
   const key=coordinateOriginKey(tokenDocument);
   const origin=pendingCoordinateOrigins.get(key);
   pendingCoordinateOrigins.delete(key);
-  const destination={x:Number(tokenDocument.x),y:Number(tokenDocument.y),elevation:Number(tokenDocument.elevation??0)};
+  const destination=committedTokenPosition(tokenDocument);
+  if(!destination)return;
   const destinationKey=movementDestinationKey(tokenDocument,destination);
   const intent=tokenMovementIntent(tokenDocument,options?.movement,options,userId);
   if(intent==='forced'||intent==='administrative'){
+    movementRevisions.set(tokenDocument,{});
     rememberProcessedDestination(destinationKey);
     return;
   }
   if(!origin||!automationEnabled('turnActions'))return;
   const movement={...options?.movement,method:options?.movement?.method??options?.method??'updateToken',origin,destination};
-  const snapshot={spiderMode:spiderMovementMode(tokenDocument,movement),spiderAt:spiderPosition(game.combat)};
+  const snapshot={spiderMode:spiderMovementMode(tokenDocument,movement),spiderAt:spiderPosition(game.combat),coordinateFallback:true};
   window.setTimeout(()=>{
     if(destinationWasProcessed(destinationKey))return;
     if(snapshot.spiderAt!==spiderPosition(game.combat)){
@@ -2477,6 +2577,7 @@ Hooks.once("ready", () => {
   if (game.system?.id !== SYSTEM_ID) return;
 
   game.multiverseD616 = game.multiverseD616 ?? {};
+  registerTurnResourceApprovalHooks();
   game.multiverseD616.turnTracker = {
     trackItemUse,reserveItemUse,refundItemUse,finishItemUse,requestFocusTransaction,
     hasCombatant: actor=>!!combatantForActor(actor),

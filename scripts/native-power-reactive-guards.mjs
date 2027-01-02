@@ -57,8 +57,7 @@ export function checkNativeGuardReaction(actor,item,{
   const combatant=reactionCombatant(actor,combat);
   if(!combatant)return {ok:false,reason:'Este personagem deve participar do combate.'};
   const state=tracker.getState(combatant);
-  if(!state||!Number.isFinite(Number(state.reactionMax))||
-    Number(state.reactionUsed)>=Number(state.reactionMax))
+  if(!state||!Number.isFinite(Number(state.reactionMax)))
     return {ok:false,reason:'Não há Reação disponível.'};
   const amount=spent==null?rule.focus:Number(spent);
   if(!Number.isSafeInteger(amount)||amount<rule.focus||(!rule.variable&&amount!==rule.focus))

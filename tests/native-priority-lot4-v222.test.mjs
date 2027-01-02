@@ -120,5 +120,5 @@ test('v222: wiring is additive; compendiums and README not edited',()=>{
  assert.match(main,/nativeDispelSpell:/);
  assert.match(main,/if\(chatMessage\.getFlag\(M616_SYSTEM_ID,'nativeDispelSpellResolved'\)\|\|chatMessage\.getFlag\(M616_SYSTEM_ID,'nativePowerControlResolved'\)\)/);
  assert.match(mmdr,/confirmLeechLife\(\{damageMessage:message,action,results:receipt\}\)/);
- assert.equal(JSON.parse(readFileSync(new URL('../system.json',import.meta.url))).version,'0.3.18');
+ assert.equal(JSON.parse(readFileSync(new URL('../system.json',import.meta.url))).version,'0.3.20');
 });

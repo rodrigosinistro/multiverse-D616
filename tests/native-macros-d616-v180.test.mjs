@@ -81,7 +81,7 @@ test('v180: catalog inventory comes from REAL Powers compendium and lists exactl
 
 test('v180: new native Macro compendium is a valid foldered LevelDB, with original icons and inert scripts',()=>{
  const pack=manifest.packs.find(p=>p.name==='macros-d616');
- assert.equal(manifest.version,'0.3.18');assert.equal(pack.type,'Macro');
+ assert.equal(manifest.version,'0.3.20');assert.equal(pack.type,'Macro');
  assert.equal(pack.label,'Macros_D616');
  assert.equal(pack.ownership.PLAYER,'OBSERVER');
  assert.equal([...bundled.keys()].filter(k=>k.startsWith('!folders!')).length,27);

@@ -25,7 +25,7 @@ function env({used=0,limit=1,accept=true,failChat=false}={}){
  const calls={consume:0,refund:0,messages:[]};
  const a=actor(),c=combat();c.combatants[0].actor=a;
  const tracker={getState:()=>({reactionUsed:used,reactionMax:limit}),
-  async trackItemUse(){calls.consume++;return accept;},
+  async trackItemUse(){calls.consume++;return accept&&used<limit;},
   async refundReaction(){calls.refund++;return true;}};
  const game={combat:c,multiverseD616:{turnTracker:tracker}};
  return {a,c,tracker,game,calls,
@@ -77,12 +77,12 @@ test('v205: available Reaction is consumed once, then official description is pu
 test('v205: no active combat, missing combatant or exhausted Reaction prevents chat and expenditure',async()=>{
  const e=env({used:1}),item=P('Basic','Slow-Motion Dodge');item.actor=e.a;
  await withGlobals(e.game,async()=>{
-  assert.match(checkNativeReactiveDodgeUse(e.a,item).reason,/Reação disponível/);
-  await assert.rejects(declareNativeReactiveDodge(item,e.options),/Reação disponível/);
+  assert.equal(checkNativeReactiveDodgeUse(e.a,item).ok,true);
+  await assert.rejects(declareNativeReactiveDodge(item,e.options),/Não foi possível consumir/);
   assert.equal(checkNativeReactiveDodgeUse(e.a,item,{started:false}).ok,false);
   assert.equal(checkNativeReactiveDodgeUse(actor('outside'),item).ok,false);
  });
- assert.equal(e.calls.consume,0);assert.equal(e.calls.messages.length,0);
+ assert.equal(e.calls.consume,1);assert.equal(e.calls.messages.length,0);
 });
 test('v205: failed Reaction consumption blocks card; failed chat creation refunds exactly once',async()=>{
  const e=env({accept:false}),item=P('Basic','Slow-Motion Dodge');item.actor=e.a;

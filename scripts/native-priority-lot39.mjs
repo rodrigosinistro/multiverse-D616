@@ -560,7 +560,7 @@ export function listNetworkResistanceShortcuts(a,user=globalThis.game?.user){
       if(cb&&game.multiverseD616?.automationEnabled?.('turnActions')!==false){
         const tracker=game.multiverseD616?.turnTracker,state=tracker?.getState?.(cb);
         if(!tracker?.consumeAction)reason='Controle de Turno indisponível.';
-        else if(state&&Number(state.actionUsed)>=Number(state.actionMax))reason='Ação Padrão indisponível neste turno.';
+
       }
       if(!reason&&networkResistanceIndex.documents(game.messages,networkResistanceKey(a.uuid,e.id)).some(m=>pendingNetwork(m,a,e,turn())))reason='Solicitação de resistência aguardando o Mestre.';
     }catch(err){reason=err.message;}

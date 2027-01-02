@@ -59,7 +59,7 @@ test('v223: reinforcements only protect matching personal shields on actual Heal
 test('v223: GM commits Focus and Reaction only once and refunds Reaction on failed mutation',async()=>{
  const a=actor([elemental]);const option=reinforcementOption({actor:a,guard:{name:'Elemental Protection 2',threshold:20,kind:'protection'},rawDamage:75,category:'health'});
  const c={id:'combatant',actor:a,tokenId:'t'};let used=0,refunded=0;
- const tracker={getState:()=>({reactionUsed:used,reactionMax:1}),consumeReaction:async()=>{used++;return true;},refundReaction:async()=>{used--;refunded++;return true;}};
+ const tracker={getState:()=>({reactionUsed:used,reactionMax:1}),consumeReaction:async()=>{if(used>=1)return false;used++;return true;},refundReaction:async()=>{used--;refunded++;return true;}};
  const user={id:'gm',isGM:true};const old=globalThis.game;
  globalThis.game={user,users:{activeGM:user}};
  try{

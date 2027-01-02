@@ -20,7 +20,7 @@ function setup({reactionUsed=0,reactionMax=1,authorized=true,failChat=false}={})
   const a=actor(),combat={id:'combat',started:true,combatants:[{id:'ct',actorId:'hero',actor:a,tokenId:'t1'}]};
   const log={taken:0,refunded:0,cards:[]};
   const tracker={getState:()=>({reactionUsed,reactionMax}),
-    trackItemUse:async()=>{log.taken++;return authorized;},
+    trackItemUse:async()=>{log.taken++;return authorized&&reactionUsed<reactionMax;},
     refundReaction:async()=>{log.refunded++;return true;}};
   const opts={combat,tracker,speaker:()=>({alias:'Herói'}),applyMode:x=>x,
     createMessage:async data=>{if(failChat)throw new Error('Chat indisponível');log.cards.push(data);return data;}};
@@ -75,9 +75,9 @@ test('v213 Point-Blank Parry spends 5 Focus + one Reaction, with no automatic da
 test('v213 rejected/exhausted Reaction never spends Focus, never posts a card',async()=>{
   for(const row of cases){
     const f=setup({reactionUsed:1});const p=power(row,f.a);
-    assert.equal(checkNativeGuardReaction(f.a,p,{combat:f.combat,tracker:f.opts.tracker}).ok,false);
-    await assert.rejects(declareNativeGuardReaction(p,f.opts),/Reação disponível/);
-    assert.deepEqual([f.log.taken,f.log.cards.length,f.a.system.focus.value],[0,0,30]);
+    assert.equal(checkNativeGuardReaction(f.a,p,{combat:f.combat,tracker:f.opts.tracker}).ok,true);
+    await assert.rejects(declareNativeGuardReaction(p,f.opts),/não foi autorizada/);
+    assert.deepEqual([f.log.taken,f.log.cards.length,f.a.system.focus.value],[1,0,30]);
     const g=setup({authorized:false});
     await assert.rejects(declareNativeGuardReaction(power(row,g.a),g.opts),/não foi autorizada/);
     assert.equal(g.a.system.focus.value,30);assert.equal(g.log.cards.length,0);
